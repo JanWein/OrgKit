@@ -2,13 +2,13 @@
 
 OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects versioned components through named capability contracts. The same blueprint can be published and used inside another one. Contributors host signed packages in their own directories or web registries. Operators decide which publishers and executable adapters to trust.
 
-**[1.1.0](https://github.com/JanWein/OrgKit/releases/tag/v1.1.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
+**[1.2.0](https://github.com/JanWein/OrgKit/releases/tag/v1.2.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
 
-**New in 1.1** · Connect a Git revision to a reviewed issue and a team notice using [Gitea and Matrix](docs/projects.md). Or explore [sales, access reviews and reporting](docs/office.md) across two departments. The packs add 15 components, nine capabilities and ten blueprints. Existing deployments keep their installed adapters and publisher keys.
+**IT and project delivery** · Connect a Git revision to a reviewed issue and a team notice using [Gitea and Matrix](docs/projects.md). Or explore [sales, access reviews and reporting](docs/office.md) across two departments. The packs add 15 components, nine capabilities and ten blueprints. Existing deployments keep their installed adapters and publisher keys.
 
 The onboarding example reads contacts from SQLite, segments them, prepares welcome drafts and writes a CSV. You can [swap in an existing service](docs/providers.md#connect-an-existing-system), [publish a new capability](CONTRIBUTING.md) or [connect an agent with project permissions](docs/hub.md#agent-access).
 
-**Development preview** · On this branch, run `npm ci` and `npm run market` to [search across independent indexes](docs/market.md), compare release digests and add a verified match to a draft. The [ecosystem acceptance ledger](docs/ecosystem-gaps.md) separates reproducible tests from open questions and external validation.
+**New in 1.2** · Run `npm ci` and `npm run market` to [search across independent indexes](docs/market.md), compare release digests and add a verified match to a draft. The [ecosystem acceptance ledger](docs/ecosystem-gaps.md) separates reproducible tests from open questions and external validation.
 
 Try [the five-repository exchange](docs/exchange.md) with `npm run exchange`. A separate Python publisher signs two contracts. Two implementations share one of them, a project team publishes a blueprint and a second organization reuses it. The trial is fully local and controlled by one operator.
 
@@ -16,7 +16,7 @@ In Studio choose **Design from requirements** in the project menu to [compare ex
 
 Contributors can [generate a read adapter from OpenAPI](docs/openapi.md) and [exercise a shared contract](docs/behavior.md) against different implementations.
 
-Open **Operating model** in Studio to [inspect responsibilities, workflows and data flows](docs/semantics.md) or export the design as JSON-LD.
+Open **Operating model** in Studio to [inspect responsibilities, workflows and data flows](docs/semantics.md) or export the design as JSON-LD. Use **Prepare release** to [share the blueprint with reviewed dependencies](docs/sharing.md).
 
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
@@ -25,7 +25,7 @@ Open **Operating model** in Studio to [inspect responsibilities, workflows and d
 Install Node.js 22.13 or newer, npm and Git. The local demo runs on loopback with an isolated Git repository and SQLite. A second operator approves changes and reviews each outgoing action. Nothing is posted to an external service by default.
 
 ```sh
-git clone --branch v1.1.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.2.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm run projects
@@ -35,11 +35,11 @@ Open [127.0.0.1:4344](http://127.0.0.1:4344). Use the temporary planner and oper
 
 ![Project components in the visual builder](docs/projects.png)
 
-See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.1.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.1.0) with the matching tag.
+See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.2.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.2.0) with the matching tag.
 
 ```sh
-gh attestation verify orgkit-1.1.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.1.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.1.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-1.2.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.2.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.2.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
 ## Run Studio
@@ -47,7 +47,7 @@ gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/ta
 Use Node.js 22.13 or later with npm. The example uses [Node's SQLite module](https://nodejs.org/api/sqlite.html). Some Node releases print an experimental feature warning.
 
 ```sh
-git clone --branch v1.1.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.2.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm start

@@ -7,6 +7,7 @@ import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
 import { resolver, executionPin, publisherKeys, fingerprint } from './registry.js'
 import { serviceURL, secret } from './http.js'
+import { dependencies, scopedSelection } from './pins.js'
 
 export async function authorize(catalog, provider, name) {
   const grant = catalog.policy.providers[provider]
@@ -89,7 +90,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
   inspect(inputs)
   ensure(inputs && typeof inputs === 'object' && !Array.isArray(inputs), 'Expected object inputs')
-  const { select, selections } = resolver(catalog, locked, preferred)
+  const { select: resolvePackage, selections } = resolver(catalog, locked, preferred)
   const moves = {},
     workflows = []
   const steps = [],
@@ -102,10 +103,13 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
     )
   let count = 0
 
-  async function expand(m, id, values, bindings, ancestors) {
+  async function expand(m, id, values, bindings, ancestors, inherited = []) {
     ensure(++count <= 256 && ancestors.length <= 24, 'Composition exceeds limits')
     const ref = m.name + '@' + m.version
     ensure(!ancestors.includes(ref), 'Recursive package cycle at ' + id + ' (' + ref + ')')
+    const pins = dependencies(m)
+    const scopes = pins ? [...inherited, pins] : inherited
+    const select = (request) => resolvePackage(request, scopedSelection(scopes, request))
     const config = configure(m, values, id)
     for (const slot of Object.keys(bindings))
       ensure(Object.hasOwn(m.requires || {}, slot), id + ': unexpected binding ' + slot)
@@ -159,10 +163,14 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
       const links = {}
       for (const [slot, link] of Object.entries(node.bindings || {})) links[slot] = await lookup(link)
       const path = id === '/' ? key : id + '/' + key
-      const outputs = await expand(child, path, resolveInputs(node.inputs, config), links, [
-        ...ancestors,
-        ref,
-      ])
+      const outputs = await expand(
+        child,
+        path,
+        resolveInputs(node.inputs, config),
+        links,
+        [...ancestors, ref],
+        scopes,
+      )
       if (node.transfer) {
         const step = steps.find((s) => s.id === path)
         ensure(step && step.provides[node.transfer], 'Transfer requires a concrete provided port')
@@ -242,6 +250,11 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
         ;(step.aliases ??= []).unshift({ id, port, target: bound.port })
       }
     }
+    if (pins)
+      ensure(
+        pins.used.size === Object.keys(pins.selections).length,
+        'Unused blueprint dependency pin in ' + ref,
+      )
     return outputs
   }
   const outputs = await expand(root, '/', inputs, {}, [])

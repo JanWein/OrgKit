@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
-import { readFile, mkdir } from 'node:fs/promises'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { validateManifest, validatePolicy } from '../core/schema.js'
 import { openCatalog, keygen, publish, cacheSelections, executionPin } from '../core/registry.js'
 import { compose } from '../core/compose.js'
@@ -47,6 +47,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit api <operation> [body.json] --url <hub> --project <id> [--token-env <var>]
   orgkit mcp --url <hub> --project <id> [--token-env <var>]  start agent bridge
   orgkit publish <manifest> <dir-or-url> --key <private.key> [--token-env <var>]
+  orgkit prepare <blueprint> [--save <new-file>]    prepare a reusable release for publish --review
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
   orgkit catalog [search]                  verified packages and capabilities
@@ -169,9 +170,13 @@ async function main() {
     }
     case 'hash':
       return { sha256: sha(await readFile(a)) }
-    case 'publish':
+    case 'publish': {
       ensure(a && b && v.key, 'Expected manifest, directory and --key path')
-      return publish(await read(a), b, v.key, v['token-env'])
+      const { checkReview } = await import('../core/pins.js')
+      const manifest = await read(a)
+      checkReview(manifest, v.review)
+      return publish(manifest, b, v.key, v['token-env'])
+    }
     case 'adapter':
       return publishAdapter(a, b, c, d, v.key, v['token-env'])
     case 'fetch-adapter':
@@ -256,7 +261,7 @@ async function main() {
     return status
   }
   ensure(
-    ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions', 'model'].includes(cmd),
+    ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions', 'model', 'prepare'].includes(cmd),
     'Unknown command. Run orgkit --help',
   )
   const locked = v.locked ? await read(v.locked) : undefined
@@ -271,6 +276,12 @@ async function main() {
   if (cmd === 'invoke') return engine.invoke(a, b, c, await read(d))
   const root = await read(a)
   const plan = await compose(catalog, root, v.input ? await read(v.input) : {}, locked)
+  if (cmd === 'prepare') {
+    const { prepareRelease } = await import('../core/pins.js')
+    const result = prepareRelease(catalog, root, plan)
+    if (v.save) await writeFile(v.save, pretty(result.manifest), { flag: 'wx', mode: 0o600 })
+    return result
+  }
   if (cmd === 'model') {
     const { operatingModel } = await import('../core/semantics.js')
     return operatingModel(catalog, root, plan)

@@ -73,6 +73,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           hasIndexes: !!indexes,
           canRecommend: true,
           canModel: true,
+          canPrepare: true,
         })
       }
       if (
@@ -86,6 +87,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/search',
           '/api/recommend',
           '/api/model',
+          '/api/prepare',
         ].includes(url)
       ) {
         if (
@@ -119,6 +121,10 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           data.lock,
           data.upgrade ? undefined : await optional(saved, null),
         )
+        if (url === '/api/prepare') {
+          const { prepareRelease } = await import('./pins.js')
+          return send(200, prepareRelease(catalog, data.root, plan))
+        }
         if (url === '/api/model') {
           const { operatingModel } = await import('./semantics.js')
           return send(200, await operatingModel(catalog, data.root, plan))

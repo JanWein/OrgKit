@@ -252,17 +252,25 @@ export async function cacheSelections(catalog, lock, dir) {
 }
 export function resolver(catalog, locked, preferred) {
   const selections = {}
-  function select(ref) {
+  function select(ref, expected) {
     const [name, range] = ref.split('@')
     const pinned = (locked || preferred)?.selections?.[ref]
     if (locked) ensure(pinned, 'No lock entry for ' + ref)
     const versions = Array.from(catalog.packages.values())
       .filter((p) => p.manifest.name === name)
       .map((p) => p.manifest.version)
-    const version = pinned?.version ?? semver.maxSatisfying(versions, range)
+    const version = pinned?.version ?? expected?.version ?? semver.maxSatisfying(versions, range)
     const record = catalog.packages.get(name + '@' + version)
     ensure(record && semver.satisfies(version, range), 'No compatible release for ' + ref)
     if (pinned) ensure(record.sha256 === pinned.sha256, 'Lock digest mismatch for ' + ref)
+    if (expected)
+      ensure(
+        version === expected.version &&
+          record.sha256 === expected.sha256 &&
+          record.signer === expected.signer,
+        'Blueprint dependency differs from the reviewed version, digest or signer for ' + ref,
+      )
+    ensure(!selections[ref] || selections[ref].version === version, 'Conflicting versions for ' + ref)
     selections[ref] = { version, sha256: record.sha256 }
     return record.manifest
   }

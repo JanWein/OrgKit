@@ -32,6 +32,20 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 | Isolation | [Container test](../tests/container.js) runs a provider as a non-root user and checks interfaces and mounts on Linux in CI. |
 | Distribution quality | [CI](../.github/workflows/verify.yml) checks generated schemas, tests the release on Linux, packs the CLI and runs a deployment inside a read-only container. |
 
+## 1.2 discovery, composition and exchange
+
+The [1.2 checks](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.2.0) add a five-repository exchange to the previous qualification jobs. The [acceptance ledger](ecosystem-gaps.md) distinguishes controlled runs, third-party products and outstanding external validation.
+
+| Area | Evidence |
+| --- | --- |
+| [Discovery](market.md) | [Registry and index checks](../tests/market.test.js) cover collisions, restricted access, signer retirement, mirror failures, digest pins and cached reads. |
+| [Cross-organization reuse](exchange.md) | [Exchange](../qualification/exchange.mjs) exercises separate keys, local repositories, registries and deployment stores including upgrades, substitution, failure and offline recovery under one operator. |
+| [Composition](requirements.md) and [operating model](semantics.md) | [Planner checks](../tests/recommend.test.js) validate ranked alternatives. [Graph checks](../tests/semantics.test.js) verify N-Quads output and independent interpretations. [Browser checks](../tests/browser.js) cover mobile downloads and workflow review. |
+| [Contract evidence](behavior.md) | [Suite tests](../tests/behavior.test.js) cover unexpected outputs and events, stale assessments, signature tampering and adapter changes. [Generated readers](openapi.md) share a version contract on disposable Gitea and Nextcloud. |
+| [Blueprint releases](sharing.md) | [Consumer tests](../tests/pins.test.js) check nested versions, digests, signatures, reviewed publication and local authorization. |
+
+Upgrade using a separate checkout with `npm ci` and `npm run build`. Preserve policies, private keys, provider files, configuration, deployment state and locks. Existing signed packages need no rewrite. Keep the original root file with an existing lock. The 1.2 onboarding sample adds domain annotations, which change the root digest. Use new demo directories to see the new examples. Upgrade consumers before using the optional dependency extension. Older runtimes can ignore the added metadata.
+
 ## 1.1 project and company packs
 
 The [1.1 checks](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.1.0) extend the 1.0 suite.

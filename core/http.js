@@ -56,12 +56,24 @@ export async function request(location, token, payload, timeout = 30000) {
   if (token) headers.Authorization = 'Bearer ' + token
   const body = payload === undefined ? undefined : JSON.stringify(payload)
   if (body) headers['Content-Type'] = 'application/json'
-  const response = await fetch(serviceURL(location), {
+  const url = serviceURL(location)
+  const options = {
     method: body ? 'POST' : 'GET',
     headers,
     body,
     redirect: 'error',
     signal: AbortSignal.timeout(timeout),
+  }
+  // An idle connection can close while being reused. Retry once before headers,
+  // only for a read, within the original timeout. Never replay a command.
+  const response = await fetch(url, options).catch((error) => {
+    if (
+      options.method !== 'GET' ||
+      options.signal.aborted ||
+      !['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'].includes(error.cause?.code)
+    )
+      throw error
+    return fetch(url, options)
   })
   const result = parse(await bounded(response.body, 16 * MAX_BYTES))
   ensure(

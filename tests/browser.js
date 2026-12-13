@@ -11,7 +11,7 @@ import { officeStudio } from '../examples/office/setup.mjs'
 import { projects } from '../examples/projects/setup.mjs'
 import { launchOffice } from './office-stack.js'
 import { profile } from '../core/ecosystem.js'
-import { write, read } from '../core/io.js'
+import { write, read, sha, pretty } from '../core/io.js'
 
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
@@ -174,6 +174,24 @@ try {
   assert.equal((await read(await downloaded.path()))['@type'], 'prov:Plan')
   await downloaded.delete()
   await click('Done')
+  await click('Customer onboarding')
+  await click('Prepare release')
+  await page.getByLabel('Publisher and name').fill('independent/sales')
+  await click('Review release')
+  await page.getByText('Sign locally after review').waitFor()
+  await shots('release')
+  assert.ok(await page.locator('.body.shipping').evaluate((el) => el.scrollWidth === el.clientWidth))
+  assert.ok(await button('Download release').isDisabled())
+  await page.getByLabel('I checked the release for confidential data.').check()
+  const saved = page.waitForEvent('download')
+  await click('Download release')
+  const prepared = await saved
+  const copy = await read(await prepared.path())
+  assert.equal(copy.name, 'independent/sales')
+  assert.equal(copy.metadata['orgkit.dependencies'].apiVersion, 'orgkit/dependencies-v1')
+  assert.ok((await page.locator('.shipping code').textContent()).endsWith(sha(pretty(copy))))
+  await prepared.delete()
+  await click('Close')
   await click('Customer onboarding')
   await click('Design from requirements')
   await page.getByLabel('Organization name').fill('Example studio')

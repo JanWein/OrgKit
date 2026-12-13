@@ -49,3 +49,13 @@ The [CI qualification](https://github.com/JanWein/OrgKit/actions/runs/4912494743
 ## Iteration 6 · Operating model and independently defined semantics
 
 [JSON-LD model](semantics.md), [graph checks](../tests/semantics.test.js) and [project permissions](../tests/projects.test.js). The graph preserves separate publisher and blueprint claims, including competing field meanings, and passes an N-Quads conversion. Studio displays the two Git delivery approvals, concrete bindings and related business objects. Mobile download and the desktop walkthrough passed. All 61 Windows tests passed. These are design-time descriptions. They cannot prove that a real organization accepts the stated responsibilities or that two fields can be exchanged safely. Next close the gap between a working design and a reproducible release for another organization.
+
+## Iteration 7 · Signed blueprint handoff
+
+The [release workflow](sharing.md) and [decision 0003](decisions/0003-portable-selections.md) cover nested version, digest and signer constraints. A local consumer deployed the reviewed 1.1.0 CRM through a nested package with 1.2.0 available, used its own region input and denied the same blueprint when its provider grant was removed. Mobile Studio downloaded the exact reviewed manifest. The CLI refused a change after review. One full Windows run encountered a reset while reading project status. The [transport test](../tests/http.test.js) now checks bounded recovery and ensures that POST requests receive no automatic application retry. All 64 tests then passed. One synthetic team controlled the keys and the applications.
+
+## Remaining priorities after 1.2
+
+1. **Independent acceptance** · Use the [participation protocol](exchange.md#participate-independently) with external key holders, codebases and deployments. None of the controlled fixtures establishes independent uptake. Record real results separately.
+2. **Execution and operations** · Separate worker identity and storage across organizations, test revocation under load, long-running service recovery and upgrade rollback, and obtain an independent review of the threat model. The current native execution model relies on operator trust.
+3. **Consumption and diagnostics** · Test larger catalogs, improve conflict explanations, extend the measurements beyond the present local qualification window, and verify a retained-data upgrade across separate operators. The generic read importer, semantic profile and planner are intentionally bounded.

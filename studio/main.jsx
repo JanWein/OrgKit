@@ -25,6 +25,7 @@ import {
   Activity,
   LogOut,
   Network,
+  PackageCheck,
 } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
 import '@fontsource-variable/inter'
@@ -39,6 +40,7 @@ import { api, lookup, optionsFor, layout, remove, download } from './model'
 
 const Requirements = React.lazy(() => import('./recommend'))
 const OperatingModel = React.lazy(() => import('./semantics'))
+const Prepare = React.lazy(() => import('./prepare'))
 function Modal({ title, children, close, busy }) {
   const dialog = useRef()
   useEffect(() => {
@@ -520,6 +522,12 @@ function App({ data }) {
                   <Download />
                   Download blueprint
                 </button>
+                {data.canPrepare && can('plan') && (
+                  <button onClick={() => openMenu(() => show('prepare'))}>
+                    <PackageCheck />
+                    Prepare release
+                  </button>
+                )}
                 <button
                   onClick={() =>
                     openMenu(() => {
@@ -655,6 +663,19 @@ function App({ data }) {
       {modal === 'operations' && (
         <Modal title="Workspace operations" close={close} busy={busy}>
           <Operations {...{ data, busy, setBusy, refresh }} />
+        </Modal>
+      )}
+      {modal === 'prepare' && (
+        <Modal title="Prepare release" close={close}>
+          <React.Suspense
+            fallback={
+              <p className="body" role="status">
+                Loading release tools…
+              </p>
+            }
+          >
+            <Prepare {...{ root, inputs, upgrade, close }} />
+          </React.Suspense>
         </Modal>
       )}
       {modal === 'model' && (

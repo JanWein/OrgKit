@@ -293,6 +293,8 @@ header {
 }
 .menu {
   position: absolute;
+  max-height: calc(100dvh - 84px);
+  overflow: auto;
   top: 44px;
   left: -6px;
   z-index: 13;

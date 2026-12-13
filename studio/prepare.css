@@ -1,0 +1,39 @@
+.shipping {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.shipping h3:first-child {
+  margin-top: 0;
+}
+.shipping section,
+.shipping code {
+  padding: 12px;
+  background: #f6f7fb;
+  border-radius: 9px;
+  display: block;
+}
+.shipping section {
+  color: #675423;
+  background: #fffaef;
+}
+.shipping pre {
+  max-height: 230px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.shipping [role='alert'] {
+  color: #963d27;
+}
+.shipping + footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .body.shipping {
+    padding: 14px;
+    max-height: 58dvh;
+  }
+  .shipping + footer {
+    padding: 12px;
+  }
+}

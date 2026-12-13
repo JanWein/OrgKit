@@ -6,6 +6,8 @@ You can distribute an OrgKit package without submitting a change here. A consume
 
 Already have a JSON read API? [Start with an OpenAPI mapping](docs/openapi.md) and generate a component, provider and reusable blueprint. Share [portable test vectors](docs/behavior.md) with other implementers.
 
+For a working design, [prepare a release in Studio or the CLI](docs/sharing.md). The recipient keeps their own policy, keys, deployment lock and operator approvals.
+
 ## 1. Start a publisher
 
 After `npm ci`, run the following from the OrgKit repository. Use a fresh project directory on local storage. All examples below use `../my-publisher`.

@@ -98,6 +98,15 @@ test('Git, tickets and team notices work across local and nested project bluepri
       const messages = { id: nested ? 'desk' : 'team', port: 'channel', action: 'recent', input: {} }
       const root = (await owner('workspace')).root
       await assert.rejects(agent('model', { root }), /403/)
+      await assert.rejects(agent('prepare', { root }), /403/)
+      if (!nested) {
+        const release = await api('planner', project)('prepare', { root })
+        assert.equal(release.published, false)
+        assert.ok(!JSON.stringify(release).includes('127.0.0.1'))
+        assert.ok(!JSON.stringify(release).includes('workerPin'))
+        const verified = await owner('model', { root: release.manifest })
+        assert.equal(verified.workflows.length, 2)
+      }
       const model = await api('planner', project)('model', { root })
       assert.equal(model.systems.length, 3)
       assert.equal(model.flows.length, 2)
