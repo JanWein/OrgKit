@@ -31,3 +31,20 @@ node qualification/portable/history.mjs .
 Der Test prüft vier Commits, vier Tickets, vier Teamnachrichten und acht Freigaben. Er kontrolliert die Sperre bei offenen Aufträgen und vergleicht die gesicherten Datenbanken nach beiden Wechseln.
 
 Der [Blueprint](engineering.json) verbindet Git, Tickets und Teamprotokoll. Die [Anleitung für eigene Adapter](../adapter-author/README.md) beschreibt den Einstieg. Beachte vor einem echten Einsatz die [Voraussetzungen und Grenzen](../../docs/ticket-history.md#before-changing-a-deployment). Für bestehende Projekte mit Adapter 1.0 ist zuerst ein geprüftes Update erforderlich. Der Test umfasst je ein lokales Projekt mit höchstens 1.024 beobachteten Revisionen und 1.024 Tickets. Er überträgt keine produktiven Gitea- oder Matrix-Daten.
+
+## Wiederanlauf nach einem Ausfall
+
+Starte die separate Übung im Ordner der entpackten Laufzeit mit denselben Voraussetzungen wie oben.
+
+```sh
+node qualification/portable/recovery.mjs . --studio
+```
+
+Der Python-Worker hat beide Tickets übernommen. Vor der Rückprüfung beendet die Übung den Worker. Sie sichert Hub und Worker bei gestoppten Schreibzugriffen und stellt beide in neuen Verzeichnissen wieder her. Die ursprüngliche Freigabe ist ungültig. Bis zur neuen Entscheidung pausiert das Projekt.
+
+1. Öffne die angezeigte Adresse in zwei Tabs. Nutze pro Tab eine Rolle aus der privaten Zugangsdatei und wähle jeweils **engineering**.
+2. Öffne als **Planner** den Bereich **Operations → Revisions → Review interrupted deployment**. Prüfe den Wechsel von `forge/tickets` zu `partner/tickets` und den Port `history`. Wähle **Submit recovery**.
+3. Öffne als **Operator** den Bereich **Operations → Proposals**. Wähle **Resume interrupted deployment · planner** und prüfe Quelle, Ziel und verbleibende Schritte. Gib den Vorschlag mit **Approve deployment** frei.
+4. Überprüfe Revision 2 und die beiden Tickets. Führe für die fehlende Nachricht den Abgleich und die separate Freigabe aus Schritt 4 unter **Wechsel und Prüfung** durch. Die Nachricht zu Ticket 1 darf kein zweites Mal erscheinen.
+
+Ohne `--studio` prüft die Übung zusätzlich einen dritten Commit. Die Ausgabe enthält bei Erfolg `passed: true`, drei Tickets, drei Nachrichten und sechs Zustellfreigaben. Der Ablauf verwendet lokale Prozesse und Beispieldaten. Lies vor einem echten Einsatz den [Betriebsleitfaden](../../docs/recovery.md). Die Wiederherstellung setzt bereits ausgeführte Änderungen in fremden Systemen nicht zurück.

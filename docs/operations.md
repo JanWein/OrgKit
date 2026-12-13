@@ -33,6 +33,8 @@ To update, publish a new version, run an unlocked plan, compare a new lock to th
 
 ## Health, actions and recovery
 
+For a paused Hub project, use [interrupted deployment recovery](recovery.md) in Studio or through the Hub API. The standalone commands below operate directly on local state. Keep them away from Hub storage.
+
 `status` probes each resource using installed providers. Both CLI health and CLI destroy work with an offline registry. `actions` lists permitted operations on ready resource ports with input and output schemas. `invoke <id> <port> <action> <input.json>` rechecks the grant and contract digest and validates both directions. Grants use `capability-name#action` strings such as `atlas/contacts#search`. They apply to all versions of that capability on packages authorized for that provider. The default is deny. Agents can use these JSON commands via a constrained wrapper. Do not give an untrusted agent general terminal or policy-write access. Use [Hub credentials and MCP](hub.md#agent-access) to give each agent scoped access without shell access.
 
 The engine journals pending operations in `state.json` before calling providers. Values flow in memory during the run. The state contains identities, versions, digests and port metadata. Provider-owned files under `resources/` can contain full records. Back up the entire deployment and any external infrastructure separately.
@@ -49,6 +51,8 @@ The engine journals pending operations in `state.json` before calling providers.
 `destroy --yes` calls providers in reverse recorded order, persisting progress after each success. Providers decide which files and services they own. Empty directories can remain. Retries after interrupted updates may encounter mixed resource versions. Do not put live deployment state on a share with concurrent writers.
 
 ## Consistent backups
+
+For a [paused Hub and worker restore](recovery.md#restore-a-checkpoint), preserve the entire storage roots together. The recovery record, deployment journal, event queue and provider receipts can all describe different stages of the same operation.
 
 From 1.7, `orgkit/backup-v1` also authenticates empty leaf directories required by applications such as the report archive. `emptyDirectories` maps each store to a sorted array of slash-separated relative paths. The original `stores` file inventories and package pins retain their meaning. New readers accept legacy backups. Earlier writers omitted empty directories and earlier readers can ignore the new field. After restoring with either, check application-specific directories and permissions before enabling writes.
 

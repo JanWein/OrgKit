@@ -22,6 +22,7 @@ import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
 import { TransferReview } from './transfer'
+import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
 
 export function SignIn({ load }) {
   const [account, setAccount] = useState(null),
@@ -355,6 +356,14 @@ export function Operations({ data, busy, setBusy, refresh }) {
     }
   }
   const needsProposal = data.dualControl || !can('deploy')
+  const recovering =
+    tab === 'history' &&
+    can('history') &&
+    can('plan') &&
+    !!detail?.recovery?.id &&
+    detail.recovery.operation === 'apply' &&
+    detail.restore === undefined &&
+    detail.resuming !== false
   const removes = detail?.changes?.some((c) => c.operation === 'remove')
   const deliveries = paged ? result?.items : result
   const awaitingConfirmation =
@@ -442,6 +451,9 @@ export function Operations({ data, busy, setBusy, refresh }) {
             ) : (
               <h3 className="valid">Request completed</h3>
             )}
+            {recovering && receipt.submitted && (
+              <p>Recovery submitted. An operator can review it in Proposals until {receipt.expires}.</p>
+            )}
             {tab === 'deliveries' && (
               <button className="link" disabled={busy} onClick={() => reload((t) => t + 1)}>
                 <ArrowLeft />
@@ -460,11 +472,26 @@ export function Operations({ data, busy, setBusy, refresh }) {
               <Action op={detail} submit={run} busy={busy} />
             ) : (
               <>
-                <h3>{tab === 'history' ? 'Review restoration' : 'Review proposal'}</h3>
+                <h3>
+                  {recovering
+                    ? 'Review recovery'
+                    : tab === 'history'
+                      ? 'Review restoration'
+                      : 'Review proposal'}
+                </h3>
                 {detail.actor && (
                   <p>
                     Submitted by {detail.actor}. Expires {when(detail.expires)}.
                   </p>
+                )}
+                <RecoveryReview plan={detail} />
+                {recovering && needsProposal && (
+                  <p>
+                    Submit the recovery for operator approval. This will leave the deployment paused.
+                  </p>
+                )}
+                {detail.recovery && data.dualControl && detail.actor === data.actor && (
+                  <p>A different operator must approve this proposal.</p>
                 )}
                 {detail.changes.map((c, i) =>
                   c.operation === 'transfer' ? (
@@ -493,12 +520,15 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     disabled={busy}
                     onClick={() =>
                       run(async () => {
-                        const proposed = await api('plan', { revision: detail.restore, propose: true })
+                        const request = recovering
+                          ? { recovery: detail.recovery.id }
+                          : { revision: detail.restore }
+                        const proposed = await api('plan', { ...request, propose: true })
                         return { submitted: true, expires: when(proposed.expires) }
                       })
                     }
                   >
-                    Submit restoration
+                    {recovering ? 'Submit recovery' : 'Submit restoration'}
                   </button>
                 ) : (
                   <button
@@ -511,16 +541,24 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     onClick={() =>
                       run(async () => {
                         const r = await api('apply', { review: detail.review, prune: removes })
-                        await refresh()
+                        try {
+                          await refresh()
+                        } catch {
+                          setError(
+                            'Deployment succeeded. The workspace could not reload. Reopen it when the catalog is available.',
+                          )
+                        }
                         return r
                       })
                     }
                   >
                     {removes
                       ? 'Approve and remove'
-                      : tab === 'history'
-                        ? 'Restore revision'
-                        : 'Approve deployment'}
+                      : recovering
+                        ? 'Resume deployment'
+                        : tab === 'history'
+                          ? 'Restore revision'
+                          : 'Approve deployment'}
                   </button>
                 )}
                 {tab === 'proposals' && (
@@ -540,14 +578,27 @@ export function Operations({ data, busy, setBusy, refresh }) {
             <>
               {tab === 'history' && (
                 <>
-                  {result.paused && <p className="error">{result.paused}</p>}
+                  {result.recovery ? (
+                    <Interrupted
+                      recovery={result.recovery}
+                      busy={busy}
+                      review={
+                        can('history') &&
+                        can('plan') &&
+                        result.recovery.id &&
+                        (() => run(() => api('plan', { recovery: result.recovery.id }), true))
+                      }
+                    />
+                  ) : (
+                    result.paused && <p className="error">{result.paused}</p>
+                  )}
                   {!result.revisions.length ? (
                     <p>No deployment revisions yet.</p>
                   ) : (
                     <>
                       {can('reconcile') && (
                         <button
-                          disabled={busy}
+                          disabled={busy || !!result.paused || !!result.recovery}
                           className="secondary"
                           onClick={() => run(() => api('reconcile', {}))}
                         >
@@ -594,7 +645,8 @@ export function Operations({ data, busy, setBusy, refresh }) {
                   result.map((p) => (
                     <button key={p.review} className="choice" onClick={() => setDetail(p)}>
                       <ListChecks />
-                      {p.actor} · {p.changes.length} resources
+                      {p.recovery && recoveryLabel(p) + ' · '}
+                      {p.actor} · {p.changes.length} {p.changes.length === 1 ? 'resource' : 'resources'}
                       <ArrowRight />
                     </button>
                   ))

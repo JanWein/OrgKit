@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { digest, ensure, parse } from './io.js'
 
@@ -11,7 +12,34 @@ export function ledger(path) {
   CREATE TABLE IF NOT EXISTS audit(
     project TEXT, n INTEGER, at TEXT, actor TEXT, operation TEXT, outcome TEXT, duration INTEGER, target TEXT, previous TEXT, hash TEXT,
     PRIMARY KEY(project,n));
-  CREATE TABLE IF NOT EXISTS paused(project TEXT PRIMARY KEY, reason TEXT);`)
+  CREATE TABLE IF NOT EXISTS paused(project TEXT PRIMARY KEY, reason TEXT);
+  CREATE TABLE IF NOT EXISTS interrupted(project TEXT PRIMARY KEY, body TEXT NOT NULL, fingerprint TEXT NOT NULL);`)
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      fn()
+      db.exec('COMMIT')
+    } catch (e) {
+      if (db.isTransaction) db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  function recovery(project) {
+    // Older stores may have a pause reason without a recorded intent.
+    const row = db
+      .prepare('SELECT body,fingerprint FROM interrupted JOIN paused USING(project) WHERE project=?')
+      .get(project)
+    if (!row) return
+    const record = parse(row.body)
+    const { project: owner, summary, originalTransfers, ...desired } = record
+    ensure(
+      digest(record) === row.fingerprint &&
+        owner === project &&
+        summary.revision === (latest(project)?.n || 0),
+      'Stored recovery record changed',
+    )
+    return { summary, originalTransfers, desired: summary.operation === 'apply' ? desired : undefined }
+  }
   function latest(project, n) {
     const row =
       n === undefined
@@ -41,16 +69,34 @@ export function ledger(path) {
   }
   return {
     latest,
+    recovery,
     audit,
     close: () => db.close(),
     paused: (project) => db.prepare('SELECT reason FROM paused WHERE project=?').get(project)?.reason,
-    pause(project, reason) {
-      db.prepare('INSERT OR REPLACE INTO paused VALUES(?,?)').run(project, reason)
+    pause(project, reason, { revision, desired, originalTransfers }) {
+      // Capture the exact authorized design before touching routes or providers.
+      // No live provider values, review token or authorization survives here.
+      const summary = {
+        id: randomUUID(),
+        at: new Date().toISOString(),
+        revision,
+        operation: desired ? 'apply' : 'destroy',
+        transfers: originalTransfers.length,
+      }
+      // Keep draft nesting at the same depth as the ordinary revision body.
+      const record = { project, summary, originalTransfers, ...desired }
+      const body = JSON.stringify(record)
+      const fingerprint = digest(parse(body))
+      transaction(() => {
+        ensure((latest(project)?.n || 0) === revision, 'Deployment revision changed')
+        db.prepare('INSERT OR REPLACE INTO paused VALUES(?,?)').run(project, reason)
+        db.prepare('INSERT OR REPLACE INTO interrupted VALUES(?,?,?)').run(project, body, fingerprint)
+      })
+      return summary
     },
-    save(project, actor, body) {
+    save(project, actor, body, recordSuccess) {
       const n = (latest(project)?.n || 0) + 1
-      db.exec('BEGIN IMMEDIATE')
-      try {
+      transaction(() => {
         db.prepare('INSERT INTO revisions VALUES(?,?,?,?,?,?,?,?)').run(
           project,
           n,
@@ -62,12 +108,11 @@ export function ledger(path) {
           digest(body),
         )
         db.prepare('DELETE FROM paused WHERE project=?').run(project)
-        db.exec('COMMIT')
-        return n
-      } catch (e) {
-        db.exec('ROLLBACK')
-        throw e
-      }
+        db.prepare('DELETE FROM interrupted WHERE project=?').run(project)
+        // A failed success audit must leave the interrupted attempt available.
+        recordSuccess?.()
+      })
+      return n
     },
     history(project) {
       return db

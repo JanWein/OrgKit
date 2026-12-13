@@ -38,6 +38,7 @@ import { SignIn, BlueprintSettings, Operations } from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
 import { TransferEditor, TransferReview } from './transfer'
+import { OfflineRecovery, RecoveryReview } from './recovery'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
 const Requirements = React.lazy(() => import('./recommend'))
@@ -305,6 +306,9 @@ function App({ data }) {
   const can = (role) => !data.project || data.permissions.includes(role)
   const propose = data.dualControl || !can('deploy')
   const [version, setVersion] = useState(data.revision)
+  const [recoveryOnly, setRecoveryOnly] = useState(!!data.recoveryOnly)
+  const [paused, setPaused] = useState(!!data.paused)
+  const [deferPlan, setDeferPlan] = useState(!!data.paused)
   async function refresh() {
     const active = await api('workspace')
     setCanDraftAdapter(active.canDraftAdapter)
@@ -315,11 +319,16 @@ function App({ data }) {
     setLock(active.lock)
     setUpgrade(false)
     replace(active.root, true)
+    setRecoveryOnly(!!active.recoveryOnly)
+    setPaused(!!active.paused)
+    setDeferPlan(!!active.paused)
     setInputs(active.inputs || {})
     setVersion(active.revision)
   }
   const [selected, selectId] = useState(() =>
-    window.innerWidth > 1040 ? Object.keys(root.nodes)[1] || Object.keys(root.nodes)[0] : null,
+    !recoveryOnly && window.innerWidth > 1040
+      ? Object.keys(root.nodes)[1] || Object.keys(root.nodes)[0]
+      : null,
   )
   const [library, setLibrary] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -336,7 +345,7 @@ function App({ data }) {
   const [saved, setSaved] = useState(true)
   const upload = useRef()
   const requestFit = () => setFit((v) => v + 1)
-  const current = selected && Object.hasOwn(root.nodes, selected) ? selected : null
+  const current = selected && root && Object.hasOwn(root.nodes, selected) ? selected : null
   const close = () => {
     show('')
     setFailure('')
@@ -347,7 +356,8 @@ function App({ data }) {
     setMenu(false)
   }
   function replace(next, refit = false) {
-    setPast((p) => [...p.slice(-39), root])
+    setDeferPlan(false)
+    setPast((p) => (recoveryOnly || !next ? [] : [...p.slice(-39), root]))
     setFuture([])
     setRoot(next)
     if (refit) {
@@ -376,6 +386,7 @@ function App({ data }) {
     let stopped = false
     setPlan(null)
     setError('')
+    if (recoveryOnly) return
     if (Object.keys(root.nodes).length) {
       try {
         if (!data.project) localStorage.setItem(storage, JSON.stringify(root))
@@ -389,7 +400,9 @@ function App({ data }) {
       setError('Add at least one node to the blueprint.')
       return
     }
-    if (!can('plan')) return
+    // A paused workspace can still contain the last successful blueprint.
+    // Do not plan it over a partially completed deployment on sign-in.
+    if (!can('plan') || deferPlan) return
     const timer = setTimeout(
       () =>
         api('plan', { root, inputs, upgrade })
@@ -405,7 +418,7 @@ function App({ data }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [root, storage, inputs, upgrade, activeLock])
+  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan])
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(''), 3600)
@@ -502,6 +515,7 @@ function App({ data }) {
         prune: plan.changes.some((c) => c.operation === 'remove'),
       })
       setResults(result)
+      setPaused(false)
       setLock(plan.lock)
       setUpgrade(false)
       if (result.revision) setVersion(result.revision)
@@ -523,6 +537,22 @@ function App({ data }) {
   function openMenu(fn) {
     setMenu(false)
     fn()
+  }
+  const operations = modal === 'operations' && (
+    <Modal key="operations" title="Workspace operations" close={close} busy={busy}>
+      <Operations {...{ data, busy, setBusy, refresh }} />
+    </Modal>
+  )
+  if (recoveryOnly)
+    return (
+      <div className="app">
+        <OfflineRecovery data={data} hasRoot={!!root} open={() => show('operations')} />
+        {operations}
+      </div>
+    )
+  function review() {
+    setDeferPlan(false)
+    show('review')
   }
   return (
     <div className="app">
@@ -584,17 +614,19 @@ function App({ data }) {
                     Prepare release
                   </button>
                 )}
-                <button
-                  onClick={() =>
-                    openMenu(() => {
-                      replace(initial, true)
-                      setInputs(data.inputs || {})
-                    })
-                  }
-                >
-                  <RotateCcw />
-                  Restore starting graph
-                </button>
+                {initial && (
+                  <button
+                    onClick={() =>
+                      openMenu(() => {
+                        replace(initial, true)
+                        setInputs(data.inputs || {})
+                      })
+                    }
+                  >
+                    <RotateCcw />
+                    Restore starting graph
+                  </button>
+                )}
                 {can('status') && (
                   <button onClick={() => openMenu(status)}>
                     <History />
@@ -645,12 +677,28 @@ function App({ data }) {
             <SquareCode />
             <span>Code</span>
           </button>
-          <button className="primary" disabled={!can('plan')} onClick={() => show('review')}>
+          <button className="primary" disabled={!can('plan')} onClick={review}>
             <Rocket />
             {propose ? 'Propose' : 'Deploy'}
           </button>
         </div>
       </header>
+      {paused && (
+        <div className="recovery-banner">
+          <AlertTriangle />
+          <span>
+            Deployment paused.{' '}
+            {can('history')
+              ? 'Check Revisions before deploying a different plan.'
+              : can('deploy')
+                ? 'Check Proposals for a recovery plan.'
+                : 'Ask a planner to review the interrupted attempt.'}
+          </span>
+          <button className="link" onClick={() => show('operations')}>
+            Operations
+          </button>
+        </div>
+      )}
       <div className={'work' + (library ? ' library-open' : '')}>
         {library && <div className="veil" onClick={() => setLibrary(false)} />}
         <Library
@@ -677,7 +725,7 @@ function App({ data }) {
             plan,
             error,
           }}
-          review={can('plan') ? () => show('review') : undefined}
+          review={can('plan') && !deferPlan ? review : undefined}
           operations={() => show('operations')}
           toggleLibrary={() => setLibrary(true)}
           toggleInspector={() => select(Object.keys(root.nodes)[0])}
@@ -738,11 +786,7 @@ function App({ data }) {
           />
         </Modal>
       )}
-      {modal === 'operations' && (
-        <Modal title="Workspace operations" close={close} busy={busy}>
-          <Operations {...{ data, busy, setBusy, refresh }} />
-        </Modal>
-      )}
+      {operations}
       {modal === 'prepare' && (
         <Modal title="Prepare release" close={close}>
           <React.Suspense
@@ -921,6 +965,7 @@ function App({ data }) {
                       '.'}{' '}
                   Nested blueprints are expanded below.
                 </p>
+                <RecoveryReview plan={plan} />
                 {plan.changes.map((c, i) =>
                   c.operation === 'transfer' ? (
                     <TransferReview key={i} change={c} />
@@ -1028,7 +1073,7 @@ async function load(data) {
   data.catalog = data.packages
     .map((p) => p.manifest)
     .sort((a, b) => semver.rcompare(a.version, b.version))
-  data.storage = 'orgkit-v1:' + data.root.name
+  if (!data.project) data.storage = 'orgkit-v1:' + data.root.name
   try {
     const saved = !data.project && localStorage.getItem(data.storage)
     if (saved) data.draft = await api('check', { root: JSON.parse(saved) })

@@ -136,9 +136,15 @@ A ticket could be durable before its event reached the Hub. Its original queue e
 
 The first replay experiment accepted a different project after a successful import. The [adapter tests](../tests/ticket-history.test.js) now require project membership on replay and verify the 1,024-record boundary. Two further checks cover a [new delivery after review](../tests/transfer-deliveries.test.js) and an [incorrect target readback](../tests/snapshot.test.js). A failed copy can leave pending state and earlier side effects. The trial keeps Git stable during each transfer. Other writers, services on different hosts and external organizations are outside this result.
 
-## Next evidence after 1.9
+## Iteration 20 · Review an interrupted deployment after a restart
+
+The Hub used to keep a pause reason and the last successful revision. Neither could recover the approved design after a process restart. A failed revision write could also leave a new route active with work that the previous revision did not recognize. The [Hub](decisions/0011-hub-recovery.md) now stores one interrupted attempt per project, checks the current bindings and requires a fresh review under current permissions. A [failed success audit](../tests/ledger-recovery.test.js) leaves the same recovery path available. The [route tests](../tests/recovery-routes.test.js) cover stale approvals even when the resource state stays identical.
+
+In the [Git project exercise](recovery.md) the Python worker imports two tickets before stopping. The Hub cannot verify the copy. A coordinated backup preserves both sides. A fresh proposal resumes the interrupted change, and the next commit produces ticket 3. The exercise uses stopped writers and the same loopback endpoints. It does not cover simultaneous changes in an external service or independently administered backups.
+
+## Next evidence after 1.10
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.
-3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and a coordinated restore when a worker disappears between import and readback. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
+3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and mismatched restore points across hosts. Check provider receipts against the retained source and audit trail before allowing a retry. Validate any migration under each operator's policy.
 4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.

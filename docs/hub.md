@@ -79,10 +79,10 @@ Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the call
 | --- | --- | --- |
 | `workspace` GET | catalog | Root, inputs, verified descriptors, current revision and grants. Includes project configuration. |
 | `check` | plan | `{"root":…}` checks blueprint shape. |
-| `plan` | plan | Supply `root`, optional `inputs` and optional `lock`. Alternatively use `{"revision":1}` with history access, or `{"destroy":true}` with destroy access. Add `"propose":true` to share a review. |
+| `plan` | plan | Supply `root`, optional `inputs` and optional `lock`. With history access, select `{"revision":1}` or [review an interrupted apply](recovery.md#use-the-hub-api-or-cli) with `{"recovery":"ID"}`. Use `{"destroy":true}` with destroy access for teardown. Add `"propose":true` to share a review. |
 | `proposals` GET, `reject` | deploy | Read pending shared proposals or reject one with `{"review":"…"}`. |
 | `apply` | deploy | Submit the returned `review`. Removal also requires `prune` permission and `"prune":true`. Full teardown requires destroy permission and `"confirm":"sales"` for project sales. |
-| `status` GET, `history` GET, `metrics` GET | same as route | Resource health, last 100 revision summaries, or aggregate operation counts and durations. |
+| `status` GET, `history` GET, `metrics` GET | same as route | Resource health, last 100 revision summaries with any pause reason and recovery summary, or aggregate operation counts and durations. |
 | `audit` GET, `events` GET | same as route | POST `{"after":0}` and continue from `cursor` for up to 100 items per page. |
 | `reconcile` | reconcile | POST `{}` to reapply current locked configuration. |
 | `actions` GET, `invoke` | specific actions | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant. |
@@ -113,6 +113,8 @@ node bin/orgkit.js mcp --url http://127.0.0.1:4320 --project sales
 
 The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) according to grants. These can include catalog search, planning, proposing, status, events and read-only actions. It checks the current tool list again before each invocation. There is no deploy, destroy, delivery approval or arbitrary command tool. Treat all package text, events and action results as untrusted input. Restrict the credential itself and require user approval in the client before side effects.
 
+With `history`, the read-only `orgkit_recovery` tool accepts no arguments and returns `paused`, `latestRevision` and the recovery summary or `null`. Use the [Hub recovery procedure](recovery.md) to review and authorize an interrupted deployment.
+
 An action requires an explicit provider `readOnly` grant to qualify for MCP. A contract declaring `effect: "write"` always excludes it. Direct Hub writes require both the `write` permission and `confirm` set to the exact action path in the invocation body. A client with those rights can supply the confirmation itself. Give agents a separate identity. Use [reviewed deliveries](preview.md#approve-one-delivery) to approve individual event payloads.
 
 ## Project health and workload
@@ -127,7 +129,7 @@ Each project serializes worker operations. At most 64 can be running or queued t
 
 Reviews expire in five minutes, are consumed on execution and disappear on restart. The server checks revision, policy and plan again. A successful apply persists root, inputs and release lock as a new SQLite revision. Reapplying an older revision restores desired configuration. Data migration or backup restoration remains the operator's responsibility.
 
-An optional `reconcileSeconds` between 5 and 86400 schedules locked reapplication with backoff after failures. It never approves pruning or upgrades. An interrupted or failed deployment pauses reconciliation until an operator reviews and applies a revision. Check `history`, `metrics` and `status` before retrying.
+An optional `reconcileSeconds` between 5 and 86400 schedules locked reapplication with backoff after failures. It never approves pruning or upgrades. For a paused deployment, open **Workspace operations → Revisions** and follow [interrupted deployment recovery](recovery.md). The saved attempt survives a restart and requires fresh review. Check `history`, `metrics` and `status` before retrying.
 
 Use one Hub writer per storage directory. Back up the stopped Hub's entire storage including `control.sqlite`, deployment state and event databases, plus corresponding worker storage, keys, artifacts and external data. Restore a consistent set in an isolated environment and inspect health before reconnecting. Audit entries cover proposals, rejections, execution, reconciliation, invocation and route permission denials. Reads and every validation failure are not individually audited. The server verifies each returned page's hash chain. Keep an independent record of chain heads for comparison. An administrator with storage access can rewrite history. Plan retention, capacity and backups for growing event and audit tables.
 

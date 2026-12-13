@@ -135,6 +135,18 @@ Only the process operator selects this file. For each matching source verify the
 
 For status and removal, check each recorded component digest against source denials, exact snapshot reference and provider release restrictions where present. Missing or conflicting required digests fail. Verify the adapter independently. A guarded client also requires the [remote teardown check](providers.md#remote-teardown-checks). Readers predating 1.7 ignore the environment setting.
 
+### Hub deployment recovery
+
+Starting in 1.10, the [Hub project API](hub.md#http-and-cli) can retain one interrupted deployment per paused project. The package, lock and provider formats remain unchanged.
+
+- `history` may include a `recovery` summary with `id` (UUID v4), `at` (UTC timestamp), `revision` (last committed revision number, initially zero), `operation` (`apply` or `destroy`) and `transfers` (original transfer count). A pause inherited from an older Hub can lack this summary.
+- For an interrupted apply, `plan` accepts `{"recovery":"<id>","propose":true}`. Only `recovery` is required. The optional boolean `propose` shares the review. Reject additional fields, stale identifiers and interrupted destroys. This request requires both `history` and `plan` permissions. Destroy requires a fresh explicit teardown review.
+- Reconstruct the stored root, inputs, lock and workflow definitions under current policy. Return the root and inputs with the new preview. A completed copy may now appear as a check.
+- During recovery, plans and proposals expose `recovery.operation` and `resuming` (whether the reviewed design matches the interrupted apply). Only history readers receive the full summary and `originalTransfers`. A shared proposal still exposes the proposed configuration and inputs to reviewers.
+- Apply requires a fresh review token, current deployment permissions and the usual approval controls. Bind reviews to the committed revision and current recovery ID. A new attempt that reaches the pause transaction replaces that ID even if the revision stays unchanged. Committing a revision clears the pause and recovery record.
+
+The read-only MCP tool `orgkit_recovery` requires `history` and takes no arguments. It returns a boolean `paused`, `latestRevision` and the summary or `null`. See [recovery procedures](recovery.md) for paused projects, including upgrades.
+
 ### Other extensions
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.

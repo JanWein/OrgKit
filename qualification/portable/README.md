@@ -10,6 +10,8 @@ The verifier is a single file with only Node built-in imports. You can copy `ver
 
 With Git and Python 3.12 installed, run `node qualification/portable/adapter.mjs "PATH_TO_RUNTIME"` for the [ticket adapter exercise](../../docs/adapter-starter.md#run-the-complete-example). It checks a separate publisher repository, the generated SDK, the reviewed inventory, installation and four decisions for two Git commits. It never uses the operator's repositories or credentials.
 
+Keep `history.mjs` and `recovery.mjs` together for the two [ticket migration](../../docs/ticket-history.md) exercises. With the same tools, run `node qualification/portable/history.mjs "PATH_TO_RUNTIME"` for a round trip or `node qualification/portable/recovery.mjs "PATH_TO_RUNTIME"` for [worker interruption and restore](../../docs/recovery.md). Add `--studio` to either for a manual two-role exercise. The automated exercises run through the public CLI and loopback HTTP with synthetic repositories and keys.
+
 ## What the run checks
 
 1. A temporary publisher uses `create` to generate a capability, component, blueprint and signing identity. It signs an adapter using the provider SDK, exports a reviewed offline mirror, publishes a changed component locally and exports a second mirror. The publisher directory is then removed.

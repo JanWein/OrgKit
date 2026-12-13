@@ -13,6 +13,7 @@ import { officeStudio } from '../examples/office/setup.mjs'
 import { projects } from '../examples/projects/setup.mjs'
 import { launchOffice } from './office-stack.js'
 import { browserTransfer } from './browser-transfer.js'
+import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
@@ -303,6 +304,7 @@ try {
   ])
   console.log('Studio passed desktop and mobile workflows')
   await browserTransfer(resolve(base, 'transfer'), page, click, shots)
+  await browserRecovery(resolve(base, 'recovery'), page, click, shots)
   await browserHistory(resolve(base, 'portable'), page, click, shots)
   assert.deepEqual(errors, [])
   assert.equal(rejected.length, 2)

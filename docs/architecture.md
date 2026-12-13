@@ -54,7 +54,9 @@ A second decision binds a reviewed executable to particular packages. Unsigned l
 
 ### 4. Recovery depends on durable local state
 
-The state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry. Hub persists approved revisions and can repair drift on a timer. It uses a single writer and has no transactional rollback or distributed locks.
+The resource state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry.
+
+The Hub uses a single writer per store. It separately records the last committed revision and any interrupted deployment. A provider can finish before the revision commits. Reapplying the last revision automatically could overwrite the new state or retire a route with waiting deliveries. The Hub pauses reconciliation and lets an operator [review the interrupted design](recovery.md) against the current resources. [Decision 0011](decisions/0011-hub-recovery.md) describes the two local transactions. There is no distributed lock or rollback across providers.
 
 During [resource transfer](providers.md#resource-transfer) the runtime passes a bounded snapshot between adapters in memory and journals a digest for recovery. A [separate schema](spec.md#resource-snapshot-profile) lets a ticket service expose a count to other components while preserving delivery receipts during replacement. The runtime verifies the target's readback before publishing its events or retiring the source. Provider writes, event storage and deployment state commit independently.
 

@@ -356,6 +356,7 @@ jobs:
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/portable/recovery.mjs" "$RUNTIME"
           node "$RUNTIME/examples/project-transfer/try.mjs" --check
           node "$RUNTIME/examples/it-kit/studio.mjs" --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -396,6 +397,8 @@ jobs:
           node "$runtime/qualification/portable/adapter.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/history.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/recovery.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/examples/project-transfer/try.mjs" --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

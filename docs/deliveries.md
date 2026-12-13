@@ -34,7 +34,7 @@ When the plan includes a `transfer` operation, the Hub checks the queue at plann
 2. Check [all delivery pages](#automate-a-review-list) with access to each affected action. Verify uncertain effects at the receiver before retrying or rejecting. Finish or explicitly reject outstanding work, including any new `notify` request. Take a [coordinated backup](operations.md#consistent-backups).
 3. Plan and approve through the Hub. If an affected delivery arrives between those steps, the check stops apply before pausing the project or changing routes. Resolve the delivery and retry the proposal if it is still valid. Otherwise request a fresh review.
 
-If execution already began and failed, check **Revisions** or the `history` API for a pause. Inspect both stores, preserve any later edits and restore the original migration source if it changed. Review the same plan again. Reconcile external effects before resuming schedules.
+If execution began and failed, use [interrupted deployment recovery](recovery.md). The Hub checks affected routes from both the last successful revision and the interrupted design, even if the transfer has already finished. Check all delivery pages. While paused you can reject unfinished work after checking receiver records. Approval, retry and dispatch require an active project. Older pauses without saved route bindings can block recovery on any unfinished job.
 
 The check also applies to `orgkit api plan` and `orgkit api apply`. Standalone `orgkit plan` and `orgkit apply` skip the Hub queue check. Standalone apply rejects blueprints with workflows. Keep standalone commands away from Hub storage. Ordinary updates, prune and destroy without a transfer can still retire routes with unfinished work.
 

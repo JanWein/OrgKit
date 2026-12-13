@@ -92,17 +92,20 @@ function projectService(project, options, base, storage, log, principal) {
         )
     return { catalog, engine: runtime(catalog, state, current()?.body?.workflows || []) }
   }
-  async function audit(actor, op, target, fn) {
+  async function audit(actor, op, target, fn, commit) {
     const started = Date.now()
     log.audit(project, actor, op, 'started', 0, target)
+    const success = () => log.audit(project, actor, op, 'succeeded', Date.now() - started, target)
+    let result
     try {
-      const result = await fn()
-      log.audit(project, actor, op, 'succeeded', Date.now() - started, target)
-      return result
+      result = await fn()
+      if (commit) return commit(result, success)
     } catch (e) {
       log.audit(project, actor, op, 'failed', Date.now() - started, target)
       throw e
     }
+    success()
+    return result
   }
   async function activePlan(catalog, desired) {
     const plan = await compose(catalog, desired.root, desired.inputs, desired.lock)
@@ -134,14 +137,44 @@ function projectService(project, options, base, storage, log, principal) {
   function expire() {
     for (const [id, ticket] of tickets) if (ticket.expires <= Date.now()) tickets.delete(id)
   }
-  function checkTransfer(preview, catalog) {
-    if (preview.changes.some((change) => change.operation === 'transfer'))
-      checkTransferRoutes(state, current()?.body?.workflows || [], routeBindings(preview, catalog))
+  function checkTransfer(preview, catalog, interrupted) {
+    // A transfer can already be on disk even though committing the revision
+    // failed. Its routes can have jobs that the last saved revision never saw.
+    const legacy = !interrupted && log.paused(project)
+    if (
+      legacy ||
+      interrupted?.desired ||
+      preview.changes.some((change) => change.operation === 'transfer')
+    )
+      checkTransferRoutes(
+        state,
+        current()?.body?.workflows || [],
+        routeBindings(preview, catalog),
+        legacy ? null : interrupted?.desired?.workflows,
+      )
+  }
+  function visibleContext(scope, context) {
+    if (!context.recovery || allowed(scope, 'history')) return context
+    // Reviewers must know whether this replaces the interrupted design. Only
+    // history readers get its identifier, timestamp and original transfers.
+    return { recovery: { operation: context.recovery.operation }, resuming: context.resuming }
   }
   async function review(actor, scope, data) {
     expire()
     const previous = current()
     const revision = previous?.n || 0
+    const interrupted = log.recovery(project)
+    const resume = Object.hasOwn(data, 'recovery')
+    if (resume) {
+      ensure(allowed(scope, 'history'), 'History permission required for recovery')
+      ensure(
+        Object.keys(data).every((key) => key === 'recovery' || key === 'propose') &&
+          (data.propose === undefined || typeof data.propose === 'boolean'),
+        'Use the recovery identifier alone, optionally with propose',
+      )
+      ensure(interrupted && data.recovery === interrupted.summary.id, 'Unknown or stale recovery')
+      ensure(interrupted.desired, 'Interrupted destroy requires a new explicit destroy review')
+    }
     const destroy = data.destroy === true
     if (data.revision !== undefined)
       ensure(
@@ -150,7 +183,11 @@ function projectService(project, options, base, storage, log, principal) {
       )
     const { catalog, engine } = await load(
       destroy,
-      data.revision !== undefined ? log.latest(project, data.revision)?.body?.lock : data.lock,
+      resume
+        ? interrupted.desired.lock
+        : data.revision !== undefined
+          ? log.latest(project, data.revision)?.body?.lock
+          : data.lock,
     )
     let desired, preview
     if (destroy) {
@@ -161,7 +198,7 @@ function projectService(project, options, base, storage, log, principal) {
         review: digest(resources),
       }
     } else {
-      let { root, inputs = {}, lock } = data
+      let { root, inputs = {}, lock } = resume ? interrupted.desired : data
       if (data.revision !== undefined) {
         const historic = log.latest(project, data.revision)?.body
         ensure(historic, 'Unknown or retired revision')
@@ -176,7 +213,7 @@ function projectService(project, options, base, storage, log, principal) {
       )
       allowRoutes(plan.workflows, options.routes)
       preview = await engine.plan(plan)
-      checkTransfer(preview, catalog)
+      checkTransfer(preview, catalog, interrupted)
       preview.upgrades = Object.entries(plan.lock.selections).flatMap(([request, pin]) => {
         const old = previous?.body?.lock.selections[request]
         return old && old.version !== pin.version
@@ -184,7 +221,24 @@ function projectService(project, options, base, storage, log, principal) {
           : []
       })
       desired = { root, inputs, lock: plan.lock, workflows: plan.workflows }
+      if (resume) {
+        ensure(digest(desired) === digest(interrupted.desired), 'Stored recovery design changed')
+        preview.root = root
+        preview.inputs = inputs
+      }
     }
+    const resuming = !!(
+      interrupted?.desired &&
+      desired &&
+      digest(desired) === digest(interrupted.desired)
+    )
+    const context = interrupted
+      ? {
+          recovery: interrupted.summary,
+          resuming,
+          originalTransfers: interrupted.originalTransfers,
+        }
+      : {}
     const token = randomUUID(),
       expires = Date.now() + 5 * 60000
     const ticket = {
@@ -197,14 +251,17 @@ function projectService(project, options, base, storage, log, principal) {
       proposed: data.propose === true,
       changes: preview.changes,
       policy: digest(catalog.policy),
+      context,
     }
     const mine = [...tickets].filter(([, t]) => !t.proposed && t.actor === actor)
     if (mine.length >= 8) tickets.delete(mine[0][0])
     ensure(tickets.size < 256, 'Too many pending proposals')
     if (ticket.proposed) log.audit(project, actor, 'propose', 'succeeded', 0, token)
+    if (resume) log.audit(project, actor, 'reviewRecovery', 'succeeded', 0, interrupted.summary.id)
     tickets.set(token, ticket)
     return {
       ...preview,
+      ...visibleContext(scope, context),
       review: token,
       expires,
       revision,
@@ -225,6 +282,11 @@ function projectService(project, options, base, storage, log, principal) {
           'A different operator must approve this proposal',
         )
       ensure((current()?.n || 0) === revision, 'Deployment revision changed')
+      const interrupted = log.recovery(project)
+      ensure(
+        interrupted?.summary.id === ticket.context.recovery?.id,
+        'Recovery changed. Review the deployment again.',
+      )
       if (data.root !== undefined)
         ensure(digest(data.root) === digest(desired?.root), 'Blueprint changed after review')
       if (data.inputs !== undefined)
@@ -245,7 +307,7 @@ function projectService(project, options, base, storage, log, principal) {
         const preview = await engine.plan(plan)
         ensure(preview.review === ticket.review, 'Deployment changed. Review again.')
         // A reconciliation can queue work without changing the deployment revision or review.
-        checkTransfer(preview, catalog)
+        checkTransfer(preview, catalog, interrupted)
         await cacheSelections(catalog, plan.lock, cache)
       }
       ensure(
@@ -253,21 +315,43 @@ function projectService(project, options, base, storage, log, principal) {
         'Proposal expired or was rejected',
       )
       tickets.delete(data.review)
-      return audit(actor, destroy ? 'destroy' : 'apply', ticket.actor + '@' + data.review, async () => {
-        // Pause only after local authorization, before any changes can be partially applied.
-        const begin = () => {
-          log.pause(project, 'Deployment interrupted or incomplete')
-          activateRoutes(state, routeBindings(plan, catalog))
-        }
-        let result
-        if (destroy) result = { removed: await engine.destroy({ beforeRemove: begin }) }
-        else {
-          begin()
-          result = await engine.apply(plan, { review: ticket.review, prune })
-        }
-        if (result.resources) result.resources = result.resources.map(({ directory, ...r }) => r)
-        return { ...result, revision: log.save(project, actor, desired || null) }
-      })
+      const target =
+        ticket.actor +
+        '@' +
+        data.review +
+        (interrupted
+          ? (ticket.context.resuming ? ' resume ' : ' supersede ') + interrupted.summary.id
+          : '')
+      return audit(
+        actor,
+        destroy ? 'destroy' : 'apply',
+        target,
+        async () => {
+          // Pause only after local authorization, before any changes can be partially applied.
+          const begin = () => {
+            log.pause(project, 'Deployment interrupted or incomplete', {
+              revision,
+              desired,
+              originalTransfers: ticket.context.resuming
+                ? ticket.context.originalTransfers
+                : ticket.changes.filter((change) => change.operation === 'transfer'),
+            })
+            activateRoutes(state, routeBindings(plan, catalog))
+          }
+          let result
+          if (destroy) result = { removed: await engine.destroy({ beforeRemove: begin }) }
+          else {
+            begin()
+            result = await engine.apply(plan, { review: ticket.review, prune })
+          }
+          if (result.resources) result.resources = result.resources.map(({ directory, ...r }) => r)
+          return result
+        },
+        (result, success) => ({
+          ...result,
+          revision: log.save(project, actor, desired || null, success),
+        }),
+      )
     })
   }
   async function dispatch(actor, scope, route, data) {
@@ -276,8 +360,11 @@ function projectService(project, options, base, storage, log, principal) {
       const queue = jobs(state, principal)
       try {
         const rules = active?.workflows || []
-        if (route === 'deliveries') return queue.list(scope, rules)
-        if (route === 'deliverypage') return queue.page(scope, rules, data)
+        if (route === 'deliveries' || route === 'deliverypage') {
+          const pending = log.recovery(project)?.desired?.workflows || []
+          const visible = [...rules, ...pending]
+          return route === 'deliveries' ? queue.list(scope, visible) : queue.page(scope, visible, data)
+        }
         if (route === 'decide') {
           return await audit(
             actor,
@@ -332,11 +419,31 @@ function projectService(project, options, base, storage, log, principal) {
       case 'decide':
         return dispatch(actor, scope, route, data)
       case 'workspace': {
-        const { catalog } = await load()
+        const paused = log.paused(project)
+        let recoveryOnly = false
+        const { catalog } = await load().catch(async (error) => {
+          const lock = paused && log.recovery(project)?.desired?.lock
+          if (!lock) throw error
+          recoveryOnly = true
+          return load(false, lock)
+        })
         const previous = current()
-        const root = previous?.body?.root || validateManifest(await read(initial))
+        let root = previous?.body?.root
+        if (!root) {
+          try {
+            root = validateManifest(await read(initial))
+          } catch (error) {
+            if (error.code !== 'ENOENT' || !paused || !log.recovery(project)?.desired) throw error
+            // The initial template lives outside the backup. Never substitute
+            // the interrupted draft for the visible workspace definition.
+            root = null
+            recoveryOnly = true
+          }
+        }
         return {
           root,
+          ...(paused ? { paused: true } : {}),
+          ...(recoveryOnly ? { recoveryOnly: true } : {}),
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!options.indexes,
@@ -360,7 +467,11 @@ function projectService(project, options, base, storage, log, principal) {
         return validateManifest(data.root)
       }
       case 'history':
-        return { paused: log.paused(project), revisions: log.history(project) }
+        return {
+          paused: log.paused(project),
+          revisions: log.history(project),
+          recovery: log.recovery(project)?.summary,
+        }
       case 'audit':
         return log.trail(project, data.after)
       case 'metrics': {
@@ -378,10 +489,14 @@ function projectService(project, options, base, storage, log, principal) {
           queue.close()
         }
       }
-      case 'proposals':
+      case 'proposals': {
         expire()
+        const interrupted = log.recovery(project)?.summary.id
+        const revision = current()?.n || 0
         return [...tickets]
-          .filter(([, t]) => t.proposed)
+          .filter(
+            ([, t]) => t.proposed && t.revision === revision && t.context.recovery?.id === interrupted,
+          )
           .map(([review, t]) => ({
             review,
             actor: t.actor,
@@ -389,8 +504,10 @@ function projectService(project, options, base, storage, log, principal) {
             revision: t.revision,
             expires: t.expires,
             changes: t.changes,
+            ...visibleContext(scope, t.context),
             ...t.desired,
           }))
+      }
       case 'reject': {
         ensure(tickets.get(data.review)?.proposed, 'Proposal not found')
         tickets.delete(data.review)

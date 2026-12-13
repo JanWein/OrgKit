@@ -329,12 +329,12 @@ async function prepare() {
   })
 }
 
-async function start() {
+async function start(config = 'hub.json', credentials = {}) {
   stopped.signal.throwIfAborted()
   step = 'hub'
-  hub = spawn(process.execPath, [cli, 'hub', 'hub.json'], {
+  hub = spawn(process.execPath, [cli, 'hub', config], {
     cwd: operator,
-    env: { ...env, PLANNER: planner, OPERATOR: owner },
+    env: { ...env, ...credentials, PLANNER: planner, OPERATOR: owner },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'ignore'],
   })
@@ -485,7 +485,7 @@ async function notifyTeam(checkBlocked = false) {
 
 // Optional handover after two real tickets and one team message. No approvals
 // run in the background while the operator explores the replacement in Studio.
-async function handover() {
+async function handover(paused = false) {
   const response = await fetch(studio, { redirect: 'error', signal: AbortSignal.timeout(10000) })
   assert.equal(response.status, 200, 'A built Studio is required')
   assert.match(await response.text(), /OrgKit/)
@@ -493,6 +493,7 @@ async function handover() {
     const workspace = await call('workspace', {}, token)
     assert.equal(workspace.root.nodes.tracker.use, 'forge/tickets@1.1.0')
   }
+  const guide = paused ? 'docs/recovery.md' : 'docs/ticket-history.md'
   const access = path('demo-access.txt')
   await writeFile(
     access,
@@ -506,8 +507,10 @@ async function handover() {
       'Operator',
       owner,
       '',
-      'Tracker → Replace component → partner/tickets@1.1.0 → history',
-      'Follow docs/ticket-history.md. Use disposable data only.',
+      paused
+        ? 'Operations → Revisions → Review interrupted deployment → Submit recovery'
+        : 'Tracker → Replace component → partner/tickets@1.1.0 → history',
+      'Follow ' + guide + '. Use disposable data only.',
       '',
     ].join('\n'),
     { flag: 'wx', mode: 0o600 },
@@ -516,12 +519,12 @@ async function handover() {
   const stopRequested = Promise.race([once(stopped.signal, 'abort'), exited])
   console.log('OrgKit Studio ' + studio)
   console.log('Private login file ' + access)
-  console.log('Two tickets, one team notice. Follow docs/ticket-history.md.')
+  console.log('Two tickets, one team notice. Follow ' + guide + '.')
   console.log('Press Ctrl+C to stop the Hub and discard the temporary data.')
   await stopRequested
 }
 
-async function exercise() {
+async function exercise(recover) {
   await prepare()
   await start()
   await open('A')
@@ -539,6 +542,13 @@ async function exercise() {
   assert.equal(changed.length, 1)
   const [[original, nodeDigest]] = changed
   await verify(1)
+  if (recover)
+    return recover({
+      original,
+      nodeDigest,
+      root: blueprint(python, true),
+      showRecovery: values.studio ? () => handover(true) : undefined,
+    })
   if (values.studio) return handover()
   await deploy(python, node)
   await verify(1)
@@ -592,22 +602,46 @@ async function exercise() {
   }
 }
 
-try {
-  await mkdir(author)
-  await mkdir(operator)
-  await install(await publish())
-  const report = await exercise()
-  if (report) console.log(JSON.stringify(report))
-} catch (error) {
-  if (error !== stopped.signal.reason) {
-    const line = error.stack?.match(/history\.mjs:(\d+):/)?.[1]
-    console.error(
-      'Ticket history qualification failed during ' + step + (line ? ' at line ' + line : ''),
-    )
-    process.exitCode = 1
-  }
-} finally {
-  if (values['stdio-lifetime']) process.stdin.pause()
-  await stop()
-  await clean(base)
+// The recovery trial reuses exactly the same signed releases and first two commits.
+export {
+  cli,
+  env,
+  operator,
+  path,
+  read,
+  save,
+  sha,
+  receive,
+  start,
+  stop,
+  call,
+  planner,
+  owner,
+  python,
+  project,
+  verify,
+  notifyTeam,
+  open,
 }
+
+export async function runHistory(recover) {
+  try {
+    await mkdir(author)
+    await mkdir(operator)
+    await install(await publish())
+    const report = await exercise(recover)
+    if (report) console.log(JSON.stringify(report))
+  } catch (error) {
+    if (error !== stopped.signal.reason) {
+      const line = error.stack?.match(/(?:history|recovery)\.mjs:\d+/)?.[0]
+      console.error('Ticket history qualification failed during ' + step + (line ? ' at ' + line : ''))
+      process.exitCode = 1
+    }
+  } finally {
+    if (values['stdio-lifetime']) process.stdin.pause()
+    await stop()
+    await clean(base)
+  }
+}
+
+if (import.meta.main ?? pathToFileURL(process.argv[1]).href === import.meta.url) await runHistory()

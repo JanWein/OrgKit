@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ensure, parse, digest, MAX_BYTES } from './io.js'
@@ -37,31 +38,44 @@ function storedRoutes(db) {
   )
 }
 
-// Inspect the deployed rules, including those absent or renamed in the proposal.
-// Only their current epochs can lose deliveries when the new bindings take effect.
-export function checkTransferRoutes(dir, rules, bindings) {
-  if (!rules.length) return
-  const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
+// The Hub can stop on either side of route activation. Jobs under the stored
+// epochs can therefore belong to the last revision or the interrupted plan.
+export function checkTransferRoutes(dir, rules, bindings, pendingRules) {
+  const legacyPause = pendingRules === null
+  if (!legacyPause && !rules.length && !pendingRules?.length) return
+  const file = resolve(dir, 'events.sqlite')
+  if (!statSync(file, { throwIfNoEntry: false })) return
+  const db = new DatabaseSync(file)
   try {
     schema(db)
     const existing = storedRoutes(db)
-    const retiring = []
-    for (const rule of rules) {
-      const route = existing.get(rule.name)
-      if (route && route.binding !== bindings.get(rule.name)) retiring.push(epochSignature(rule, route))
-      // An upgraded project may still have pre-epoch jobs awaiting reconciliation.
-      if (!existing.size) retiring.push(digest(rule))
+    const retiring = new Set()
+    if (legacyPause) {
+      // Older Hubs saved no interrupted design. We can compare concrete bindings,
+      // but cannot reconstruct which job signatures belong to this attempt.
+      for (const [name, route] of existing) if (route.binding !== bindings.get(name)) retiring.add(name)
+    } else {
+      for (const rule of [...rules, ...(pendingRules ?? [])]) {
+        const route = existing.get(rule.name)
+        if (route && route.binding !== bindings.get(rule.name)) retiring.add(epochSignature(rule, route))
+        // An upgraded project may still have pre-epoch jobs awaiting reconciliation.
+        if (!existing.size) retiring.add(digest(rule))
+      }
     }
-    if (!retiring.length) return
+    // With neither a saved intent nor route epochs, any unfinished job may be affected.
+    const unbound = legacyPause && !existing.size
+    if (!unbound && !retiring.size) return
+    const column = legacyPause ? 'name' : 'signature'
     const unresolved = db
       .prepare(
         `SELECT 1 FROM jobs WHERE status NOT IN ('done','rejected')
-         AND signature IN (SELECT value FROM json_each(?)) LIMIT 1`,
+         AND (? OR ${column} IN (SELECT value FROM json_each(?))) LIMIT 1`,
       )
-      .get(JSON.stringify(retiring))
+      .get(unbound ? 1 : 0, JSON.stringify([...retiring]))
     ensure(
       !unresolved,
-      'Resolve or reject outstanding deliveries on changing workflow routes before transfer',
+      'Resolve or reject outstanding deliveries on changing workflow routes before ' +
+        (pendingRules === undefined ? 'transfer' : 'recovery'),
     )
   } finally {
     db.close()
