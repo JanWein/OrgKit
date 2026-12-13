@@ -1,0 +1,13 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/webdav",
+  "version": "1.0.0",
+  "title": "WebDAV report folder",
+  "description": "Archive approved reports in an operator-selected WebDAV collection.",
+  "icon": "table",
+  "provider": "office/webdav",
+  "provides": {
+    "store": "office/archive@1.0.0"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/archive",
+  "version": "1.0.0",
+  "title": "Report archive",
+  "description": "Store one reviewed Markdown report per delivery.",
+  "icon": "layers",
+  "schema": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 120
+  },
+  "actions": {
+    "save": {
+      "description": "Save the approved aggregate report without overwriting existing files.",
+      "effect": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "enum": [
+              "Sales",
+              "Access"
+            ]
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "Customers",
+                    "Leads",
+                    "Europe",
+                    "Americas",
+                    "Accounts",
+                    "Privileged",
+                    "Suspended",
+                    "Review"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "name",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4,
+            "minItems": 4
+          }
+        },
+        "required": [
+          "topic",
+          "metrics"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    }
+  }
+}

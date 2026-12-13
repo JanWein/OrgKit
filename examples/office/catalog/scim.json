@@ -1,0 +1,28 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/scim",
+  "version": "1.0.0",
+  "title": "SCIM directory",
+  "description": "Read account status and group membership from a SCIM 2.0 Users endpoint.",
+  "icon": "users",
+  "provider": "office/scim",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "group": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "title": "Privileged group ID"
+      }
+    },
+    "required": [
+      "group"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "accounts": "office/accounts@1.0.0"
+  }
+}

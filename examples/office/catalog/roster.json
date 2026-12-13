@@ -1,0 +1,66 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/roster",
+  "version": "1.0.0",
+  "title": "Team roster",
+  "description": "Review a supplied list of synthetic or operator-selected accounts.",
+  "icon": "users",
+  "provider": "office/directory",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "members": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "privileged": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "active",
+            "privileged"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "title": "Accounts",
+        "default": [
+          {
+            "id": "finance-01",
+            "active": true,
+            "privileged": true
+          },
+          {
+            "id": "support-02",
+            "active": false,
+            "privileged": true
+          },
+          {
+            "id": "sales-03",
+            "active": true,
+            "privileged": false
+          }
+        ]
+      }
+    },
+    "required": [
+      "members"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "accounts": "office/accounts@1.0.0"
+  }
+}

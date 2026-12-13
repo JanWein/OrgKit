@@ -1,0 +1,16 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/sales-metrics",
+  "version": "1.0.0",
+  "title": "Sales analysis",
+  "description": "Count customers and leads by stage and geography.",
+  "icon": "table",
+  "provider": "office/sales-metrics",
+  "requires": {
+    "contacts": "atlas/contacts@1.0.0"
+  },
+  "provides": {
+    "report": "office/brief@1.0.0"
+  }
+}

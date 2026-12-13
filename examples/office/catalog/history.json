@@ -1,0 +1,107 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/history",
+  "version": "1.0.0",
+  "title": "Report history",
+  "description": "A revision number and a read-only query for recent snapshots.",
+  "icon": "layers",
+  "schema": {
+    "type": "integer",
+    "minimum": 1
+  },
+  "actions": {
+    "recent": {
+      "description": "Retrieve the most recent department reports, newest first.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "recorded": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "report": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "enum": [
+                    "Sales",
+                    "Access"
+                  ]
+                },
+                "metrics": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "enum": [
+                          "Customers",
+                          "Leads",
+                          "Europe",
+                          "Americas",
+                          "Accounts",
+                          "Privileged",
+                          "Suspended",
+                          "Review"
+                        ]
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "count"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 4,
+                  "minItems": 4
+                }
+              },
+              "required": [
+                "topic",
+                "metrics"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "revision",
+            "recorded",
+            "report"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 20
+      }
+    }
+  }
+}

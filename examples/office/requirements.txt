@@ -1,0 +1,2 @@
+-r ../external/requirements.txt
+vobject==0.9.12

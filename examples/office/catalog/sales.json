@@ -1,0 +1,81 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/sales",
+  "version": "1.0.0",
+  "title": "Sales operations",
+  "description": "Select an audience, prepare drafts, export CSV and track sales metrics.",
+  "icon": "layers",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "stage": {
+        "type": "string",
+        "enum": [
+          "Customer",
+          "Lead",
+          "All"
+        ],
+        "title": "Follow-up audience",
+        "default": "Lead"
+      }
+    },
+    "required": [
+      "stage"
+    ],
+    "additionalProperties": false
+  },
+  "requires": {
+    "source": "atlas/contacts@1.0.0"
+  },
+  "nodes": {
+    "audience": {
+      "use": "relay/segment@1.0.0",
+      "bindings": {
+        "source": "$parent.source"
+      },
+      "inputs": {
+        "stage": {
+          "$input": "stage"
+        },
+        "limit": 100
+      }
+    },
+    "welcome": {
+      "use": "relay/welcome@1.0.0",
+      "bindings": {
+        "source": "audience.contacts"
+      }
+    },
+    "export": {
+      "use": "relay/export@2.0.0",
+      "bindings": {
+        "source": "audience.contacts"
+      }
+    },
+    "metrics": {
+      "use": "office/sales-metrics@1.0.0",
+      "bindings": {
+        "contacts": "$parent.source"
+      }
+    },
+    "history": {
+      "use": "office/sqlite-history@1.0.0",
+      "bindings": {
+        "report": "metrics.report"
+      }
+    }
+  },
+  "provides": {
+    "file": "relay/table@1.1.0",
+    "report": "office/brief@1.0.0",
+    "history": "office/history@1.0.0",
+    "drafts": "relay/drafts@1.0.0"
+  },
+  "exports": {
+    "file": "export.file",
+    "report": "metrics.report",
+    "history": "history.history",
+    "drafts": "welcome.drafts"
+  }
+}

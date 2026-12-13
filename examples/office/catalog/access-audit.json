@@ -1,0 +1,17 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/access-audit",
+  "version": "1.0.0",
+  "title": "Access review",
+  "description": "Flag suspended accounts with privileges. No account is modified.",
+  "icon": "filter",
+  "provider": "office/access-audit",
+  "requires": {
+    "accounts": "office/accounts@1.0.0"
+  },
+  "provides": {
+    "report": "office/brief@1.0.0",
+    "findings": "office/exceptions@1.0.0"
+  }
+}

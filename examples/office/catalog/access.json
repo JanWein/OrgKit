@@ -1,0 +1,36 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/access",
+  "version": "1.0.0",
+  "title": "Identity governance",
+  "description": "Find suspended privileged accounts and track changes in aggregate metrics.",
+  "icon": "layers",
+  "requires": {
+    "accounts": "office/accounts@1.0.0"
+  },
+  "nodes": {
+    "audit": {
+      "use": "office/access-audit@1.0.0",
+      "bindings": {
+        "accounts": "$parent.accounts"
+      }
+    },
+    "history": {
+      "use": "office/sqlite-history@1.0.0",
+      "bindings": {
+        "report": "audit.report"
+      }
+    }
+  },
+  "provides": {
+    "report": "office/brief@1.0.0",
+    "history": "office/history@1.0.0",
+    "findings": "office/exceptions@1.0.0"
+  },
+  "exports": {
+    "report": "audit.report",
+    "history": "history.history",
+    "findings": "audit.findings"
+  }
+}

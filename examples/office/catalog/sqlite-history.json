@@ -1,0 +1,16 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/sqlite-history",
+  "version": "1.0.0",
+  "title": "SQLite history",
+  "description": "Keep a local database of changed metric snapshots and query past revisions.",
+  "icon": "database",
+  "provider": "office/history",
+  "requires": {
+    "report": "office/brief@1.0.0"
+  },
+  "provides": {
+    "history": "office/history@1.0.0"
+  }
+}

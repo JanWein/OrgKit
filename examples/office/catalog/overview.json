@@ -1,0 +1,97 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/overview",
+  "version": "1.0.0",
+  "title": "Management overview",
+  "description": "Cross-department counts for managers and read-only agent tools.",
+  "icon": "layers",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "customers": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "leads": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "accounts": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "privileged": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "review": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "customers",
+      "leads",
+      "accounts",
+      "privileged",
+      "review"
+    ],
+    "additionalProperties": false
+  },
+  "actions": {
+    "read": {
+      "description": "Read sales and account review totals without individual records.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "customers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "leads": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "accounts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "privileged": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "review": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "customers",
+          "leads",
+          "accounts",
+          "privileged",
+          "review"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

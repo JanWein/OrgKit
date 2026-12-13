@@ -1,0 +1,41 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/carddav",
+  "version": "1.0.0",
+  "title": "CardDAV address book",
+  "description": "Read contacts from a dedicated address book. Category labels set stage and region.",
+  "icon": "users",
+  "provider": "office/carddav",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "stage": {
+        "type": "string",
+        "enum": [
+          "Customer",
+          "Lead"
+        ],
+        "title": "Default stage",
+        "default": "Lead"
+      },
+      "region": {
+        "type": "string",
+        "enum": [
+          "Europe",
+          "Americas"
+        ],
+        "title": "Default region",
+        "default": "Europe"
+      }
+    },
+    "required": [
+      "stage",
+      "region"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  }
+}

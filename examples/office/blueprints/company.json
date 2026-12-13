@@ -1,0 +1,68 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/company",
+  "version": "1.0.0",
+  "title": "Connected company",
+  "description": "Operate sales, identity governance, reporting, task review and document storage together.",
+  "icon": "layers",
+  "workflows": {
+    "followup": {
+      "on": "sales.file.exported",
+      "invoke": "inbox.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "pipeline": {
+      "on": "sales.report.changed",
+      "invoke": "vault.store.save",
+      "approval": true,
+      "attempts": 1
+    },
+    "audit": {
+      "on": "access.report.changed",
+      "invoke": "vault.store.save",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "nodes": {
+    "crm": {
+      "use": "atlas/sqlite-crm@1.1.0"
+    },
+    "sales": {
+      "use": "office/sales@1.0.0",
+      "bindings": {
+        "source": "crm.contacts"
+      }
+    },
+    "inbox": {
+      "use": "north/inbox@1.0.0"
+    },
+    "directory": {
+      "use": "office/roster@1.0.0"
+    },
+    "access": {
+      "use": "office/access@1.0.0",
+      "bindings": {
+        "accounts": "directory.accounts"
+      }
+    },
+    "board": {
+      "use": "office/board@1.0.0",
+      "bindings": {
+        "sales": "sales.report",
+        "access": "access.report"
+      }
+    },
+    "vault": {
+      "use": "office/local-archive@1.0.0"
+    }
+  },
+  "provides": {
+    "overview": "office/overview@1.0.0"
+  },
+  "exports": {
+    "overview": "board.overview"
+  }
+}

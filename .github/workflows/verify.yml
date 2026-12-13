@@ -71,6 +71,9 @@ jobs:
       - run: python qualification/caldav.py "$CALENDAR_SERVER"
         env:
           CALENDAR_SERVER: ${{ matrix.server }}
+      - run: python qualification/office.py "$CALENDAR_SERVER"
+        env:
+          CALENDAR_SERVER: ${{ matrix.server }}
 
   checkpoint:
     name: Create recovery point
@@ -152,7 +155,7 @@ jobs:
       - run: npm audit signatures
       - run: python -m pip install pip-audit==2.10.1 zizmor==1.33.1 ruff==0.17.7
       - run: zizmor --offline --persona auditor .github/workflows
-      - run: ruff check --select E9,F,S examples/external/caldav.py sdk/orgkit_provider.py
+      - run: ruff check --select E9,F,S examples/external/caldav.py examples/office/providers/carddav.py sdk/orgkit_provider.py
       - run: python -m pip_audit -r qualification/requirements.txt --disable-pip --no-deps
       - id: sbom
         run: |

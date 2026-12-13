@@ -1,0 +1,35 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/accounts",
+  "version": "1.0.0",
+  "title": "Directory accounts",
+  "description": "Account IDs, active state and membership in the group under review.",
+  "icon": "layers",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "privileged": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "active",
+        "privileged"
+      ],
+      "additionalProperties": false
+    },
+    "maxItems": 100
+  }
+}

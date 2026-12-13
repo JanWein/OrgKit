@@ -1,0 +1,13 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/local-archive",
+  "version": "1.0.0",
+  "title": "Local report folder",
+  "description": "Retain approved Markdown reports on the execution host.",
+  "icon": "table",
+  "provider": "office/local-archive",
+  "provides": {
+    "store": "office/archive@1.0.0"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/access-review",
+  "version": "1.0.0",
+  "title": "Privilege review",
+  "description": "Inspect suspended group memberships and approve an aggregate review document.",
+  "icon": "layers",
+  "workflows": {
+    "audit": {
+      "on": "access.report.changed",
+      "invoke": "vault.store.save",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "nodes": {
+    "directory": {
+      "use": "office/roster@1.0.0"
+    },
+    "access": {
+      "use": "office/access@1.0.0",
+      "bindings": {
+        "accounts": "directory.accounts"
+      }
+    },
+    "vault": {
+      "use": "office/local-archive@1.0.0"
+    }
+  },
+  "provides": {
+    "report": "office/brief@1.0.0",
+    "exceptions": "office/exceptions@1.0.0"
+  },
+  "exports": {
+    "report": "access.report",
+    "exceptions": "access.findings"
+  }
+}

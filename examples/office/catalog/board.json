@@ -1,0 +1,17 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "office/board",
+  "version": "1.0.0",
+  "title": "Management dashboard",
+  "description": "Combine the latest sales and identity metrics into a read-only overview.",
+  "icon": "table",
+  "provider": "office/board",
+  "requires": {
+    "sales": "office/brief@1.0.0",
+    "access": "office/brief@1.0.0"
+  },
+  "provides": {
+    "overview": "office/overview@1.0.0"
+  }
+}

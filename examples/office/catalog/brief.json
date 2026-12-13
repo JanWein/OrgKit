@@ -1,0 +1,111 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/brief",
+  "version": "1.0.0",
+  "title": "Department metrics",
+  "description": "Four aggregate counts. No contact or account identifiers.",
+  "icon": "layers",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "enum": [
+          "Sales",
+          "Access"
+        ]
+      },
+      "metrics": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "Customers",
+                "Leads",
+                "Europe",
+                "Americas",
+                "Accounts",
+                "Privileged",
+                "Suspended",
+                "Review"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "name",
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 4,
+        "minItems": 4
+      }
+    },
+    "required": [
+      "topic",
+      "metrics"
+    ],
+    "additionalProperties": false
+  },
+  "events": {
+    "changed": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "enum": [
+            "Sales",
+            "Access"
+          ]
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "enum": [
+                  "Customers",
+                  "Leads",
+                  "Europe",
+                  "Americas",
+                  "Accounts",
+                  "Privileged",
+                  "Suspended",
+                  "Review"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "name",
+              "count"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 4,
+          "minItems": 4
+        }
+      },
+      "required": [
+        "topic",
+        "metrics"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

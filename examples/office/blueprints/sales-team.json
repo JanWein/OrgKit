@@ -1,0 +1,48 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/sales-team",
+  "version": "1.0.0",
+  "title": "Lead follow-up",
+  "description": "Prepare a lead export, a task and a sales report for separate approval.",
+  "icon": "layers",
+  "workflows": {
+    "followup": {
+      "on": "sales.file.exported",
+      "invoke": "inbox.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "pipeline": {
+      "on": "sales.report.changed",
+      "invoke": "vault.store.save",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "nodes": {
+    "crm": {
+      "use": "atlas/sqlite-crm@1.1.0"
+    },
+    "sales": {
+      "use": "office/sales@1.0.0",
+      "bindings": {
+        "source": "crm.contacts"
+      }
+    },
+    "inbox": {
+      "use": "north/inbox@1.0.0"
+    },
+    "vault": {
+      "use": "office/local-archive@1.0.0"
+    }
+  },
+  "provides": {
+    "file": "relay/table@1.1.0",
+    "report": "office/brief@1.0.0"
+  },
+  "exports": {
+    "file": "sales.file",
+    "report": "sales.report"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "office/exceptions",
+  "version": "1.0.0",
+  "title": "Access findings",
+  "description": "Suspended accounts that still have privileged membership. Only reviewers may inspect account IDs.",
+  "icon": "layers",
+  "schema": {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 100
+  },
+  "actions": {
+    "list": {
+      "description": "List account IDs requiring review.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "maxItems": 100
+      }
+    }
+  }
+}
