@@ -96,6 +96,8 @@
             "minLength": 1,
             "maxLength": 512
           },
+          "destination": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "workerPin": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "tokenEnv": {
             "type": "string",
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
@@ -209,6 +211,7 @@
         "else": {
           "required": ["file"],
           "properties": {
+            "workerPin": false,
             "endpoint": false,
             "tokenEnv": false
           }

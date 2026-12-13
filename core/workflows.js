@@ -16,7 +16,8 @@ function schema(db) {
   db.exec(`PRAGMA busy_timeout=5000;
    CREATE TABLE IF NOT EXISTS jobs(
      id TEXT PRIMARY KEY, created TEXT, name TEXT, signature TEXT, event TEXT, target TEXT, input TEXT,
-     status TEXT, attempts INTEGER, due INTEGER, error TEXT, approver TEXT);`)
+     status TEXT, attempts INTEGER, due INTEGER, error TEXT, approver TEXT);
+   CREATE INDEX IF NOT EXISTS jobs_status_due ON jobs(status,due);`)
 }
 
 // Called inside the same transaction that stores the CloudEvent.
@@ -60,13 +61,27 @@ export function jobs(dir) {
   const get = (id) => db.prepare('SELECT * FROM jobs WHERE id=?').get(id)
   return {
     close: () => db.close(),
-    list(scope) {
+    counts() {
+      return Object.fromEntries(
+        db
+          .prepare('SELECT status,COUNT(*) AS n FROM jobs GROUP BY status')
+          .all()
+          .map((row) => [row.status, row.n]),
+      )
+    },
+    list(scope, rules) {
+      const endpoints = new Map(rules.map((r) => [digest(r), r.endpoints[1]]))
       return db
         .prepare(
           "SELECT * FROM jobs WHERE target IN (SELECT value FROM json_each(?)) ORDER BY CASE status WHEN 'waiting' THEN 0 WHEN 'failed' THEN 1 WHEN 'pending' THEN 2 WHEN 'running' THEN 2 ELSE 3 END, rowid DESC LIMIT 100",
         )
         .all(JSON.stringify(scope.actions))
-        .map((row) => ({ ...row, input: parse(row.input) }))
+        .map((row) => ({
+          ...row,
+          input: parse(row.input),
+          destination: endpoints.get(row.signature)?.destination,
+          obsolete: !endpoints.has(row.signature),
+        }))
     },
     decide(id, decision, actor, scope, rules) {
       const row = get(id)

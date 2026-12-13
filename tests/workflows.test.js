@@ -171,6 +171,12 @@ test('governed HTTP workflow resumes across restart and lost response without du
     const decision = { id: job.id, decision: 'approve' }
     await assert.rejects(agent('decide', decision), /403/)
     await owner('decide', decision)
+    const changed = structuredClone(policy)
+    changed.providers['north/tasks'].destination = 'https://example.org/changed/'
+    await write(path, changed)
+    await assert.rejects(owner('dispatch', {}), /Lock does not match/)
+    assert.equal(tasks.size, 0)
+    await write(path, policy)
     assert.equal((await owner('dispatch', {}))[0].status, 'failed')
     assert.equal(tasks.size, 1)
     token = randomUUID()

@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
 import { readFile } from 'node:fs/promises'
 import { validateManifest, validatePolicy } from '../core/schema.js'
-import { openCatalog, keygen, publish, cacheSelections } from '../core/registry.js'
+import { openCatalog, keygen, publish, cacheSelections, executionPin } from '../core/registry.js'
 import { compose } from '../core/compose.js'
 import { runtime } from '../core/runtime.js'
 import { demo, examples, scaffold } from '../core/setup.js'
@@ -22,6 +22,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit check <manifest.json>             validate shape & data schemas
   orgkit verify <blueprint> --state <new-dir> [--cases <actions.json>]   exercise test lifecycle
   orgkit hash <file>                       SHA-256 for an operator policy
+  orgkit pin <provider> --policy <file>    print the worker execution pin
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
   orgkit profile <details.json> --policy <file> --key <private.key>
@@ -90,6 +91,11 @@ async function main() {
     return
   }
   switch (cmd) {
+    case 'pin': {
+      const grant = validatePolicy(await read(v.policy)).providers[a]
+      ensure(grant && grant.runner !== 'remote', 'Choose a local worker provider')
+      return { provider: a, workerPin: executionPin(grant) }
+    }
     case 'profile':
       return profile(v.policy, a, v.key)
     case 'discover':

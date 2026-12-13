@@ -6,20 +6,14 @@ import json
 import os
 import re
 import sys
-import urllib.error
+from http.client import HTTPConnection, HTTPSConnection
 import urllib.parse
-import urllib.request
 from defusedxml import ElementTree
 from icalendar import Calendar, Todo
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
 def call(method, resource="", body=None, headers=None):
-    base = os.environ["ORGKIT_SECRET_ENDPOINT"]
+    base = os.environ["ORGKIT_DESTINATION"]
     url = urllib.parse.urlsplit(base)
     if (url.username or url.password or url.query or url.fragment or not url.hostname
             or not base.endswith("/") or not (url.scheme == "https"
@@ -27,20 +21,21 @@ def call(method, resource="", body=None, headers=None):
         raise ValueError("Invalid calendar")
     credential = os.environ["ORGKIT_SECRET_CREDENTIAL"].encode()
     auth = "Basic " + base64.b64encode(credential).decode("ascii")
-    req = urllib.request.Request(base + resource, body, {"Authorization": auth, **(headers or {})}, method=method)
-    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    connection = HTTPSConnection if url.scheme == "https" else HTTPConnection
+    client = connection(url.hostname, url.port, timeout=5)
     try:
-        response = client.open(req, timeout=5)
-    except urllib.error.HTTPError as error:
-        if error.code == 412 and method == "PUT":
-            error.close()
+        client.request(method, url.path + resource, body, {"Authorization": auth, **(headers or {})})
+        response = client.getresponse()
+        if response.status == 412 and method == "PUT":
             return 412, b""
-        raise
-    with response:
+        if not 200 <= response.status < 300:
+            raise ValueError("Calendar request denied")
         data = response.read(1024 * 1024 + 1)
         if len(data) > 1024 * 1024:
             raise ValueError("Calendar response too large")
         return response.status, data
+    finally:
+        client.close()
 
 
 def check():

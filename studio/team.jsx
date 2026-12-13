@@ -514,10 +514,16 @@ export function Operations({ data, busy, setBusy, refresh }) {
                       <small>
                         {job.target} · {job.attempts} attempts
                       </small>
+                      {job.destination && (
+                        <small className="destination">Destination · {job.destination}</small>
+                      )}
+                      {job.obsolete && <p>This workflow changed. Only rejection is available.</p>}
                       <Json data={job.input} />
                       {job.error && <p className="error">{job.error}</p>}
                       {(['waiting', 'failed'].includes(job.status)
-                        ? [job.status === 'failed' ? 'retry' : 'approve', 'reject']
+                        ? job.obsolete
+                          ? ['reject']
+                          : [job.status === 'failed' ? 'retry' : 'approve', 'reject']
                         : []
                       ).map((decision) => (
                         <button
@@ -538,6 +544,52 @@ export function Operations({ data, busy, setBusy, refresh }) {
                   <p>
                     Revision {result.revision} · {result.paused ? 'Reconciliation paused' : 'Active'}
                   </p>
+                  {result.queue && (
+                    <section className="queue-summary">
+                      <h3>Project activity</h3>
+                      <dl>
+                        <div>
+                          <dt>In progress or queued</dt>
+                          <dd>{result.queue.depth}</dd>
+                        </div>
+                        <div>
+                          <dt>Peak queue</dt>
+                          <dd>{result.queue.peak}</dd>
+                        </div>
+                        <div>
+                          <dt>Completed requests</dt>
+                          <dd>{result.queue.completed}</dd>
+                        </div>
+                        <div>
+                          <dt>Average wait</dt>
+                          <dd>
+                            {Math.round(result.queue.waitMs / Math.max(1, result.queue.completed))} ms
+                          </dd>
+                        </div>
+                      </dl>
+                      <small>Since the last Hub restart</small>
+                      <h3>Delivery status</h3>
+                      <dl>
+                        <div>
+                          <dt>Awaiting approval</dt>
+                          <dd>{result.deliveries.waiting || 0}</dd>
+                        </div>
+                        <div>
+                          <dt>Queued or running</dt>
+                          <dd>{(result.deliveries.pending || 0) + (result.deliveries.running || 0)}</dd>
+                        </div>
+                        <div>
+                          <dt>Completed</dt>
+                          <dd>{result.deliveries.done || 0}</dd>
+                        </div>
+                        <div>
+                          <dt>Failed</dt>
+                          <dd>{result.deliveries.failed || 0}</dd>
+                        </div>
+                      </dl>
+                      <h3>Operation totals</h3>
+                    </section>
+                  )}
                   {result.operations.map((op, i) => (
                     <div className="row" key={i}>
                       <span>

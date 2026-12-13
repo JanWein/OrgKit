@@ -10,7 +10,10 @@ const checks = new Map(
     ajv.compile({ $defs: manifest.$defs, ...branch }),
   ]),
 )
-const cache = new WeakMap()
+// Catalog refreshes parse new objects even when the signed bytes have not
+// changed. Reuse compiled checks by value and bound the working set.
+const cache = new Map()
+let bytesCached = 0
 
 function validate(check, value, label) {
   if (!check(value)) throw new Error(label + ' ' + ajv.errorsText(check.errors, { dataVar: '' }))
@@ -29,13 +32,29 @@ function checkDepth(schema, depth = 0) {
   for (const child of Object.values(schema.properties || {})) checkDepth(child, depth + 1)
 }
 function compile(schema) {
-  if (!cache.has(schema)) {
-    checkDepth(schema)
-    cache.set(schema, ajv.compile(schema))
-    // Let long-running Studio sessions release old registry snapshots.
+  const key = JSON.stringify(schema)
+  if (cache.has(key)) {
+    const check = cache.get(key)
+    cache.delete(key)
+    cache.set(key, check)
+    return check
+  }
+  checkDepth(schema)
+  let check
+  try {
+    check = ajv.compile(schema)
+  } finally {
     ajv.removeSchema(schema)
   }
-  return cache.get(schema)
+  const size = Buffer.byteLength(key)
+  while (cache.size && (cache.size >= 128 || bytesCached + size > 2 * 1024 * 1024)) {
+    const oldest = cache.keys().next().value
+    cache.delete(oldest)
+    bytesCached -= Buffer.byteLength(oldest)
+  }
+  cache.set(key, check)
+  bytesCached += size
+  return check
 }
 export function conform(schema, value, label) {
   return validate(compile(schema), value, label)

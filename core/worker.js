@@ -4,7 +4,7 @@ import { storageLease } from './artifacts.js'
 import { authorize, compatible } from './compose.js'
 import { digest, ensure, exclusive, read, MAX_BYTES } from './io.js'
 import { listen, bearer, secret, matches, jsonBody } from './http.js'
-import { openCatalog } from './registry.js'
+import { openCatalog, executionPin } from './registry.js'
 import { configure, conform, validatePolicy } from './schema.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
@@ -122,6 +122,9 @@ export async function worker(file) {
           'Worker durable apply denied',
         )
       ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
+      ensure(message.destination === grant.destination, 'Worker destination mismatch')
+      if (grant.inventory || message.workerPin)
+        ensure(message.workerPin === executionPin(grant), 'Worker execution pin mismatch')
       await checkRequest(client.policy, grant, message)
       const dir = resolve(base, config.storage, digest([client.id, instance, provider, r.package, r.id]))
       const result = await exclusive(resolve(dir, '.operation.lock'), () => executeLocal(grant, r, dir))

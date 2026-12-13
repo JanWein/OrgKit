@@ -216,6 +216,10 @@ try {
     await click('Process due deliveries')
     await page.getByText('Request completed').waitFor()
     assert.match(await page.locator('dialog pre').textContent(), /"done"/)
+    await click('Metrics')
+    await page.getByText('Delivery status').waitFor()
+    assert.equal(await page.locator('.queue-summary dl').last().locator('dd').nth(2).textContent(), '1')
+    await shots('operations')
     assert.deepEqual(errors, [])
     assert.deepEqual(rejected, [
       ['/api/plan', 400],

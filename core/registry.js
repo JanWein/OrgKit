@@ -9,6 +9,19 @@ import { request, secret as registrySecret } from './http.js'
 const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
 const refOf = (m) => m.name + '@' + m.version
+// Preserve the entry-only v1 pin for adapters without optional bindings.
+// Inventory, image, target and worker identity are execution inputs as well.
+export function executionPin(grant) {
+  const hash = (value) => sha(JSON.stringify(value))
+  const base =
+    grant.runner === 'remote'
+      ? hash([grant.endpoint, grant.sha256])
+      : grant.inventory
+        ? hash([grant.sha256, grant.inventory, grant.container || null])
+        : grant.sha256
+  if (!grant.destination && !grant.workerPin) return base
+  return hash([base, grant.destination || null, grant.workerPin || null])
+}
 function verifyRelease(entry, namespace, key) {
   const { name, version, sha256, signature } = entry
   ensure(
@@ -138,6 +151,13 @@ async function retrieve(base, source, file) {
 export async function openCatalog(policyPath, lock, cacheDir) {
   const base = dirname(resolve(policyPath))
   const policy = validatePolicy(await read(policyPath))
+  for (const [provider, pin] of Object.entries(lock?.providers || {})) {
+    const grant = policy.providers[provider]
+    ensure(
+      grant && executionPin(grant) === pin,
+      'Lock does not match resolved packages or providers: ' + provider,
+    )
+  }
   const packages = new Map()
   const wanted = new Map(),
     proofs = new Map()

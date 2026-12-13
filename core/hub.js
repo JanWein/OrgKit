@@ -237,8 +237,8 @@ function projectService(project, options, base, storage, log) {
       const active = current()?.body
       const queue = jobs(state)
       try {
-        if (route === 'deliveries') return queue.list(scope)
         const rules = active?.workflows || []
+        if (route === 'deliveries') return queue.list(scope, rules)
         if (route === 'decide')
           return await audit(
             actor,
@@ -294,13 +294,21 @@ function projectService(project, options, base, storage, log) {
         return { paused: log.paused(project), revisions: log.history(project) }
       case 'audit':
         return log.trail(project, data.after)
-      case 'metrics':
-        return {
-          operations: log.metrics(project),
-          queue: { depth, peak, completed, waitMs },
-          revision: current()?.n || 0,
-          paused: !!log.paused(project),
+      case 'metrics': {
+        await mkdir(state, { recursive: true, mode: 0o700 })
+        const queue = jobs(state)
+        try {
+          return {
+            operations: log.metrics(project),
+            queue: { depth, peak, completed, waitMs },
+            deliveries: queue.counts(),
+            revision: current()?.n || 0,
+            paused: !!log.paused(project),
+          }
+        } finally {
+          queue.close()
         }
+      }
       case 'proposals':
         expire()
         return [...tickets]

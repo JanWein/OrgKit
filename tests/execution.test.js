@@ -7,7 +7,7 @@ import wabt from 'wabt'
 import { read, write, sha } from '../core/io.js'
 import { compose } from '../core/compose.js'
 import { runtime } from '../core/runtime.js'
-import { openCatalog, publish } from '../core/registry.js'
+import { openCatalog, publish, executionPin } from '../core/registry.js'
 import { worker } from '../core/worker.js'
 import { fixture } from './support.js'
 
@@ -39,6 +39,15 @@ test('remote workers enforce independent pins, bindings, actions, deployment sto
     second = runtime(catalog, resolve(base, 'second'))
   const plan = await compose(catalog, root)
   const deployed = await first.apply(plan)
+  const remote = catalog.policy.providers['relay/workflows']
+  remote.destination = 'https://example.org/new/'
+  await assert.rejects(first.invoke('export', 'file', 'summary', {}), /destination mismatch/)
+  delete remote.destination
+  remote.workerPin = 'a'.repeat(64)
+  await assert.rejects(first.invoke('export', 'file', 'summary', {}), /execution pin mismatch/)
+  remote.workerPin = executionPin((await read(policy)).providers['relay/workflows'])
+  assert.equal((await first.invoke('export', 'file', 'summary', {})).rows, 3)
+  delete remote.workerPin
   assert.equal(deployed.outputs.file.rows, 3)
   assert.equal(deployed.resources.filter((r) => r.location === 'remote').length, 3)
   assert.equal((await readdir(resolve(state, 'resources'))).length, 1)

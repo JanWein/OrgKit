@@ -45,7 +45,8 @@ try {
   const samples = new Map()
   const started = performance.now()
   lag.enable()
-  let maxRss = process.memoryUsage().rss
+  const initialRss = process.memoryUsage().rss
+  let maxRss = initialRss
   async function measure(name, run) {
     const from = performance.now()
     const result = await run()
@@ -102,6 +103,8 @@ try {
     requests,
     errors: 0,
     peakRssMiB: Math.round(maxRss / 1048576),
+    initialRssMiB: Math.round(initialRss / 1048576),
+    finalRssMiB: Math.round(process.memoryUsage().rss / 1048576),
     loopDelayP99Ms: Math.round(lag.percentile(99) / 1e6),
     maxQueue: Math.max(...metrics.map((m) => m.queue.peak)),
     latencyMs: latency,

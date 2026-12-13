@@ -5,12 +5,19 @@ import { treeDigest } from './artifacts.js'
 import { readFile } from 'node:fs/promises'
 import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
-import { resolver } from './registry.js'
+import { resolver, executionPin } from './registry.js'
 import { serviceURL, secret } from './http.js'
 
 export async function authorize(catalog, provider, name) {
   const grant = catalog.policy.providers[provider]
   ensure(grant?.packages.includes(name), 'Provider denied: ' + provider + ' for ' + name)
+  if (grant.destination) {
+    serviceURL(grant.destination)
+    ensure(
+      !grant.container && grant.runner !== 'wasm',
+      'Isolated adapters cannot use a network destination',
+    )
+  }
   if (grant.origin) {
     const source = catalog.policy.sources[grant.origin.namespace]
     ensure(
@@ -111,12 +118,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
       const grant = await authorize(catalog, m.provider, m.name)
       if (grant.releases)
         ensure(grant.releases.includes(catalog.packages.get(ref).sha256), 'Component release denied')
-      providers[m.provider] =
-        grant.runner === 'remote'
-          ? digest([grant.endpoint, grant.sha256])
-          : grant.inventory
-            ? digest([grant.sha256, grant.inventory, grant.container || null])
-            : grant.sha256
+      providers[m.provider] = executionPin(grant)
       steps.push({
         id,
         package: m.name,
@@ -191,6 +193,9 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
           package: step.package,
           version: step.version,
           adapter: providers[step.provider],
+          ...(catalog.policy.providers[step.provider].destination
+            ? { destination: catalog.policy.providers[step.provider].destination }
+            : {}),
           inputs: digest(step.inputs),
         })
       }

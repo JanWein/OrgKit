@@ -47,6 +47,13 @@ const revision = (catalog, s) =>
     catalog.policy.providers[s.provider].sha256,
     catalog.policy.providers[s.provider].inventory,
     catalog.policy.providers[s.provider].container,
+    ...(catalog.policy.providers[s.provider].destination ||
+    catalog.policy.providers[s.provider].workerPin
+      ? [
+          catalog.policy.providers[s.provider].destination,
+          catalog.policy.providers[s.provider].workerPin,
+        ]
+      : []),
     remoteAddress(catalog.policy.providers[s.provider]),
     Object.values(s.provides).map((ref) => catalog.packages.get(ref).sha256),
   ])
@@ -165,6 +172,8 @@ export function runtime(catalog, directory, subscriptions) {
             provider: r.provider,
             instance: r.remote.instance,
             sha256: grant.sha256,
+            destination: grant.destination,
+            workerPin: grant.workerPin,
             packageDigest: r.remote.packageDigest,
             contracts: { ...r.contracts, ...r.remote.dependencies },
             bindings: r.remote.bindings,

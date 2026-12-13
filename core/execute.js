@@ -20,6 +20,7 @@ export async function executeLocal(grant, request, dir) {
         ]
       : [grant.file]
   const env = { PATH: process.env.PATH, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' }
+  if (grant.destination) env.ORGKIT_DESTINATION = grant.destination
   for (const name of ['SystemRoot', 'TEMP', 'TMP', 'TMPDIR'])
     if (process.env[name]) env[name] = process.env[name]
   for (const [alias, name] of Object.entries(grant.secrets || {}))
