@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { client } from '../core/client.js'
+import { hub } from '../core/hub.js'
+import { pretty, read, sha, write } from '../core/io.js'
+import { publish } from '../core/registry.js'
+import { demo, examples } from '../core/setup.js'
+import { serve } from '../core/studio.js'
+import { scratch } from './support.js'
+
+const address = (server) => 'http://127.0.0.1:' + server.address().port
+const crm = 'atlas/sqlite-crm@^1.0.0'
+const contacts = 'atlas/contacts@1.0.0'
+
+async function setup(t, grants = false) {
+  const servers = []
+  const tokenEnv = 'ORGKIT_TEST_' + randomBytes(8).toString('hex')
+  process.env[tokenEnv] = randomBytes(32).toString('hex')
+  t.after(async () => {
+    delete process.env[tokenEnv]
+    for (const server of servers) await new Promise((done) => server.close(done))
+  })
+  const base = await scratch(t)
+  const { policy } = await demo(base)
+  if (!grants) await write(policy, { sources: (await read(policy)).sources, providers: {} })
+  const state = resolve(base, 'local')
+  const project = { policy, root: resolve(examples, 'follow-up.json'), trustedLocal: true }
+  const config = resolve(base, 'hub.json')
+  await write(config, {
+    apiVersion: 'orgkit/hub-v1',
+    storage: 'control',
+    projects: { sales: project, reader: project, planner: project },
+    identities: {
+      designer: {
+        tokenEnv,
+        projects: {
+          sales: { permissions: ['catalog', 'plan', 'audit', 'history', 'deploy'] },
+          reader: { permissions: ['catalog'] },
+          planner: { permissions: ['plan'] },
+        },
+      },
+    },
+  })
+  const team = await hub(config)
+  servers.push(team)
+  const studio = await serve({ policy, root: project.root, state })
+  servers.push(studio)
+  const url = address(team)
+  const api = (name) => client(url, name, tokenEnv)
+  const author = api('sales')
+  const local = (route, data, origin = address(studio)) =>
+    fetch(address(studio) + '/api/' + route, {
+      method: data === undefined ? 'GET' : 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+  async function design(root) {
+    const result = await author('design', { root })
+    const response = await local('design', { root })
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), result)
+    return result
+  }
+  return { base, policy, state, api, author, url, local, design, root: await read(project.root) }
+}
+
+test('Studio and Hub pin a nested workflow with required parameters and no provider grants', async (t) => {
+  const { base, state, policy, root, local, author, design } = await setup(t)
+  const before = await readFile(policy)
+  const workspace = await author('workspace')
+  assert.equal(workspace.canDesign, true)
+  assert.equal(workspace.authoring, true)
+  assert.equal((await (await local('workspace')).json()).authoring, true)
+  assert.equal((await (await local('workspace')).json()).canDesign, true)
+  root.inputs = {
+    type: 'object',
+    properties: { limit: { type: 'integer', minimum: 1, maximum: 100 } },
+    required: ['limit'],
+    additionalProperties: false,
+  }
+  root.nodes.audience.inputs.limit = { $input: 'limit' }
+  root.metadata = { note: 'private-marker' }
+  const result = await design(root)
+  const { manifest, inspect, review, resources } = result
+  assert.equal(result.scope, 'design')
+  assert.equal(result.published, false)
+  assert.equal(review, sha(pretty(manifest)))
+  assert.deepEqual(result.parameters, ['limit'])
+  assert.deepEqual(manifest.nodes, root.nodes)
+  assert.ok(inspect.includes('metadata.note'))
+  assert.ok(!inspect.includes('nodes.audience.inputs.limit'))
+  const pins = manifest.metadata['orgkit.dependencies'].selections
+  assert.equal(result.dependencies, Object.keys(pins).length)
+  const selected = workspace.packages.find(
+    ({ manifest }) => manifest.name === 'atlas/sqlite-crm' && manifest.version === '1.1.0',
+  )
+  assert.deepEqual(pins[crm], { version: '1.1.0', sha256: selected.sha256, signer: selected.signer })
+  assert.equal(resources.length, 5)
+  assert.deepEqual(
+    resources.find((r) => r.id === 'audience'),
+    {
+      id: 'audience',
+      package: 'relay/segment',
+      version: '1.0.0',
+      provider: 'relay/workflows',
+      bindings: { source: { id: 'sales/crm', port: 'contacts', contract: contacts } },
+      provides: { contacts },
+    },
+  )
+  assert.deepEqual(result.workflows, [
+    {
+      name: 'followup',
+      on: 'export.file.exported',
+      invoke: 'inbox.queue.open',
+      approval: true,
+    },
+  ])
+  assert.doesNotMatch(JSON.stringify(result), /"providers"|"lock"|"endpoints"|\.mjs|\.pub|PRIVATE KEY/)
+  assert.deepEqual(await readFile(policy), before)
+  for (const dir of [state, resolve(base, 'control/project-sales')])
+    await assert.rejects(readFile(resolve(dir, 'state.json')), { code: 'ENOENT' })
+  assert.deepEqual((await author('history')).revisions, [])
+  assert.deepEqual(await author('proposals'), [])
+  const { items } = await author('audit')
+  assert.ok(
+    items.some(
+      (item) => item.operation === 'design' && item.actor === 'designer' && item.outcome === 'succeeded',
+    ),
+  )
+  assert.doesNotMatch(JSON.stringify(items), /private-marker/)
+  await assert.rejects(author('apply', { review }), /Unknown.*review/)
+  for (const route of ['plan', 'prepare']) {
+    const request = { root: manifest, inputs: { limit: 1 } }
+    await assert.rejects(author(route, request), /Provider denied/)
+    const response = await local(route, request)
+    assert.equal(response.status, 400)
+    assert.match((await response.json()).error, /Provider denied/)
+  }
+})
+
+test('design requires both permissions, a strict POST and currently approved signed dependencies', async (t) => {
+  const { api, root, author, local, url, design, policy } = await setup(t)
+  assert.equal((await api('reader')('workspace')).canDesign, false)
+  for (const role of ['reader', 'planner'])
+    await assert.rejects(api(role)('design', { root }), /HTTP 403|permission required/i)
+  await assert.rejects(author('design'), /405/)
+  assert.equal((await fetch(url + '/v1/projects/sales/design', { method: 'POST' })).status, 401)
+  assert.equal((await local('design', { root }, 'https://other.example.org')).status, 403)
+  assert.equal((await local('design')).status, 404)
+  const reject = async (data) => {
+    await assert.rejects(author('design', data), /HTTP 400/)
+    const result = await local('design', data)
+    assert.equal(result.status, 400)
+    assert.equal((await result.json()).manifest, undefined)
+  }
+  await reject({})
+  for (const extra of [
+    { inputs: {} },
+    { lock: {} },
+    { upgrade: false },
+    { propose: true },
+    { revision: 1 },
+  ])
+    await reject({ root, ...extra })
+  await reject({ root: { ...root, moves: { export: 'previous' } } })
+  const transfer = structuredClone(root)
+  transfer.nodes.audience.transfer = 'contacts'
+  await reject({ root: transfer })
+  const invalid = structuredClone(root)
+  invalid.workflows.followup.invoke = 'inbox.queue.unknown'
+  await reject({ root: invalid })
+  const { manifest } = await design(root)
+  const config = await read(policy)
+  config.sources.atlas.revoked = [manifest.metadata['orgkit.dependencies'].selections[contacts].sha256]
+  await write(policy, config)
+  await reject({ root })
+  await reject({ root: manifest })
+})
+
+test('design ignores deployment preferences and cannot authorize workflow actions or routes', async (t) => {
+  const { base, state, policy, author, local, design, root } = await setup(t, true)
+  assert.equal((await author('workspace')).authoring, false)
+  assert.equal((await (await local('workspace')).json()).authoring, false)
+  const single = {
+    ...root,
+    nodes: { directory: { use: crm } },
+    workflows: {},
+    provides: { contacts },
+    exports: { contacts: 'directory.contacts' },
+  }
+  const original = await author('plan', { root: single })
+  await author('apply', { review: original.review })
+  await write(resolve(state, 'studio-lock.json'), original.lock)
+  const release = await read(resolve(examples, 'packages/atlas/sqlite-crm-1.1.0.json'))
+  await publish(
+    { ...release, version: '1.2.0' },
+    resolve(base, 'registries/atlas'),
+    resolve(base, 'keys/atlas.key'),
+  )
+  for (const result of [
+    await author('prepare', { root: single }),
+    await (await local('prepare', { root: single })).json(),
+  ])
+    assert.equal(result.manifest.metadata['orgkit.dependencies'].selections[crm].version, '1.1.0')
+  const latest = await design(single)
+  assert.equal(latest.manifest.metadata['orgkit.dependencies'].selections[crm].version, '1.2.0')
+  const workflow = await design(root)
+  await assert.rejects(author('plan', { root }), /Workflow route denied/)
+  const config = await read(policy)
+  config.providers['north/tasks'].actions = []
+  const marker = resolve(base, 'unexpected-execution')
+  const code = 'import fs from "node:fs"; fs.writeFileSync(' + JSON.stringify(marker) + ', "unexpected")'
+  await writeFile(resolve(base, config.providers['north/tasks'].file), code)
+  config.providers['north/tasks'].sha256 = sha(code)
+  await write(policy, config)
+  assert.deepEqual(await design(root), workflow)
+  await assert.rejects(readFile(marker), { code: 'ENOENT' })
+  assert.deepEqual(await read(policy), config)
+  await assert.rejects(author('prepare', { root }), /Provider action denied/)
+  assert.equal((await local('plan', { root })).status, 400)
+  assert.deepEqual((await author('workspace')).lock, original.lock)
+  assert.equal((await author('history')).revisions.length, 1)
+  await write(policy, { sources: config.sources, providers: {} })
+  assert.equal((await author('workspace')).authoring, false)
+  assert.equal((await (await local('workspace')).json()).authoring, false)
+})

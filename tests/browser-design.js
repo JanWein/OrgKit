@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { read, sha, write } from '../core/io.js'
+import { checkReview } from '../core/pins.js'
+import { openCatalog } from '../core/registry.js'
+import { starter } from '../core/starter.js'
+import { serve } from '../core/studio.js'
+import { unpackBlueprint } from '../core/transfer.js'
+
+// Import real signed packages but install no adapters. An author must be able to
+// share the design without turning an execution error into a deployment approval.
+export async function browserDesign(base, page, click, shots) {
+  await mkdir(base, { recursive: true })
+  const sample = (name) => resolve('examples/project-transfer/sample', name)
+  const digest = (await readFile(sample('SHA256.txt'), 'utf8')).trim()
+  const args = [sample('trust.json'), sample('review.json'), resolve(base, 'catalog'), digest]
+  const preview = await unpackBlueprint(...args)
+  assert.equal(preview.root, 'lab/review@1.0.0')
+  const { output: policy } = await unpackBlueprint(...args, preview.review)
+  const before = await read(policy)
+  assert.deepEqual(before.providers, {})
+  const { manifest: root } = await starter(
+    'blueprint',
+    'workshop/engineering',
+    resolve(base, 'starter'),
+    policy,
+    preview.root,
+  )
+  const draft = { ...(await read(root)), title: 'Engineering review' }
+  const state = resolve(base, 'state')
+  const server = await serve({ policy, root, state })
+  const url = 'http://127.0.0.1:' + server.address().port
+  const requests = []
+  function observe(request) {
+    const path = new URL(request.url()).pathname
+    if (['/api/prepare', '/api/plan', '/api/design', '/api/apply'].includes(path)) requests.push(path)
+  }
+  async function open(authoring) {
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url() === url + '/api/workspace'),
+      page.goto(url),
+    ])
+    assert.equal((await response.json()).authoring, authoring)
+  }
+  const dialog = page.getByRole('dialog')
+  const button = (name) => dialog.getByRole('button', { name, exact: true })
+  const plan = dialog.getByRole('radio', { name: 'Deployment plan', exact: true })
+  const design = dialog.getByRole('radio', { name: 'Design only', exact: true })
+  const confirm = dialog.getByLabel('I checked the release for confidential data.')
+  async function fits() {
+    for (const element of [dialog, dialog.locator('.body')])
+      assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  }
+  async function review(version) {
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/design')),
+      click('Review design'),
+    ])
+    assert.equal(response.status(), 200)
+    const request = response.request()
+    assert.equal(request.method(), 'POST')
+    assert.ok(!(await request.allHeaders()).authorization)
+    assert.deepEqual(request.postDataJSON(), { root: { ...draft, version } })
+    const result = await response.json()
+    assert.equal(result.scope, 'design')
+    assert.equal(result.published, false)
+    assert.equal(result.dependencies, 10)
+    assert.equal(result.resources.length, 4)
+    assert.equal(result.workflows.length, 2)
+    assert.ok(result.workflows.every((w) => w.approval))
+    assert.deepEqual(result.parameters, [])
+    for (const label of ['Design review', 'Required inputs', 'Resources and providers', 'Workflows'])
+      await dialog.getByText(label, { exact: true }).waitFor()
+    const text = await dialog.innerText()
+    for (const { provider } of result.resources) assert.ok(text.includes(provider), provider)
+    for (const { on, invoke } of result.workflows) assert.ok(text.includes(on + ' → ' + invoke), invoke)
+    assert.ok((await dialog.locator('code').textContent()).endsWith(result.review))
+    assert.ok(!(await confirm.isChecked()))
+    assert.ok(await button('Download release').isDisabled())
+    await fits()
+    return result
+  }
+  try {
+    page.on('request', observe)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(true)
+    await page.getByText('Design only', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Deploy', exact: true }).count(), 0)
+    await click('Code')
+    await dialog.getByRole('textbox', { name: 'Blueprint JSON' }).fill(JSON.stringify(draft))
+    await click('Update canvas')
+    await page.getByText('Design only', { exact: true }).waitFor()
+    await click(draft.title)
+    await click('Prepare release')
+    assert.ok(await plan.isChecked())
+    await click('Cancel')
+    await shots('design-authoring')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shots('design-authoring-mobile')
+    await click('Design only')
+    assert.ok(await design.isChecked())
+    await click('Cancel')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await click('Prepare design')
+    assert.ok(await design.isChecked())
+    assert.deepEqual(requests, [])
+    await shots('design-only')
+    const first = await review(draft.version)
+    await shots('design-review')
+    await confirm.check()
+    await click('Back')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await dialog.getByLabel('Release version').fill('1.0.1')
+    await fits()
+    const next = await review('1.0.1')
+    assert.notEqual(next.review, first.review)
+    const tracker = dialog.locator('.design-row').filter({
+      has: page.getByText('source/desk/tracker', { exact: true }),
+    })
+    await tracker.getByText('Ports and bindings').click()
+    await tracker.getByText('head → source/repo.head · forge/revision@1.0.0').waitFor()
+    await fits()
+    await shots('design-review-mobile')
+    await confirm.check()
+    const saved = page.waitForEvent('download')
+    await click('Download release')
+    const download = await saved
+    try {
+      assert.equal(download.suggestedFilename(), 'engineering-1.0.1.json')
+      const bytes = await readFile(await download.path())
+      assert.equal(sha(bytes), next.review)
+      const copy = JSON.parse(bytes)
+      assert.deepEqual(copy, next.manifest)
+      checkReview(copy, next.review)
+      const { packages } = await openCatalog(policy)
+      const pins = copy.metadata['orgkit.dependencies'].selections
+      assert.equal(Object.keys(pins).length, next.dependencies)
+      for (const [ref, record] of packages) {
+        const { manifest, sha256, signer } = record
+        if (manifest.kind === 'Adapter') assert.ok(!Object.hasOwn(pins, ref))
+        else assert.deepEqual(pins[ref], { version: manifest.version, sha256, signer })
+      }
+    } finally {
+      await download.delete()
+    }
+    await click('Close')
+    assert.deepEqual(requests, ['/api/design', '/api/design'])
+    assert.deepEqual(await read(policy), before)
+    assert.equal(existsSync(state), false)
+
+    // An unrelated grant restores the regular workspace but cannot authorize Git.
+    const file = resolve('examples/external/portable.mjs')
+    const grant = {
+      runner: 'node',
+      file,
+      sha256: sha(await readFile(file)),
+      packages: ['north/portable'],
+    }
+    const configured = { ...before, providers: { 'north/local': grant } }
+    await write(policy, configured)
+    await open(false)
+    await page.getByText('Review issue').waitFor()
+    await click(draft.title)
+    await click('Prepare release')
+    await click('Review release')
+    await dialog
+      .getByRole('alert')
+      .filter({ hasText: /Provider denied/ })
+      .waitFor()
+    assert.ok(await plan.isChecked())
+    await design.check()
+    await click('Cancel')
+    await click('Deploy')
+    assert.ok(await button('Confirm deployment').isDisabled())
+    await shots('design-denied-mobile')
+    await click('Prepare design only')
+    assert.ok(await design.isChecked())
+    assert.equal(await dialog.getByLabel('Release version').inputValue(), draft.version)
+    await fits()
+    assert.equal((await review(draft.version)).review, first.review)
+    await click('Close')
+    assert.deepEqual(await read(policy), configured)
+    assert.equal(existsSync(state), false)
+    console.log('Studio exported a design with verified dependency pins and no provider grants')
+  } finally {
+    page.off('request', observe)
+    await new Promise((done) => server.close(done))
+  }
+}

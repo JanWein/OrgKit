@@ -46,19 +46,25 @@ export function scopedSelection(scopes, ref) {
 
 export function prepareRelease(catalog, root, plan) {
   ensure(
-    root.kind === 'Blueprint' && Object.keys(root.exports || {}).length,
-    'Export at least one port for reuse',
-  )
-  ensure(
     !Object.keys(plan.moves).length && !plan.steps.some((s) => s.transfer),
     'Remove one-time moves and transfers before sharing',
+  )
+  return pinRelease(catalog, root, plan.lock.selections)
+}
+
+// Both review paths produce the same public manifest. Only the authorized
+// path above consumes an execution plan. A design never constructs one.
+export function pinRelease(catalog, root, resolved) {
+  ensure(
+    root.kind === 'Blueprint' && Object.keys(root.exports || {}).length,
+    'Export at least one port for reuse',
   )
   ensure(
     !catalog.packages.has(root.name + '@' + root.version),
     'Choose a new release version or publisher name',
   )
   const selections = Object.fromEntries(
-    Object.entries(plan.lock.selections).map(([ref, p]) => {
+    Object.entries(resolved).map(([ref, p]) => {
       const signer = catalog.packages.get(ref.split('@')[0] + '@' + p.version).signer
       return [ref, { ...p, signer }]
     }),

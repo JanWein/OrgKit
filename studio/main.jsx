@@ -292,6 +292,8 @@ function App({ data }) {
   const { root: initial, sources, storage, draft } = data
   const [records, setRecords] = useState(data.packages)
   const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
+  const [canDesign, setCanDesign] = useState(data.canDesign === true)
+  const [authoring, setAuthoring] = useState(data.authoring === true && data.canDesign === true)
   const [available, setAvailable] = useState(data.catalog)
   const [activeLock, setLock] = useState(data.lock)
   const [upgrade, setUpgrade] = useState(false)
@@ -312,6 +314,8 @@ function App({ data }) {
   async function refresh() {
     const active = await api('workspace')
     setCanDraftAdapter(active.canDraftAdapter)
+    setCanDesign(active.canDesign === true)
+    setAuthoring(active.authoring === true && active.canDesign === true)
     setRecords(active.packages)
     setAvailable(
       active.packages.map((p) => p.manifest).sort((a, b) => semver.rcompare(a.version, b.version)),
@@ -402,7 +406,7 @@ function App({ data }) {
     }
     // A paused workspace can still contain the last successful blueprint.
     // Do not plan it over a partially completed deployment on sign-in.
-    if (!can('plan') || deferPlan) return
+    if (authoring || !can('plan') || deferPlan) return
     const timer = setTimeout(
       () =>
         api('plan', { root, inputs, upgrade })
@@ -418,7 +422,7 @@ function App({ data }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan])
+  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan, authoring])
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(''), 3600)
@@ -551,6 +555,7 @@ function App({ data }) {
       </div>
     )
   function review() {
+    if (authoring) return show('design')
     setDeferPlan(false)
     show('review')
   }
@@ -678,8 +683,8 @@ function App({ data }) {
             <span>Code</span>
           </button>
           <button className="primary" disabled={!can('plan')} onClick={review}>
-            <Rocket />
-            {propose ? 'Propose' : 'Deploy'}
+            {authoring ? <PackageCheck /> : <Rocket />}
+            {authoring ? 'Prepare design' : propose ? 'Propose' : 'Deploy'}
           </button>
         </div>
       </header>
@@ -724,6 +729,7 @@ function App({ data }) {
             canRedo: !!future.length,
             plan,
             error,
+            authoring,
           }}
           review={can('plan') && !deferPlan ? review : undefined}
           operations={() => show('operations')}
@@ -787,7 +793,7 @@ function App({ data }) {
         </Modal>
       )}
       {operations}
-      {modal === 'prepare' && (
+      {['prepare', 'design'].includes(modal) && (
         <Modal title="Prepare release" close={close}>
           <React.Suspense
             fallback={
@@ -796,7 +802,10 @@ function App({ data }) {
               </p>
             }
           >
-            <Prepare {...{ root, inputs, upgrade, close }} />
+            <Prepare
+              {...{ root, inputs, upgrade, close, canDesign }}
+              startWithDesign={modal === 'design'}
+            />
           </React.Suspense>
         </Modal>
       )}
@@ -949,10 +958,21 @@ function App({ data }) {
               </section>
             )}
             {error ? (
-              <div className="error">
-                <AlertTriangle />
-                {error}
-              </div>
+              <>
+                <p className="error">
+                  <AlertTriangle />
+                  {error}
+                </p>
+                {canDesign && Object.keys(root.nodes).length > 0 && (
+                  <>
+                    <p>To share this blueprint without provider grants, review its design separately.</p>
+                    <button className="secondary" onClick={() => show('design')}>
+                      <PackageCheck />
+                      Prepare design only
+                    </button>
+                  </>
+                )}
+              </>
             ) : !plan ? (
               <p>Resolving packages…</p>
             ) : (

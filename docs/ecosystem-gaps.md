@@ -142,9 +142,16 @@ The Hub used to keep a pause reason and the last successful revision. Neither co
 
 In the [Git project exercise](recovery.md) the Python worker imports two tickets before stopping. The Hub cannot verify the copy. A coordinated backup preserves both sides. A fresh proposal resumes the interrupted change, and the next commit produces ticket 3. The exercise uses stopped writers and the same loopback endpoints. It does not cover simultaneous changes in an external service or independently administered backups.
 
-## Next evidence after 1.10
+## Iteration 21 · Let another team publish a larger architecture before installation
+
+After importing a signed Git project in 1.10, a second team could scaffold a company blueprint but `prepare` stopped at the denied Git provider. The [design check](decisions/0012-design.md) can now resolve signed dependencies, inspect connections and prepare the same pinned bytes as an equivalent authorized plan. It works in [Studio, CLI and Hub](design.md). An agent can request a reduced report. The recipient still chooses the trusted sources, values, adapters and permissions.
+
+The [controlled exchange](../qualification/portable/design.mjs) turns a review project into a portfolio, signs two versions and adopts each inside a company after removing the author directory. The old snapshot remains usable. In the [optional deployment](../qualification/portable/operate.mjs) the operator verifies adapter bytes and prior grants before the upgrade. Existing approvals, a rejection and the resulting records survive a restart. The three projects read the same test commit. This proves neither separate administration nor readiness for arbitrary native code.
+
+## Next evidence after 1.11
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and mismatched restore points across hosts. Check provider receipts against the retained source and audit trail before allowing a retry. Validate any migration under each operator's policy.
 4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.
+5. Try portfolio adoption with independently managed Git repositories, separate access policies and release schedules. Compare the design report with an operator's plan when values, available implementations or trust decisions differ. Validate external usability with authors who do not have deployment access.

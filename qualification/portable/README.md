@@ -12,7 +12,25 @@ With Git and Python 3.12 installed, run `node qualification/portable/adapter.mjs
 
 Keep `history.mjs` and `recovery.mjs` together for the two [ticket migration](../../docs/ticket-history.md) exercises. With the same tools, run `node qualification/portable/history.mjs "PATH_TO_RUNTIME"` for a round trip or `node qualification/portable/recovery.mjs "PATH_TO_RUNTIME"` for [worker interruption and restore](../../docs/recovery.md). Add `--studio` to either for a manual two-role exercise. The automated exercises run through the public CLI and loopback HTTP with synthetic repositories and keys.
 
-## What the run checks
+## Compare two signed portfolio versions
+
+Run one of these commands from a trusted unpacked runtime with Node.js 24. The [German walkthrough](../../examples/project-transfer/ENTWURF.md) covers the Studio screens. The [design guide](../../docs/design.md) explains the CLI and signing process.
+
+```sh
+node qualification/portable/design.mjs .
+node qualification/portable/design.mjs . --studio
+node qualification/portable/design.mjs . --operate
+```
+
+The default run imports the signed `lab/review` sample and signs two local `studio/portfolio` releases. The receiving team rejects an unknown publisher and a mismatched digest. It keeps version 1.0.0 available while explicitly adopting 1.1.0. Expect `resources: [8, 12]`, `approvalRules: 6` and `providers: 0`. Design review pins dependencies without installing adapters or granting execution rights.
+
+With `--studio`, open the printed loopback address. Paste the line below **Designer** in the private `demo-access.txt` file into **Access token** and choose **Continue**. Open **initial** for Web and Mobile, then **update** in a second tab for the version with Support. Choose **Prepare design → Review design** in each workspace. Compare **Ports and bindings** and **Workflows**. Press Ctrl+C to discard the projects and login file.
+
+With `--operate`, install Git first and keep `operate.mjs` and `examples/project-transfer/operator.mjs` in the runtime layout. This separate automated run checks adapter bytes and installs four local grants. It approves Web, rejects Mobile and adds Support after a Hub restart. The `deployment` result records two tickets, two notices, three failed Git readers during the simulated outage and twelve healthy resources after recovery. The run removes all twelve resources. The top-level `providers: 0` refers to the original design policies.
+
+All three groups read one commit from a shared local Git repository and maintain separate ticket queues and team logs. The script simulates publishers, recipients and approval decisions under one OS account. It provides no independent third-party validation.
+
+## What verify.mjs checks
 
 1. A temporary publisher uses `create` to generate a capability, component, blueprint and signing identity. It signs an adapter using the provider SDK, exports a reviewed offline mirror, publishes a changed component locally and exports a second mirror. The publisher directory is then removed.
 2. A separate consumer rejects a wrong fingerprint and verifies the initial mirror. It generates a blueprint around the published suite using `starter blueprint` and compares the draft with the expected design. Trust alone grants no permission to execute code. The consumer compares staged adapter bytes with the expected source and checks that approval fails after a deliberate edit.

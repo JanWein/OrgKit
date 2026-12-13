@@ -95,7 +95,7 @@ A consumer can now [enroll the project publisher and reuse the blueprint](sharin
 
 ## Adapt the wrapper
 
-- The `source` node refers to one exact release. Every exported port keeps its original name and contract. The README records the source seen at generation. Use `prepare` to pin resolved dependencies in a shareable root.
+- The `source` node refers to one exact release. Every exported port keeps its original name and contract. The README records the source seen at generation. Use [`design`](design.md) to review and pin nested dependencies before installing adapters, or `prepare` to use a configured deployment plan.
 - A `$input` reference must resolve during composition. Supply every input without a default, including those optional on the source. To make one optional again, add a suitable default or remove both the wrapper input and its mapping. Review copied defaults before publishing.
 - If the source needs other capabilities, the wrapper forwards all slots through `$parent`. Use the wrapper as a child and bind those slots in a containing blueprint. Plan and test that containing root.
 - A source needs a provided port. Remove one-time moves and transfers before reuse. Check nested workflows, grants and data flows with `plan` under the intended policy. Generating a wrapper checks the manifest shape only.

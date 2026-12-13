@@ -770,6 +770,24 @@ main {
 .statusbar b {
   margin: 0 4px;
 }
+.statusbar:has(.design-status) {
+  height: auto;
+  min-height: 42px;
+  gap: 8px;
+}
+.design-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  padding: 4px 0;
+}
+.design-status button {
+  color: var(--purple);
+}
+.design-status + span {
+  white-space: nowrap;
+}
 .node-card {
   background: white;
   border-radius: 14px;

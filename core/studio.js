@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { ensure, MAX_BYTES, parse, read, optional, write } from './io.js'
@@ -65,9 +66,14 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
       const url = req.url
       if (req.method === 'GET' && url === '/api/workspace') {
         const catalog = await openCatalog(policy)
+        const lock = await optional(resolve(state, 'studio-lock.json'), null)
         return send(200, {
           root: initial,
-          lock: await optional(resolve(state, 'studio-lock.json'), null),
+          lock,
+          authoring:
+            !lock &&
+            !Object.keys(catalog.policy.providers).length &&
+            !existsSync(resolve(state, 'state.json')),
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!indexes,
@@ -75,6 +81,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           canSelectOutputs: true,
           canModel: true,
           canPrepare: true,
+          canDesign: true,
           canDraftAdapter: true,
         })
       }
@@ -90,6 +97,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/recommend',
           '/api/model',
           '/api/prepare',
+          '/api/design',
           '/api/draftadapter',
         ].includes(url)
       ) {
@@ -106,6 +114,10 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           return send(200, validateManifest(data.root))
         }
         const catalog = await openCatalog(policy)
+        if (url === '/api/design') {
+          const { designBlueprint } = await import('./closure.js')
+          return send(200, designBlueprint(catalog, data))
+        }
         if (url === '/api/draftadapter') {
           const { draftAdapter } = await import('./adapter-starter.js')
           return send(200, await draftAdapter(catalog, data))

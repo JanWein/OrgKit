@@ -29,6 +29,7 @@ import {
   Redo2,
   Network,
   SlidersHorizontal,
+  PencilRuler,
   CircleCheck,
   AlertTriangle,
   ChevronUp,
@@ -145,6 +146,7 @@ export function Canvas({
   canRedo,
   plan,
   error,
+  authoring,
   review,
   operations,
   toggleLibrary,
@@ -310,6 +312,13 @@ export function Canvas({
           <button onClick={operations} title="Open project operations">
             <SlidersHorizontal /> Project operations <ChevronUp />
           </button>
+        ) : authoring ? (
+          <div className="design-status">
+            <button onClick={review} title="Prepare a design for review">
+              <PencilRuler /> Design only <ChevronUp />
+            </button>
+            <span>No execution providers configured.</span>
+          </div>
         ) : (
           <button
             onClick={review}

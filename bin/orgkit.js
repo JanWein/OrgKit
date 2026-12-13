@@ -72,6 +72,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit mcp --url <hub> --project <id> [--token-env <var>]  start agent bridge
   orgkit publish <manifest> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit prepare <blueprint> [--save <new-file>]    prepare a reusable release for publish --review
+  orgkit design <blueprint> [--policy <file>] [--save <new-file>]    pin a release without execution grants
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
   orgkit catalog [search]                  verified packages and capabilities
@@ -317,6 +318,18 @@ async function main() {
     }
   }
   const policy = resolve(v.policy || '.orgkit/policy.json')
+  if (cmd === 'design') {
+    ensure(
+      a && b === undefined && Object.keys(v).every((key) => key === 'policy' || key === 'save'),
+      'Use design <blueprint> [--policy <file>] [--save <new-file>]',
+    )
+    const { designBlueprint } = await import('../core/closure.js')
+    const root = await read(a)
+    const result = designBlueprint(await openCatalog(policy), { root })
+    if (v.save !== undefined)
+      await writeFile(v.save, pretty(result.manifest), { flag: 'wx', mode: 0o600 })
+    return result
+  }
   if (cmd === 'exercise' || cmd === 'evidence' || cmd === 'endorse') {
     const { exercise, evidence, endorse } = await import('../core/behavior.js')
     if (cmd === 'endorse') return endorse(await read(a), v.key)

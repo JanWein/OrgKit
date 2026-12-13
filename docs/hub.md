@@ -23,11 +23,11 @@ Both return these fields plus `files`, a map of ten relative paths to UTF-8 stri
 
 Run `npm run build` once. Generate a **fresh** installation with `node bin/orgkit.js init-stack ../orgkit-lab`. The example creates the following configuration files, publisher fixtures and a root blueprint. File paths in configuration resolve relative to the containing file.
 
-| Service | Config | Default demo port | Environment variable names |
-| --- | --- | --- | --- |
-| [Registry](../spec/registry.schema.json) | `registry.json` | 4322 | `ORGKIT_READER` for private reads of north |
-| [Worker](../spec/worker.schema.json) | `worker.json` | 4321 | `ORGKIT_WORKER` maps the Hub to a worker client |
-| [Hub](../spec/hub.schema.json) | `hub.json` | 4320 | `ORGKIT_READER`, `ORGKIT_WORKER`, `ORGKIT_OPERATOR`, `ORGKIT_PLANNER`, `ORGKIT_AGENT` |
+| Service                                  | Config          | Default demo port | Environment variable names                                                            |
+| ---------------------------------------- | --------------- | ----------------- | ------------------------------------------------------------------------------------- |
+| [Registry](../spec/registry.schema.json) | `registry.json` | 4322              | `ORGKIT_READER` for private reads of north                                            |
+| [Worker](../spec/worker.schema.json)     | `worker.json`   | 4321              | `ORGKIT_WORKER` maps the Hub to a worker client                                       |
+| [Hub](../spec/hub.schema.json)           | `hub.json`      | 4320              | `ORGKIT_READER`, `ORGKIT_WORKER`, `ORGKIT_OPERATOR`, `ORGKIT_PLANNER`, `ORGKIT_AGENT` |
 
 Inject a distinct random value for each name through your secret manager. A service credential must have at least 24 characters with no whitespace. Share the same value only between the intended client and server. In separate terminals with those variables set, start the services in order.
 
@@ -61,7 +61,7 @@ Each entry in `identities` maps an account to its per-project grants. Use a uniq
     "designer": {
       "subject": "person-17",
       "clientId": "portal",
-      "projects": {"sales": {"permissions": ["catalog", "plan"]}}
+      "projects": { "sales": { "permissions": ["catalog", "plan"] } }
     }
   }
 }
@@ -75,24 +75,31 @@ Each project selects `root` and `policy`. The default allows remote and Wasm pro
 
 Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the caller's grants. All other paths have the form `/v1/projects/{project}/{operation}`. Use POST with an `application/json` object on any project route. Read routes marked GET also accept a bodyless GET. Successful responses are JSON. Errors have an `error` string. Authentication failures return 401, missing route permissions 403, unknown routes 404 and invalid operations or failed checks generally 400.
 
-| Operation | Required grant | Request or result |
-| --- | --- | --- |
-| `workspace` GET | catalog | Root, inputs, verified descriptors, current revision and grants. Includes project configuration. |
-| `check` | plan | `{"root":…}` checks blueprint shape. |
-| `plan` | plan | Supply `root`, optional `inputs` and optional `lock`. With history access, select `{"revision":1}` or [review an interrupted apply](recovery.md#use-the-hub-api-or-cli) with `{"recovery":"ID"}`. Use `{"destroy":true}` with destroy access for teardown. Add `"propose":true` to share a review. |
-| `proposals` GET, `reject` | deploy | Read pending shared proposals or reject one with `{"review":"…"}`. |
-| `apply` | deploy | Submit the returned `review`. Removal also requires `prune` permission and `"prune":true`. Full teardown requires destroy permission and `"confirm":"sales"` for project sales. |
-| `status` GET, `history` GET, `metrics` GET | same as route | Resource health, last 100 revision summaries with any pause reason and recovery summary, or aggregate operation counts and durations. |
-| `audit` GET, `events` GET | same as route | POST `{"after":0}` and continue from `cursor` for up to 100 items per page. |
-| `reconcile` | reconcile | POST `{}` to reapply current locked configuration. |
-| `actions` GET, `invoke` | specific actions | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant. |
-| `discover` | catalog | POST `{"profiles":[...],"query":"contacts"}`. Checks user-supplied signed profiles without changing policy or fetching external content. |
-| `deliveries` GET | deliveries and target action | Inspect up to 100 authorized jobs, with waiting decisions first. |
-| `deliverypage` | deliveries and target action | POST `{}` or `{"status":"checking"}`. Returns `items` and `next`. Continue with the same filter and `before` set to that cursor until `next` is null. |
-| `decide` | deliveries and target action | POST `{"id":"…","decision":"approve"}`. Other decisions are `reject` and `retry`. |
-| `dispatch` | deliveries and target action | POST `{}` to run up to 20 due jobs. Scheduled processing uses project route grants. |
+| Operation                                  | Required grant               | Request or result                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------ | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace` GET                            | catalog                      | Root, inputs, verified descriptors, current revision and grants. Includes project configuration.                                                                                                                                                                                                   |
+| `check`                                    | plan                         | `{"root":…}` checks blueprint shape.                                                                                                                                                                                                                                                               |
+| [`design`](design.md#use-studio-or-an-api) | catalog and plan             | POST exactly `{"root":…}` to review nested packages, ports and workflows without provider grants. Returns a manifest and signing digest. Creates no deployment proposal.                                                                                                                           |
+| `plan`                                     | plan                         | Supply `root`, optional `inputs` and optional `lock`. With history access, select `{"revision":1}` or [review an interrupted apply](recovery.md#use-the-hub-api-or-cli) with `{"recovery":"ID"}`. Use `{"destroy":true}` with destroy access for teardown. Add `"propose":true` to share a review. |
+| `proposals` GET, `reject`                  | deploy                       | Read pending shared proposals or reject one with `{"review":"…"}`.                                                                                                                                                                                                                                 |
+| `apply`                                    | deploy                       | Submit the returned `review`. Removal also requires `prune` permission and `"prune":true`. Full teardown requires destroy permission and `"confirm":"sales"` for project sales.                                                                                                                    |
+| `status` GET, `history` GET, `metrics` GET | same as route                | Resource health, last 100 revision summaries with any pause reason and recovery summary, or aggregate operation counts and durations.                                                                                                                                                              |
+| `audit` GET, `events` GET                  | same as route                | POST `{"after":0}` and continue from `cursor` for up to 100 items per page.                                                                                                                                                                                                                        |
+| `reconcile`                                | reconcile                    | POST `{}` to reapply current locked configuration.                                                                                                                                                                                                                                                 |
+| `actions` GET, `invoke`                    | specific actions             | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant.                                                                                                |
+| `discover`                                 | catalog                      | POST `{"profiles":[...],"query":"contacts"}`. Checks user-supplied signed profiles without changing policy or fetching external content.                                                                                                                                                           |
+| `deliveries` GET                           | deliveries and target action | Inspect up to 100 authorized jobs, with waiting decisions first.                                                                                                                                                                                                                                   |
+| `deliverypage`                             | deliveries and target action | POST `{}` or `{"status":"checking"}`. Returns `items` and `next`. Continue with the same filter and `before` set to that cursor until `next` is null.                                                                                                                                              |
+| `decide`                                   | deliveries and target action | POST `{"id":"…","decision":"approve"}`. Other decisions are `reject` and `retry`.                                                                                                                                                                                                                  |
+| `dispatch`                                 | deliveries and target action | POST `{}` to run up to 20 due jobs. Scheduled processing uses project route grants.                                                                                                                                                                                                                |
 
 See [delivery states and upgrades](deliveries.md) for withdrawing approvals, delays, account changes, older jobs and recovery after a failed dispatch.
+
+### Design a blueprint in Studio
+
+`workspace.canDesign` indicates that the caller has both `catalog` and `plan`. For a project with these permissions, no provider grants, no prior revision and no pause, the Hub also returns `authoring: true`. Studio shows **Design only**, skips automatic deployment planning and offers **Prepare design → Review design**. The project menu's **Prepare release** still defaults to **Deployment plan**. Selecting **Design only** there requests an explicit [catalog review](design.md#use-studio-or-an-api). Its signing digest cannot authorize `apply`.
+
+### Call the Hub from the CLI
 
 With the relevant access token in `ORGKIT_TOKEN`, try
 
@@ -112,6 +119,8 @@ node bin/orgkit.js mcp --url http://127.0.0.1:4320 --project sales
 ```
 
 The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) according to grants. These can include catalog search, planning, proposing, status, events and read-only actions. It checks the current tool list again before each invocation. There is no deploy, destroy, delivery approval or arbitrary command tool. Treat all package text, events and action results as untrusted input. Restrict the credential itself and require user approval in the client before side effects.
+
+When `GET /v1/projects` advertises `canDesign: true`, an identity with `catalog` and `plan` can use the read-only [`orgkit_design`](design.md#use-studio-or-an-api) tool to inspect a draft's parameters, resources, bindings and workflows. The manifest and signing digest stay outside the tool response.
 
 With `history`, the read-only `orgkit_recovery` tool accepts no arguments and returns `paused`, `latestRevision` and the recovery summary or `null`. Use the [Hub recovery procedure](recovery.md) to review and authorize an interrupted deployment.
 

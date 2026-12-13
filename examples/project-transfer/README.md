@@ -2,6 +2,8 @@
 
 Ein Team hat seinen Git-Ablauf als Blueprint veröffentlicht. Der zweite Betrieb übernimmt den technischen Bereich in seine eigene Organisation. Er nutzt einen eigenen Git-Arbeitsbereich und entscheidet getrennt über jedes Ticket und die Nachricht ans Team.
 
+Du möchtest zuerst ohne Adapterfreigaben arbeiten? [Vergleiche zwei Versionen eines IT-Portfolios in Studio](ENTWURF.md) und prüfe, was sich für Web und Mobile ändert, wenn Support hinzukommt.
+
 ## Ausprobieren
 
 Du brauchst Node.js 24, Git und die [geprüfte OrgKit-Laufzeit](../../START.md). Öffne im entpackten Ordner ein Terminal. Mit einem Quellcode-Checkout führst du vorher `npm ci` und `npm run build` aus.
@@ -19,12 +21,12 @@ node examples/project-transfer/try.mjs
 
 ## Was wird übergeben?
 
-| Ebene | Bausteine |
-| --- | --- |
-| Fachliche Verträge | Git-Revision, Prüfergebnis, Ticketliste, Kommunikationskanal |
-| Komponenten | Git-Leser, lokale Commit-Prüfung, Ticketverwaltung, Teamprotokoll |
-| Adapter | Zwei signierte Node-Programme für die vier Komponenten |
-| Organisation | `forge/triage` bündelt Ticketverwaltung und Teamprotokoll. `lab/review` bindet Git und Prüfung ein. |
+| Ebene                | Bausteine                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fachliche Verträge   | Git-Revision, Prüfergebnis, Ticketliste, Kommunikationskanal                                                                                                |
+| Komponenten          | Git-Leser, lokale Commit-Prüfung, Ticketverwaltung, Teamprotokoll                                                                                           |
+| Adapter              | Zwei signierte Node-Programme für die vier Komponenten                                                                                                      |
+| Organisation         | `forge/triage` bündelt Ticketverwaltung und Teamprotokoll. `lab/review` bindet Git und Prüfung ein.                                                         |
 | Empfangender Betrieb | Der [eigene Unternehmensentwurf](sample/company.json) verwendet `lab/review` als Bereich `technik`. Die Rolle für Qualitätssicherung wird lokal übernommen. |
 
 Die [Archivdatei](sample/review.json) umfasst zwölf signierte Pakete zweier Testherausgeber. Die [Empfängerseite](try.mjs) verwendet die öffentliche CLI und die Hub-API. Sie vergleicht den Programmcode vor der Ausführung mit der geprüften Laufzeit. Der Test legt ein echtes lokales Git-Repository an und prüft dessen Commit. Tickets und Nachrichten liegen in lokalen SQLite-Datenbanken. Der Ablauf versendet keine Nachrichten an fremde Dienste. Für externe Systeme gibt es die [Anleitung zu Gitea und Matrix](../../docs/projects.md).

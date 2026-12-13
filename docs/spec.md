@@ -147,6 +147,36 @@ Starting in 1.10, the [Hub project API](hub.md#http-and-cli) can retain one inte
 
 The read-only MCP tool `orgkit_recovery` requires `history` and takes no arguments. It returns a boolean `paused`, `latestRevision` and the summary or `null`. See [recovery procedures](recovery.md) for paused projects, including upgrades.
 
+### Catalog-only design
+
+Starting in 1.11, the [design command](design.md) checks a reusable local root against the full verified catalog. Use `orgkit design <blueprint> [--policy <file>] [--save <new-file>]` or select **Design only** in Studio. Local Studio accepts `POST /api/design` and the Hub accepts `POST /v1/projects/{project}/design`. Both require a JSON object with exactly one member, `root`, containing the Blueprint. The Hub requires `catalog` and `plan` and audits the request digest.
+
+The workspace response uses `canDesign` for availability and `authoring` to suggest the initial Studio view. Both must be true for Studio to skip automatic planning and show **Prepare design**. Both servers require an empty provider map for `authoring`. Local Studio also requires no saved Studio lock and no `state.json`. The Hub requires both permissions, no committed revision and no pause. A false or absent `authoring` flag leaves explicit design review available when `canDesign` is true.
+
+Require a new name/version pair in this catalog, at least one exported port and no moves or transfers anywhere in the graph. Apply the [resolution limits](#resolution-and-locking) and [dependency scopes](sharing.md#dependency-resolution). Select the greatest compatible verified release for each request unless constrained by applicable pins. Ignore deployment preferences. Check bindings, exports, workflow operations and mappings.
+
+Validate known literals and nested defaults through every forwarding step. Reject missing forwarded values and undeclared required root inputs. For each required or forwarded root input, combine its schema with all receiving schemas across branches.
+
+- Require matching types, allowing `integer` and `number` together. Intersect numeric bounds, string lengths or array lengths. If any schema requires an integer, the intersection must contain one.
+- If any schema declares an enumeration, at least one listed value must satisfy every schema. A root default must itself satisfy every schema.
+
+These authoring checks leave the v1 transfer verifier unchanged. They cannot establish that every nested object or array constraint has a solution. A plan must validate the supplied values.
+
+The CLI and HTTP result has `scope: "design"`, `published: false` and the following fields.
+
+| Field                     | Meaning                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `manifest`                | Unsigned Blueprint with `orgkit.dependencies`. The optional CLI save creates a new file containing this manifest alone.                                                                                                        |
+| `review`                  | Lowercase hex SHA-256 over UTF-8 `JSON.stringify(manifest, null, 2) + "\n"`. This digest confirms the bytes for [publication](sharing.md). It cannot authorize a deployment.                                                   |
+| `dependencies`, `inspect` | Count of distinct pinned requests and a list of paths to inspect for sensitive content. Review the entire manifest, including embedded literals and defaults.                                                                  |
+| `parameters`              | Sorted array of unique root input names. Include required or forwarded inputs without a default.                                                                                                                               |
+| `resources`               | Array of leaves with `id`, `package`, `version`, symbolic `provider`, `bindings` and `provides`. Each binding maps a slot to the source leaf's `{id,port,contract}`. Each provided port maps to an exact capability reference. |
+| `workflows`               | Array of rules with path-qualified `name`, `on`, `invoke` and boolean `approval`. Omitted approval becomes `false`.                                                                                                            |
+
+Limit the prepared manifest to 1 MiB. Serialize each resource and workflow with compact `JSON.stringify`. Reject a combined size above 2 MiB in UTF-8.
+
+The read-only MCP tool `orgkit_design` takes the same request and omits `manifest`, `review` and `inspect`. It requires the Hub's `canDesign` flag and both project permissions. Treat a missing flag as unsupported. Design takes no runtime inputs or lock, reads no installed provider files and requires no execution grant. It creates no proposal or lock. Recipients still need a separate plan under their own execution and routing policies.
+
 ### Other extensions
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.

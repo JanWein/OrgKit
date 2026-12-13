@@ -1,6 +1,6 @@
 # Design decisions and research
 
-Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md), [adapter generation](decisions/0009-adapter-starter.md) and [resource snapshot contracts](decisions/0010-snapshot-contracts.md).
+Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md), [adapter generation](decisions/0009-adapter-starter.md), [resource snapshot contracts](decisions/0010-snapshot-contracts.md), [Hub recovery](decisions/0011-hub-recovery.md) and [catalog-only design](decisions/0012-design.md).
 
 OrgKit tests one proposition. A consumer should be able to combine a new publisher's business capability with an existing application, without a platform release. To test that proposition, the resolver, execution policy, registry and editor have separate inputs.
 
@@ -14,7 +14,9 @@ flowchart LR
   O --> G[Provider authorization]
   S[Studio or CLI] --> P[Expand and validate]
   V --> P
-  P --> L[Reviewed plan and lock]
+  P -->|Design| Bp[Blueprint with dependency pins]
+  P -->|Plan| L[Reviewed plan and lock]
+  G --> L
   L --> R[Reconciler]
   G --> R
   R --> D[Local state and health]
@@ -49,6 +51,10 @@ A nested node exposes only named ports. Its children can consume declared parent
 ### 3. Publication and execution have separate permissions
 
 The resolver verifies each selected registry entry against a key provisioned by the operator. [Ajv's schema security guidance](https://ajv.js.org/security.html) treats schemas as trusted inputs. The profile therefore excludes regexes, dynamic references and arbitrary external schemas and imposes size and depth limits. Authorized publishers still need review. A malicious authorized party can exhaust resources or misdescribe semantics.
+
+An author can [review a design](design.md) with no provider grants. The [static graph walk](../core/closure.js) follows nested exports to their concrete sources and checks workflows against the selected contracts. Design also checks each shared parameter across all branches. For example, two consumers can each accept the root's declared type yet require disjoint ranges. The release preserves the nested graph. A recipient supplies its own inputs and obtains a separate deployment plan.
+
+In a new workspace without providers, [`workspace.authoring`](spec.md#catalog-only-design) lets Studio offer **Prepare design** and skip automatic planning. Studio checks `canDesign` separately. Removing all provider grants from a project with an existing revision or pausing a deployment keeps the operational view available.
 
 A second decision binds a reviewed executable to particular packages. Unsigned local roots may choose from that verified catalog. They cannot upload a provider or override policy through the graph. Native workers inherit OS account privileges. The [Wasm guest model](https://webassembly.org/docs/security/) permits limiting imports to bounded memory for data-only transformations. Workloads with different trust domains need separate execution environments.
 

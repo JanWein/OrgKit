@@ -1,15 +1,79 @@
 import { compatible, validateWorkflowMapping } from './compose.js'
-import { ensure } from './io.js'
-import { dependencies, scopedSelection } from './pins.js'
+import { ensure, MAX_BYTES } from './io.js'
+import { dependencies, scopedSelection, pinRelease } from './pins.js'
 import { resolver } from './registry.js'
-import { configure } from './schema.js'
+import { configure, conform, validateManifest } from './schema.js'
 
 const refOf = (manifest) => manifest.name + '@' + manifest.version
 
-// Check literal values, missing slots and the shape of forwarded inputs.
-// The recipient supplies the actual values for those slots at plan time.
-function checkInputs(parent, child, values = {}) {
+// Gather restrictions on the same unresolved root input across all branches.
+// Only the design report applies these additional authoring checks. The v1
+// transfer verifier keeps its original rules for previously signed packages.
+function variables(root) {
+  const fields = root.inputs?.properties || {}
+  const used = new Map()
+  function use(name) {
+    ensure(Object.hasOwn(fields, name), 'Undeclared blueprint input ' + name)
+    if (!used.has(name)) used.set(name, new Set([fields[name]]))
+    return used.get(name)
+  }
+  for (const key of root.inputs?.required || []) use(key)
+  function review() {
+    const required = []
+    for (const [name, schemas] of used) {
+      const field = fields[name]
+      const numeric = (type) => type === 'integer' || type === 'number'
+      const all = [...schemas]
+      const possible = all.every(
+        (s) => s.type === field.type || (numeric(s.type) && numeric(field.type)),
+      )
+      ensure(possible, 'Incompatible forwarded input ' + name)
+      const allowed = all.find((s) => s.enum)?.enum
+      if (allowed)
+        ensure(
+          allowed.some((value) =>
+            all.every((s) => {
+              try {
+                conform(s, value, name)
+                return true
+              } catch {
+                return false
+              }
+            }),
+          ),
+          'No common allowed value for ' + name,
+        )
+      const [min, max] =
+        field.type === 'string'
+          ? ['minLength', 'maxLength']
+          : field.type === 'array'
+            ? ['minItems', 'maxItems']
+            : ['minimum', 'maximum']
+      let low = -Infinity,
+        high = Infinity
+      for (const s of schemas) {
+        low = Math.max(low, s[min] ?? -Infinity)
+        high = Math.min(high, s[max] ?? Infinity)
+      }
+      ensure(
+        (all.some((s) => s.type === 'integer') ? Math.ceil(low) : low) <= high,
+        'No common range for ' + name,
+      )
+      if (Object.hasOwn(field, 'default')) {
+        for (const s of schemas) conform(s, field.default, 'Forwarded default for ' + name)
+      } else required.push(name)
+    }
+    return required.sort()
+  }
+  return { use, review }
+}
+
+// Forward known literals and nested defaults in a design. A root variable
+// remains symbolic until the recipient supplies values at deployment time.
+function checkInputs(parent, child, values = {}, inherited, parameters) {
   const properties = { ...child.inputs?.properties }
+  const known = { ...values }
+  const pending = new Map()
   for (const [key, value] of Object.entries(values)) {
     if (!value || typeof value !== 'object' || !Object.hasOwn(value, '$input')) continue
     const field = value.$input
@@ -21,10 +85,20 @@ function checkInputs(parent, child, values = {}) {
           parent.inputs.additionalProperties !== false),
       'Unknown or invalid parent input ' + field,
     )
+    if (parameters) {
+      if (inherited && !inherited.pending.has(field)) {
+        ensure(Object.hasOwn(inherited.known, field), 'Missing forwarded input ' + field)
+        known[key] = inherited.known[field]
+        continue
+      }
+      const restrictions = inherited ? inherited.pending.get(field) : parameters.use(field)
+      if (Object.hasOwn(properties, key)) restrictions.add(properties[key])
+      pending.set(key, restrictions)
+    }
     if (Object.hasOwn(properties, key)) properties[key] = {}
   }
   const inputs = child.inputs && { ...child.inputs, properties }
-  configure({ inputs }, values, refOf(child))
+  return { known: configure({ inputs }, known, refOf(child)), pending }
 }
 
 // Read only verified catalog records. Follow the same package and port links as
@@ -39,50 +113,97 @@ export function blueprintClosure(catalog, rootRef) {
       /^[a-f0-9]{64}$/.test(record.sha256),
     'Choose an exact signed Blueprint release',
   )
+  ensure(dependencies(root), 'Choose a prepared Blueprint with dependency pins')
+  return graph(catalog, root).refs
+}
+
+export function designBlueprint(catalog, data) {
+  ensure(
+    data && Object.hasOwn(data, 'root') && Object.keys(data).length === 1,
+    'Design accepts only a blueprint root',
+  )
+  const root = validateManifest(data.root)
+  ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
+  const { selections, resources, workflows, parameters } = graph(catalog, root, true)
+  return {
+    scope: 'design',
+    ...pinRelease(catalog, root, selections),
+    resources,
+    workflows,
+    parameters: parameters.review(),
+  }
+}
+
+// A draft may select new dependencies. A received release always starts
+// with signed pins and must account for every selection in every scope.
+function graph(catalog, root, report = false) {
   ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
-  const refs = new Set([rootRef])
-  const { select: resolve } = resolver(catalog)
+  const refs = new Set([refOf(root)])
+  const { select: resolve, selections } = resolver(catalog)
   const selected = new Map()
+  const resources = [],
+    workflows = []
+  const parameters = report ? variables(root) : undefined
+  let bytes = 0
+  function append(items, item) {
+    if (!report) return
+    bytes += Buffer.byteLength(JSON.stringify(item))
+    ensure(bytes <= 2 * MAX_BYTES, 'Design report too large. Inspect a smaller blueprint.')
+    items.push(item)
+  }
   let count = 1
 
-  function expand(m, bindings, ancestors, inherited) {
+  function expand(m, id, bindings, ancestors, inherited, inputs) {
     const ref = refOf(m)
     ensure(ancestors.length <= 24, 'Composition exceeds limits')
     ensure(!ancestors.includes(ref), 'Recursive package cycle at ' + ref)
     const pins = dependencies(m)
-    ensure(pins || inherited.length, 'Choose a prepared Blueprint with dependency pins')
     const scopes = pins ? [...inherited, pins] : inherited
 
     function select(request) {
-      // The root pins every request. Recheck all scopes on every occurrence,
-      // including when a sibling already resolved this same request.
+      // Recheck all enclosing pins on every occurrence. Two independent
+      // subtrees may constrain the same version range differently.
       const pin = scopedSelection(scopes, request)
-      if (!selected.has(request)) {
+      const key = request + (pin ? ':' + pin.version + ':' + pin.sha256 + ':' + pin.signer : '')
+      if (!selected.has(key)) {
         const child = resolve(request, pin)
-        const exact = request.split('@')[0] + '@' + pin.version
+        const exact = request.split('@')[0] + '@' + selections[request].version
         ensure(refOf(child) === exact, 'Mislabeled package ' + exact)
         refs.add(exact)
-        selected.set(request, child)
+        selected.set(key, child)
       }
-      return selected.get(request)
+      return selected.get(key)
     }
 
     for (const slot of Object.keys(bindings))
       ensure(Object.hasOwn(m.requires || {}, slot), ref + ': unexpected binding ' + slot)
     for (const [slot, expected] of Object.entries(m.requires || {}))
       ensure(
-        bindings[slot] && compatible(expected, bindings[slot]),
+        bindings[slot] && compatible(expected, bindings[slot].contract),
         ref + ': missing or incompatible binding ' + slot,
       )
     const provides = m.provides || {}
     for (const offer of Object.values(provides))
       ensure(select(offer).kind === 'Capability', offer + ' is not a Capability')
-    if (m.kind === 'Component') return provides
+    if (m.kind === 'Component') {
+      append(resources, {
+        id,
+        package: m.name,
+        version: m.version,
+        provider: m.provider,
+        bindings,
+        provides,
+      })
+      return Object.fromEntries(
+        Object.entries(provides).map(([port, contract]) => [port, { id, port, contract }]),
+      )
+    }
     ensure(m.kind === 'Blueprint', ref + ' cannot be instantiated')
     ensure(!Object.keys(m.moves || {}).length, 'Remove one-time moves before sharing')
     const nodes = Object.keys(m.nodes)
     count += nodes.length
     ensure(count <= 256, 'Composition exceeds limits')
+    const prefix = id ? id + '/' : ''
     const visited = new Map()
 
     function lookup(link) {
@@ -101,18 +222,18 @@ export function blueprintClosure(catalog, rootRef) {
       const node = m.nodes[key]
       ensure(!node.transfer, 'Remove one-time transfers before sharing')
       const child = select(node.use)
-      checkInputs(m, child, node.inputs)
+      const config = checkInputs(m, child, node.inputs, inputs, parameters)
       const links = {}
       for (const [slot, link] of Object.entries(node.bindings || {})) links[slot] = lookup(link)
-      const outputs = expand(child, links, [...ancestors, ref], scopes)
+      const outputs = expand(child, prefix + key, links, [...ancestors, ref], scopes, config)
       visited.set(key, outputs)
       return outputs
     }
     for (const key of nodes.sort()) visit(key)
-    for (const rule of Object.values(m.workflows || {})) {
+    for (const [name, rule] of Object.entries(m.workflows || {})) {
       function operation(route, kind) {
         const [node, port, op] = route.split('.')
-        const cap = select(lookup(node + '.' + port))
+        const cap = select(lookup(node + '.' + port).contract)
         ensure(Object.hasOwn(cap[kind] || {}, op), 'Unknown workflow port operation ' + route)
         return cap[kind][op]
       }
@@ -121,16 +242,25 @@ export function blueprintClosure(catalog, rootRef) {
         operation(rule.on, 'events'),
         operation(rule.invoke, 'actions').input,
       )
+      append(workflows, {
+        name: prefix + name,
+        on: prefix + rule.on,
+        invoke: prefix + rule.invoke,
+        approval: !!rule.approval,
+      })
     }
-    for (const [port, link] of Object.entries(m.exports || {}))
-      ensure(lookup(link) === provides[port], ref + ': incompatible export ' + port)
+    const outputs = {}
+    for (const [port, link] of Object.entries(m.exports || {})) {
+      outputs[port] = lookup(link)
+      ensure(outputs[port].contract === provides[port], ref + ': incompatible export ' + port)
+    }
     if (pins)
       ensure(
         pins.used.size === Object.keys(pins.selections).length,
         'Unused blueprint dependency pin in ' + ref,
       )
-    return provides
+    return outputs
   }
-  expand(root, {}, [], [])
-  return refs
+  expand(root, '', {}, [], [])
+  return { refs, selections, resources, workflows, parameters }
 }

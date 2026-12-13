@@ -28,6 +28,7 @@ const permissions = {
   recommend: 'plan',
   model: 'plan',
   prepare: 'plan',
+  design: 'plan',
   draftadapter: 'plan',
   apply: 'deploy',
   proposals: 'deploy',
@@ -451,6 +452,12 @@ function projectService(project, options, base, storage, log, principal) {
           canSelectOutputs: allowed(scope, 'plan'),
           canModel: allowed(scope, 'plan'),
           canPrepare: allowed(scope, 'plan'),
+          canDesign: allowed(scope, 'plan') && allowed(scope, 'catalog'),
+          authoring:
+            !paused &&
+            !previous &&
+            allowed(scope, 'plan') &&
+            !Object.keys(catalog.policy.providers).length,
           canDraftAdapter: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           project,
           actor,
@@ -516,6 +523,13 @@ function projectService(project, options, base, storage, log, principal) {
       }
       case 'plan':
         return review(actor, scope, data)
+      case 'design': {
+        ensure(allowed(scope, 'catalog'), 'Catalog permission required')
+        return audit(actor, route, digest(data), async () => {
+          const { designBlueprint } = await import('./closure.js')
+          return designBlueprint(await openCatalog(policy), data)
+        })
+      }
       case 'draftadapter': {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')
         return audit(actor, route, digest(data), async () => {
@@ -717,6 +731,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
         return send(200, {
           actor: account.id,
           deliveryPages: true,
+          canDesign: true,
           projects: Object.keys(account.projects),
           searchable: Object.keys(account.projects).filter(
             (id) => config.projects[id].indexes && allowed(account.projects[id], 'catalog'),

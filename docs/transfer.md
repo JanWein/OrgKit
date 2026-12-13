@@ -27,7 +27,10 @@ Review the exact root, every package and signer, explicit adapter list, byte cou
 ```sh
 node bin/orgkit.js catalog --policy ../received-project/policy.json
 node bin/orgkit.js starter blueprint partner/engineering ../my-project --policy ../received-project/policy.json --from lab/review@1.0.0
+node bin/orgkit.js design ../my-project/blueprint.json --policy ../received-project/policy.json --save ../engineering-release.json
 ```
+
+The [design review](design.md#read-the-design-review) checks the wrapper and its nested dependencies before you grant provider access. Save to a fresh file. Verify the four resources, two workflows and ten pinned requests, then [sign the prepared manifest](design.md#sign-the-reviewed-release) separately if you want to share it.
 
 Inspect each manifest before use. The generated wrapper references the signed project and exposes its ports. The directory can be moved as a unit before installation. With this policy any attempt to plan the project still fails at provider authorization. Choose the [adapter installation procedure](preview.md#review-a-bundle) for each component, check the exact staged files, grant the minimum required actions and supply local resources. Choose the resulting policy explicitly and review a normal plan, a lock and a test deployment. The [example receiver](../examples/project-transfer/try.mjs) shows the decisions for a controlled local fixture. Never authorize a stranger's code just because a signature matches.
 

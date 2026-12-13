@@ -4,7 +4,9 @@ Use this workflow when the next organization should start from the same package 
 
 ## Prepare and inspect
 
-In Studio open the project menu and choose **Prepare release**. Give the copy a publisher name and version you control. Select **Review release**. Expand the JSON and review all content before downloading. The working draft stays unchanged. Use **Blueprint settings** and the JSON editor to replace local constants with public parameters if needed.
+If you have the signed catalog and want to share a design before installing adapters, use [`design` or Studio's **Design only** option](design.md). This path checks nested dependencies without runtime inputs or a deployment lock. Both paths produce a manifest with dependency pins and a signing digest.
+
+For a configured installation, open the Studio project menu and choose **Prepare release**. Keep **Deployment plan** selected. Give the copy a publisher name and version you control. Select **Review release**. Expand the JSON and review all content before downloading. The working draft stays unchanged. Use **Blueprint settings** and the JSON editor to replace local constants with public parameters if needed.
 
 The same procedure runs in a clean checkout after `npm ci`.
 
@@ -13,7 +15,7 @@ node bin/orgkit.js demo
 node bin/orgkit.js prepare examples/onboarding.json --save ../onboarding-1.0.0.json
 ```
 
-This example uses the `workspace` namespace. Use a fresh directory and keys for the trial. Pass `--policy`, `--input` and `--locked` to prepare from your existing installation. For a lock the blueprint and inputs must still match. The command creates a new file, prints the manifest, a dependency count, paths to inspect and a `review` digest. It does not publish. The Hub exposes `POST /v1/projects/<project>/prepare` for users with both catalog and planning permissions. Its body matches the design request to [model](semantics.md). This operation has no server signing keys, outbound publication or deployment step.
+This example uses the `workspace` namespace. Use a fresh directory and keys for the trial. Pass `--policy`, `--input` and `--locked` to prepare from your existing installation. For a lock the blueprint and inputs must still match. The command creates a new file, prints the manifest, a dependency count, paths to inspect and a `review` digest. It does not publish. The Hub exposes `POST /v1/projects/<project>/prepare` for users with both catalog and planning permissions. Its body follows the same format as [`model`](semantics.md). This operation has no server signing keys, outbound publication or deployment step.
 
 The root must export a capability and the resolved design must be free of one-time moves or transfers. Runtime input values, grants, worker addresses and stored outputs stay local. **All content already in the blueprint is included**. This includes literal node inputs, input defaults, descriptions, metadata, workflow predicates and project names. The paths in `inspect` are review hints. They cannot detect every secret or confidential fact. Review the entire file and dependency licenses before publishing.
 

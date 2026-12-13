@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: MIT
+// Two design teams exchange signed architectures without installing any adapter.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    operate: { type: 'boolean' },
+    studio: { type: 'boolean' },
+    'stdio-lifetime': { type: 'boolean' },
+  },
+})
+assert(
+  positionals.length <= 1 && !(values.operate && values.studio),
+  'Usage: node qualification/portable/design.mjs [runtime] [--operate | --studio]',
+)
+assert(!values['stdio-lifetime'] || values.studio, 'Use --stdio-lifetime with --studio')
+const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('../..', import.meta.url)))
+const sample = (file) => join(runtime, 'examples/project-transfer/sample', file)
+const cli = join(runtime, 'bin/orgkit.js')
+const base = await mkdtemp(join(tmpdir(), 'orgkit design-'))
+const author = join(base, 'author')
+const recipient = join(base, 'recipient')
+const env = {
+  PATH: process.env.PATH,
+  SystemRoot: process.env.SystemRoot,
+  HOME: base,
+  GIT_CONFIG_NOSYSTEM: '1',
+  TMPDIR: base,
+  TMP: base,
+  TEMP: base,
+}
+const read = async (file) => JSON.parse(await readFile(file, 'utf8'))
+const save = (file, value) => writeFile(file, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
+const clean = (path) => rm(path, { recursive: true, force: true, maxRetries: 5 })
+const project = 'lab/review@1.0.0'
+const portfolio = 'studio/portfolio'
+const adapters = ['forge/project-adapter@1.0.0', 'lab/check-adapter@1.0.0']
+let step = 'setup'
+
+function run(cwd, ...args) {
+  step = args[0]
+  return JSON.parse(
+    execFileSync(process.execPath, [cli, ...args], {
+      cwd,
+      env,
+      windowsHide: true,
+      encoding: 'utf8',
+      timeout: 60000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  )
+}
+const send = (...args) => run(author, ...args)
+const receive = (...args) => run(recipient, ...args)
+const denied = (reason) => (e) => e.status === 1 && reason.test(e.stderr)
+
+async function unpack(cwd, { archive, sha256, ref }, directory, trust = 'trust.json') {
+  const args = ['unpack-blueprint', archive, directory, '--policy', trust, '--sha256', sha256]
+  const preview = run(cwd, ...args)
+  assert.equal(preview.root, ref)
+  assert.deepEqual(preview.adapters, adapters)
+  assert.equal(preview.providerGrantsAdded, 0)
+  const { output } = run(cwd, ...args, '--review', preview.review)
+  assert.deepEqual((await read(output)).providers, {})
+  return output
+}
+
+async function design(cwd, input, policy, output, projects) {
+  const result = run(cwd, 'design', input, '--policy', policy, '--save', output)
+  assert.equal(result.scope, 'design')
+  assert.equal(result.published, false)
+  assert.deepEqual(result.parameters, [])
+  const pins = result.manifest.metadata['orgkit.dependencies'].selections
+  assert.equal(pins[project].version, '1.0.0')
+  assert.equal(result.dependencies, Object.keys(pins).length)
+  const bytes = await readFile(join(cwd, output))
+  assert.deepEqual(JSON.parse(bytes), result.manifest)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), result.review)
+  assert.equal(result.resources.length, 4 * projects)
+  assert.equal(result.workflows.length, 2 * projects)
+  assert(result.workflows.every((w) => w.approval === true))
+  // Every check must receive the revision from its own project's Git reader.
+  const checks = result.resources.filter((r) => r.package === 'lab/local-check')
+  assert.equal(checks.length, projects)
+  for (const check of checks) {
+    const repo = check.id.replace(/\/check$/, '/repo')
+    assert.deepEqual(check.bindings.head, { id: repo, port: 'head', contract: 'forge/revision@1.0.0' })
+    assert(result.resources.some((r) => r.id === repo && r.package === 'forge/git'))
+  }
+  assert.deepEqual((await read(policy)).providers, {})
+  return result
+}
+
+async function publish(policy, exporter, version, projects) {
+  const file = version + '.json'
+  const signed = 'release-' + file
+  const root = {
+    apiVersion: 'orgkit/v1',
+    kind: 'Blueprint',
+    name: portfolio,
+    version,
+    title: 'Project portfolio',
+    nodes: {},
+    provides: {},
+    exports: {},
+  }
+  for (const name of projects) {
+    root.nodes[name] = { use: project }
+    root.provides[name] = 'forge/commit-status@1.0.0'
+    root.exports[name] = name + '.result'
+  }
+  await save(join(author, file), root)
+  const result = await design(author, file, policy, signed, projects.length)
+  for (const command of ['plan', 'prepare'])
+    assert.throws(() => send(command, file, '--policy', policy), denied(/Provider denied/))
+  const registry = join(dirname(policy), 'studio')
+  const published = send('publish', signed, registry, '--key', 'studio.key', '--review', result.review)
+  assert.equal(published.sha256, result.review)
+  const ref = portfolio + '@' + version
+  const archive = join(recipient, file)
+  const args = [
+    'pack-blueprint',
+    ref,
+    archive,
+    '--policy',
+    exporter,
+    ...adapters.flatMap((id) => ['--adapter', id]),
+  ]
+  const preview = send(...args)
+  assert.equal(preview.releases.length, 13)
+  assert.deepEqual(preview.adapters, adapters)
+  const { sha256 } = send(...args, '--review', preview.review)
+  return { ref, archive, sha256 }
+}
+
+async function contribute() {
+  const sha256 = (await readFile(sample('SHA256.txt'), 'utf8')).trim()
+  const fixture = { archive: sample('review.json'), sha256, ref: project }
+  const policy = await unpack(author, fixture, 'vendor', sample('trust.json'))
+  const exporter = join(dirname(policy), 'exporter.json')
+  send('keygen', 'studio')
+  const { fingerprint } = send('fingerprint', 'studio.pub')
+  const source = { publicKey: 'studio.pub', fingerprint }
+  const config = await read(policy)
+  config.sources.studio = { ...source, location: 'studio' }
+  await copyFile(join(author, source.publicKey), join(dirname(policy), source.publicKey))
+  await save(exporter, config)
+
+  // Provision the recipient's trust separately from either archive.
+  const trust = await read(sample('trust.json'))
+  for (const { publicKey } of Object.values(trust.sources))
+    await copyFile(sample(publicKey), join(recipient, publicKey))
+  await copyFile(join(author, source.publicKey), join(recipient, source.publicKey))
+  trust.sources.studio = { ...source, location: 'unavailable/studio' }
+  await save(join(recipient, 'trust.json'), trust)
+  const first = await publish(policy, exporter, '1.0.0', ['web', 'mobile'])
+  const update = await publish(policy, exporter, '1.1.0', ['web', 'mobile', 'support'])
+  await clean(author)
+  return { first, update }
+}
+
+async function adopt({ first, update }) {
+  await assert.rejects(
+    unpack(recipient, first, 'initial', sample('trust.json')),
+    denied(/Unknown publisher studio/),
+  )
+  const initial = await unpack(recipient, first, 'initial')
+  const { manifest } = receive(
+    'starter',
+    'blueprint',
+    'team/company',
+    'team',
+    '--policy',
+    initial,
+    '--from',
+    first.ref,
+  )
+  const before = await design(recipient, manifest, initial, 'before.json', 2)
+
+  // A new release needs its own expected digest. Retain the old snapshot and company contract.
+  await assert.rejects(
+    unpack(recipient, { ...update, sha256: first.sha256 }, 'update'),
+    denied(/Transfer digest mismatch/),
+  )
+  const updated = await unpack(recipient, update, 'update')
+  const pinned = await design(recipient, manifest, initial, 'pinned.json', 2)
+  assert.equal(pinned.review, before.review)
+  const company = await read(manifest)
+  assert.equal(company.nodes.source.use, first.ref)
+  company.nodes.source.use = update.ref
+  company.version = '1.1.0'
+  await save(join(recipient, 'adopt.json'), company)
+  const after = await design(recipient, 'adopt.json', updated, 'after.json', 3)
+  assert.deepEqual(after.manifest.provides, before.manifest.provides)
+  assert.notEqual(after.review, before.review)
+  assert.throws(() => receive('plan', 'adopt.json', '--policy', updated), denied(/Provider denied/))
+  return {
+    resources: [before.resources.length, after.resources.length],
+    approvalRules: after.workflows.length,
+  }
+}
+
+// A real Hub with neither a deployment identity nor a single provider.
+// Both projects start at the receiving team's unpublished working copies.
+const stopped = new AbortController()
+if (values.studio) {
+  const stop = () => stopped.abort()
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  if (values['stdio-lifetime']) {
+    process.stdin.once('end', stop)
+    process.stdin.resume()
+  }
+}
+async function show() {
+  step = 'open design workspace'
+  const grant = { permissions: ['catalog', 'plan'] }
+  await save(join(recipient, 'hub.json'), {
+    apiVersion: 'orgkit/hub-v1',
+    host: '127.0.0.1',
+    port: 0,
+    storage: 'control',
+    projects: {
+      initial: { policy: 'initial/policy.json', root: 'team/blueprint.json' },
+      update: { policy: 'update/policy.json', root: 'adopt.json' },
+    },
+    identities: { designer: { tokenEnv: 'DESIGNER', projects: { initial: grant, update: grant } } },
+  })
+  if (stopped.signal.aborted) return
+  const token = randomBytes(32).toString('hex')
+  const hub = spawn(process.execPath, [cli, 'hub', 'hub.json'], {
+    cwd: recipient,
+    env: { ...env, DESIGNER: token },
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const exit = once(hub, 'exit')
+  try {
+    const [line] = await Promise.race([
+      exit,
+      once(hub.stdout, 'data', { signal: AbortSignal.timeout(30000) }),
+    ])
+    const match = /^OrgKit Hub listening on port (\d+)$/.exec(String(line).trim())
+    assert(match)
+    const url = 'http://127.0.0.1:' + match[1]
+    const page = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) })
+    assert(page.ok && (await page.text()).includes('OrgKit'), 'A built Studio is required')
+    const file = join(recipient, 'demo-access.txt')
+    await writeFile(
+      file,
+      [
+        url,
+        'Designer',
+        token,
+        '',
+        'initial · 8 resources',
+        'update · 12 resources',
+        'Prepare design → Review design',
+        '',
+      ].join('\n'),
+      { flag: 'wx', mode: 0o600 },
+    )
+    if (stopped.signal.aborted) return
+    console.log('OrgKit Studio ' + url)
+    console.log('Private login file ' + file)
+    console.log('Use Prepare design → Review design. Press Ctrl+C to discard the temporary projects.')
+    await Promise.race([once(stopped.signal, 'abort'), exit])
+  } finally {
+    if (hub.pid && hub.exitCode === null && hub.signalCode === null) {
+      hub.kill()
+      await exit
+    }
+  }
+}
+
+try {
+  await mkdir(author)
+  await mkdir(recipient)
+  const evidence = await adopt(await contribute())
+  const report = { passed: true, scope: 'design', ...evidence, providers: 0 }
+  if (values.operate) {
+    step = 'recipient deployment'
+    const { operate } = await import('./operate.mjs')
+    report.deployment = await operate({ runtime, recipient, env, receive, adapters })
+  }
+  console.log(JSON.stringify(report))
+  if (values.studio) await show()
+} catch (error) {
+  const line = error.stack?.match(/design\.mjs:(\d+):/)?.[1]
+  console.error('Design exercise failed during ' + step + (line ? ' at line ' + line : ''))
+  process.exitCode = 1
+} finally {
+  if (values['stdio-lifetime']) process.stdin.pause()
+  await clean(base)
+}

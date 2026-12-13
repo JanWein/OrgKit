@@ -1,21 +1,98 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Download, PackageCheck } from 'lucide-react'
 import { api, download } from './model'
 import './prepare.css'
 
-export default function Prepare({ root, inputs, upgrade, close }) {
+function DesignReview({ release }) {
+  const { parameters, resources, workflows } = release
+  return (
+    <div className="design-review">
+      <div className="design-scope">
+        <h3>Design review</h3>
+        <p>
+          Studio pinned dependencies from the approved catalog, respecting nested blueprint pins. This
+          static check uses no deployment plan, lock or runtime inputs.
+        </p>
+        <p>
+          Access to providers, actions, routes and secrets remains unchecked. This review grants no
+          permissions. An operator must review a deployment plan before use.
+        </p>
+      </div>
+      <h4>Required inputs</h4>
+      {parameters.length ? (
+        <ul className="design-inputs">
+          {parameters.map((key) => (
+            <li key={key}>{key}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No required blueprint inputs.</p>
+      )}
+      <h4>Resources and providers</h4>
+      {!resources.length && <p>No resources.</p>}
+      {resources.map((resource) => {
+        const bindings = Object.entries(resource.bindings)
+        const provides = Object.entries(resource.provides)
+        return (
+          <div className="design-row" key={resource.id}>
+            <b>{resource.id}</b> · {resource.package}@{resource.version}
+            <div>Provider · {resource.provider}</div>
+            {bindings.length + provides.length > 0 && (
+              <details>
+                <summary>Ports and bindings</summary>
+                {provides.map(([port, contract]) => (
+                  <div key={port}>
+                    Provides {port} · {contract}
+                  </div>
+                ))}
+                {bindings.map(([slot, source]) => (
+                  <div key={slot}>
+                    {slot} → {source.id}.{source.port} · {source.contract}
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        )
+      })}
+      <h4>Workflows</h4>
+      {!workflows.length && <p>No workflows.</p>}
+      {workflows.map((flow) => (
+        <div className="design-row" key={flow.name}>
+          <b>{flow.name}</b> · {flow.approval ? 'Approval required' : 'Automatic'}
+          <div>
+            {flow.on} → {flow.invoke}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function Prepare({ root, inputs, upgrade, close, canDesign, startWithDesign }) {
+  const [design, setDesign] = useState(canDesign && startWithDesign)
   const [name, setName] = useState(root.name)
   const [version, setVersion] = useState(root.version)
   const [error, setError] = useState('')
   const [release, setRelease] = useState()
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
+  const alert = useRef()
+  useEffect(() => {
+    if (error) alert.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
   async function check(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      setRelease(await api('prepare', { root: { ...root, name, version }, inputs, upgrade }))
+      const copy = { ...root, name, version }
+      if (design) {
+        const result = await api('design', { root: copy })
+        if (result.scope !== 'design' || result.published !== false)
+          throw new Error('Expected an unpublished design review.')
+        setRelease(result)
+      } else setRelease(await api('prepare', { root: copy, inputs, upgrade }))
     } catch (e) {
       setError(e.message)
     } finally {
@@ -26,10 +103,39 @@ export default function Prepare({ root, inputs, upgrade, close }) {
     return (
       <form onSubmit={check}>
         <div className="body parameters shipping">
-          <p>
-            Prepare a copy for another organization. This checks every dependency and leaves your working
-            draft unchanged.
-          </p>
+          {canDesign && (
+            <fieldset disabled={busy} className="release-scope">
+              <legend>Review mode</legend>
+              <div>
+                {[false, true].map((designOnly) => (
+                  <label key={String(designOnly)}>
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={design === designOnly}
+                      onChange={() => {
+                        setDesign(designOnly)
+                        setError('')
+                      }}
+                    />
+                    {designOnly ? 'Design only' : 'Deployment plan'}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {design ? (
+            <p>
+              Check the blueprint against the approved catalog without provider grants. Studio sends the
+              blueprint with its defaults and inline values, omitting runtime inputs and deployment
+              locks.
+            </p>
+          ) : (
+            <p>
+              Prepare a copy for another organization. This checks every dependency and leaves your
+              working draft unchanged.
+            </p>
+          )}
           <label>
             Publisher and name
             <input required value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
@@ -44,7 +150,11 @@ export default function Prepare({ root, inputs, upgrade, close }) {
             />
           </label>
           <p>Signing and publishing happen outside Studio. Use a namespace you control.</p>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p role="alert" ref={alert}>
+              {error}
+            </p>
+          )}
         </div>
         <footer>
           <button type="button" className="secondary" onClick={close}>
@@ -52,7 +162,7 @@ export default function Prepare({ root, inputs, upgrade, close }) {
           </button>
           <button type="submit" className="primary" disabled={busy}>
             <PackageCheck />
-            Review release
+            {design ? 'Review design' : 'Review release'}
           </button>
         </footer>
       </form>
@@ -65,9 +175,10 @@ export default function Prepare({ root, inputs, upgrade, close }) {
           {name}@{version}
         </h3>
         <p>
-          {release.dependencies} dependency requests pinned by version, digest and signer. Consumers
-          supply their own connections and grants.
+          {release.dependencies} dependency {release.dependencies === 1 ? 'request' : 'requests'} pinned
+          by version, digest and signer. Consumers supply their own connections and grants.
         </p>
+        {design && <DesignReview release={release} />}
         {release.inspect.length > 0 && (
           <section>
             <b>Check these values before sharing</b>

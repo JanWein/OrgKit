@@ -15,6 +15,7 @@ import { launchOffice } from './office-stack.js'
 import { browserTransfer } from './browser-transfer.js'
 import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
+import { browserDesign } from './browser-design.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
@@ -657,10 +658,16 @@ try {
     }
     assert.deepEqual(errors, [])
     console.log('Enterprise action metrics passed on desktop and mobile')
-    await page.close()
   } finally {
     await project.close()
   }
+  await browserDesign(resolve(base, 'design'), page, click, shots)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(rejected.slice(2), [
+    ['/api/plan', 400],
+    ['/api/prepare', 400],
+  ])
+  await page.close()
 } finally {
   await browser?.close()
   server.close()

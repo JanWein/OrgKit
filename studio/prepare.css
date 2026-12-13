@@ -6,6 +6,89 @@
 .shipping h3:first-child {
   margin-top: 0;
 }
+.release-scope {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.release-scope legend {
+  padding: 0 0 7px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #545768;
+}
+.release-scope div {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 8px;
+}
+.release-scope label {
+  flex-direction: row;
+  align-items: center;
+  border: 1px solid #dedfe6;
+  border-radius: 8px;
+  padding: 10px;
+  cursor: pointer;
+}
+.release-scope label:has(:checked) {
+  background: #f6f4ff;
+  color: #5238be;
+  border-color: #9379fa;
+}
+.release-scope input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--purple);
+}
+.release-scope input:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+.design-review {
+  margin-bottom: 16px;
+}
+.design-scope {
+  background: #f6f4ff;
+  color: #5238be;
+  padding: 12px;
+  border-radius: 9px;
+}
+.design-scope p {
+  margin: 4px 0 0;
+  color: #484362;
+}
+.design-review h4 {
+  margin: 14px 0 4px;
+}
+.design-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.design-inputs li {
+  padding: 3px 8px;
+  background: #f3f4f8;
+  border-radius: 5px;
+}
+.design-row {
+  padding: 6px 0;
+}
+.design-row + .design-row {
+  border-top: 1px solid var(--line);
+}
+.design-row div {
+  color: #545768;
+}
+.design-row details {
+  margin-top: 2px;
+}
 .shipping section,
 .shipping code {
   padding: 12px;
