@@ -4,14 +4,18 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 export const read = async (path) => JSON.parse(await readFile(path, 'utf8'))
 export const save = (path, data) =>
   writeFile(path, typeof data === 'string' ? data : JSON.stringify(data), { flag: 'wx', mode: 0o600 })
 
-export async function installReviewed({ runtime, recipient, receive: run, adapters }, output) {
+export async function installReviewed(
+  { runtime, recipient, receive: run, adapters },
+  output,
+  connections,
+) {
   const file = (name) => resolve(recipient, name)
   assert.deepEqual(adapters, ['forge/project-adapter@1.0.0', 'lab/check-adapter@1.0.0'])
   assert.deepEqual((await read(output)).providers, {})
@@ -42,15 +46,21 @@ export async function installReviewed({ runtime, recipient, receive: run, adapte
     grant.readOnly = ['forge/' + action]
     grant.actions = write ? [...grant.readOnly, 'forge/' + write] : grant.readOnly
     grant.durableApply = [name]
-    if (lab) grant.secretFiles = { REPORT: file('report.path') }
-    if (name === 'forge/git') grant.secretFiles = { REPOSITORY: file('repo.path') }
+    if (connections && (lab || name === 'forge/git')) {
+      assert(connections[name])
+      grant.connections = connections[name]
+    } else if (lab) grant.secretFiles = { REPORT: file('report.path') }
+    else if (name === 'forge/git') grant.secretFiles = { REPOSITORY: file('repo.path') }
     output = resolve(dirname(output), 'approved-' + Object.keys(policy.providers).length + '.json')
     await save(output, policy)
   }
   return output
 }
 
-export async function testedCommit({ runtime, recipient, env }) {
+export async function testedCommit(
+  { runtime, recipient, env },
+  { owner = 'Team', previous, beforeReport, directPaths = false } = {},
+) {
   const file = (name) => resolve(recipient, name)
   const options = {
     cwd: recipient,
@@ -61,13 +71,26 @@ export async function testedCommit({ runtime, recipient, env }) {
   }
   const repo = file('repo')
   const git = (...args) => execFileSync('git', args, options).trim()
-  git('init', '--quiet', '--template=', '--initial-branch=main', repo)
   const project = 'werkstatt'
-  await save(resolve(repo, 'projekt.json'), { name: project, owner: 'Team', plan: ['Check delivery'] })
+  const plan = ['Check delivery']
+  if (previous) {
+    // Only advance the disposable repository created for this test.
+    if (!directPaths) assert.equal(await readFile(file('repo.path'), 'utf8'), repo)
+    assert.equal(git('-C', repo, 'rev-parse', 'HEAD'), previous)
+    assert.equal((await read(file('report.json'))).commit, previous)
+    plan.push('Check the next release')
+  } else git('init', '--quiet', '--template=', '--initial-branch=main', repo)
+  async function publish(target, data) {
+    if (!previous) return save(target, data)
+    await save(target + '.new', data)
+    await rename(target + '.new', target)
+  }
+  await publish(resolve(repo, 'projekt.json'), { name: project, owner, plan })
   git('-C', repo, 'add', '--', 'projekt.json')
   const author = ['-c', 'user.name=OrgKit Demo', '-c', 'user.email=test@example.org']
   git('-C', repo, ...author, 'commit', '-qm', 'Test plan')
   const commit = git('-C', repo, 'rev-parse', 'HEAD')
+  if (beforeReport) await beforeReport(commit)
   // Only run the test from the trusted runtime. It reads JSON from this exact Git revision.
   execFileSync(process.execPath, ['--test', resolve(runtime, 'examples/project-lab/verify.mjs')], {
     ...options,
@@ -75,9 +98,11 @@ export async function testedCommit({ runtime, recipient, env }) {
     env: { ...options.env, SAMPLE_REVISION: commit },
   })
   const check = { project, commit, creator: 'local-ci', context: 'project/verify', state: 'success' }
-  await save(file('report.json'), check)
-  await save(file('report.path'), file('report.json'))
-  await save(file('repo.path'), repo)
+  await publish(file('report.json'), check)
+  if (!previous && !directPaths) {
+    await save(file('report.path'), file('report.json'))
+    await save(file('repo.path'), repo)
+  }
   return commit
 }
 

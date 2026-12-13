@@ -11,7 +11,7 @@ def pack(output):
     vocab = HERE.parent / "exchange/vocab"
     files = {name: HERE / name for name in (
         "README.md", "requirements.txt", "verify.py", "test_verify.py", "transfer.py",
-        "test_transfer.py", "trial.py", "roundtrip.py"
+        "test_transfer.py", "trial.py", "roundtrip.py", "connection-vectors.json", "test_connections.py"
     )}
     files["LICENSE"] = HERE.parents[1] / "LICENSE"
     for name in ("publish.py", "history.json", "revision.json"):

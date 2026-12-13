@@ -16,7 +16,7 @@ import {
   Layers,
   Settings2,
 } from 'lucide-react'
-import { Tile, Button } from './canvas'
+import { Tile, Button, NodeId } from './canvas'
 import { optionsFor, lookup } from './model'
 import { TransferControl } from './transfer'
 
@@ -213,7 +213,7 @@ export function Field({ spec, name, value, change }) {
   )
 }
 
-function BlueprintContents({ item, catalog, details, trail = [] }) {
+function BlueprintContents({ id, item, catalog, details, trail = [] }) {
   const [open, setOpen] = useState(false)
   if (trail.includes(item.name) || trail.length >= 24) return null
   const entries = Object.entries(item.nodes)
@@ -221,17 +221,31 @@ function BlueprintContents({ item, catalog, details, trail = [] }) {
     <div className="contents">
       <button className="contents-open" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <ChevronDown /> : <ChevronRight />}
-        {trail.length ? item.title : 'Inside this blueprint'} <em>{entries.length}</em>
+        {id ? (
+          <span className="short">
+            <NodeId id={id} />
+            <strong>{item.title}</strong>
+          </span>
+        ) : (
+          'Inside this blueprint'
+        )}
+        <em>{entries.length}</em>
       </button>
       {open && (
         <div className="constituents">
           {entries.map(([key, node]) => {
             const child = lookup(catalog, node.use)
-            if (!child) return <small key={key}>{node.use} unavailable</small>
+            if (!child)
+              return (
+                <small key={key}>
+                  <NodeId id={key} /> · {node.use} unavailable
+                </small>
+              )
             if (child.kind === 'Blueprint')
               return (
                 <BlueprintContents
                   key={key}
+                  id={key}
                   item={child}
                   catalog={catalog}
                   details={details}
@@ -244,7 +258,7 @@ function BlueprintContents({ item, catalog, details, trail = [] }) {
                 <span className="short">
                   <strong>{child.title}</strong>
                   <small>
-                    {key} · v{child.version}
+                    <NodeId id={key} /> · v{child.version}
                   </small>
                 </span>
                 <ArrowUpRight />
@@ -294,6 +308,7 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
       <aside className="inspector">
         {heading}
         <div className="fields">
+          <NodeId id={id} />
           <p>Package unavailable. Check your sources or choose a different release in Code.</p>
           <button className="remove" onClick={remove}>
             Remove node
@@ -309,6 +324,7 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
           <div className="intro-title">
             <Tile item={m} bright />
             <span className="short">
+              <NodeId id={id} />
               <strong>{m.title}</strong>
               <small>{m.name}</small>
             </span>

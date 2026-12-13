@@ -14,13 +14,14 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     operate: { type: 'boolean' },
+    separate: { type: 'boolean' },
     studio: { type: 'boolean' },
     'stdio-lifetime': { type: 'boolean' },
   },
 })
 assert(
-  positionals.length <= 1 && !(values.operate && values.studio),
-  'Usage: node qualification/portable/design.mjs [runtime] [--operate | --studio]',
+  positionals.length <= 1 && !(values.operate && (values.separate || values.studio)),
+  'Usage: node qualification/portable/design.mjs [runtime] [--operate | --separate [--studio] | --studio]',
 )
 assert(!values['stdio-lifetime'] || values.studio, 'Use --stdio-lifetime with --studio')
 const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('../..', import.meta.url)))
@@ -209,8 +210,6 @@ async function adopt({ first, update }) {
   }
 }
 
-// A real Hub with neither a deployment identity nor a single provider.
-// Both projects start at the receiving team's unpublished working copies.
 const stopped = new AbortController()
 if (values.studio) {
   const stop = () => stopped.abort()
@@ -221,6 +220,39 @@ if (values.studio) {
     process.stdin.resume()
   }
 }
+async function interactive(url, credentials, instructions, exit) {
+  const page = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) })
+  assert(page.ok && (await page.text()).includes('OrgKit'), 'A built Studio is required')
+  const file = join(recipient, 'demo-access.txt')
+  await writeFile(file, [url, ...credentials, '', ...instructions, ''].join('\n'), {
+    flag: 'wx',
+    mode: 0o600,
+  })
+  if (stopped.signal.aborted) return
+  console.log('OrgKit Studio ' + url)
+  console.log('Private login file ' + file)
+  console.log(instructions.at(-1) + '. Press Ctrl+C to discard the temporary projects.')
+  await Promise.race([once(stopped.signal, 'abort'), exit])
+}
+
+async function openStudio({ url, operator, planner, exited }, commits) {
+  step = 'open project operations'
+  assert.equal(new Set(Object.values(commits)).size, 3)
+  await interactive(
+    url,
+    ['Operator', operator, '', 'Planner', planner],
+    [
+      'company · 12 resources, 3 repositories',
+      ...Object.entries(commits).map(([group, commit]) => group + ' · ' + commit),
+      '',
+      'Sign in as Operator and open company → Operations → Deliveries',
+    ],
+    exited,
+  )
+  return { interactive: true, repositories: 3 }
+}
+
+// With --studio alone both drafts have no deployment identity or provider.
 async function show() {
   step = 'open design workspace'
   const grant = { permissions: ['catalog', 'plan'] }
@@ -252,28 +284,12 @@ async function show() {
     const match = /^OrgKit Hub listening on port (\d+)$/.exec(String(line).trim())
     assert(match)
     const url = 'http://127.0.0.1:' + match[1]
-    const page = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) })
-    assert(page.ok && (await page.text()).includes('OrgKit'), 'A built Studio is required')
-    const file = join(recipient, 'demo-access.txt')
-    await writeFile(
-      file,
-      [
-        url,
-        'Designer',
-        token,
-        '',
-        'initial · 8 resources',
-        'update · 12 resources',
-        'Prepare design → Review design',
-        '',
-      ].join('\n'),
-      { flag: 'wx', mode: 0o600 },
+    await interactive(
+      url,
+      ['Designer', token],
+      ['initial · 8 resources', 'update · 12 resources', 'Prepare design → Review design'],
+      exit,
     )
-    if (stopped.signal.aborted) return
-    console.log('OrgKit Studio ' + url)
-    console.log('Private login file ' + file)
-    console.log('Use Prepare design → Review design. Press Ctrl+C to discard the temporary projects.')
-    await Promise.race([once(stopped.signal, 'abort'), exit])
   } finally {
     if (hub.pid && hub.exitCode === null && hub.signalCode === null) {
       hub.kill()
@@ -287,13 +303,16 @@ try {
   await mkdir(recipient)
   const evidence = await adopt(await contribute())
   const report = { passed: true, scope: 'design', ...evidence, providers: 0 }
-  if (values.operate) {
+  if (values.operate || values.separate) {
     step = 'recipient deployment'
     const { operate } = await import('./operate.mjs')
-    report.deployment = await operate({ runtime, recipient, env, receive, adapters })
+    report.deployment = await operate(
+      { runtime, recipient, env, receive, adapters },
+      { separate: !!values.separate, openStudio: values.studio ? openStudio : undefined },
+    )
   }
   console.log(JSON.stringify(report))
-  if (values.studio) await show()
+  if (values.studio && !values.separate) await show()
 } catch (error) {
   const line = error.stack?.match(/design\.mjs:(\d+):/)?.[1]
   console.error('Design exercise failed during ' + step + (line ? ' at line ' + line : ''))

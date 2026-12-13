@@ -1,6 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OrgKit operator policy",
+  "$defs": {
+    "connectionPaths": {
+      "$ref": "#/properties/providers/additionalProperties/properties/secretFiles",
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[^\\u0000]+$" }
+    }
+  },
   "type": "object",
   "properties": {
     "traits": {
@@ -227,6 +234,15 @@
               "minLength": 1
             }
           },
+          "connections": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1024,
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}(/[a-z][a-z0-9-]{0,47}){0,23}$"
+            }
+          },
           "durableApply": {
             "type": "array",
             "uniqueItems": true,
@@ -252,6 +268,7 @@
         },
         "then": {
           "required": ["endpoint"],
+          "dependentRequired": { "connections": ["workerPin"] },
           "oneOf": [
             { "required": ["tokenEnv"], "properties": { "workerClient": false, "tokenFile": false } },
             { "required": ["tokenFile", "workerClient"], "properties": { "tokenEnv": false } }
@@ -259,7 +276,21 @@
           "properties": {
             "file": false,
             "secrets": false,
-            "secretFiles": false
+            "secretFiles": false,
+            "connections": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "package": {
+                    "$ref": "#/properties/providers/additionalProperties/properties/packages/items"
+                  },
+                  "pin": { "$ref": "#/properties/providers/additionalProperties/properties/workerPin" }
+                },
+                "required": ["package", "pin"],
+                "additionalProperties": false
+              }
+            }
           }
         },
         "else": {
@@ -269,7 +300,49 @@
             "workerClient": false,
             "tokenFile": false,
             "endpoint": false,
-            "tokenEnv": false
+            "tokenEnv": false,
+            "connections": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "package": {
+                    "$ref": "#/properties/providers/additionalProperties/properties/packages/items"
+                  },
+                  "secrets": {
+                    "$ref": "#/properties/providers/additionalProperties/properties/secrets"
+                  },
+                  "secretFiles": { "$ref": "#/$defs/connectionPaths" },
+                  "paths": { "$ref": "#/$defs/connectionPaths" }
+                },
+                "required": ["package"],
+                "anyOf": [
+                  {
+                    "required": ["secrets"],
+                    "properties": { "secrets": { "type": "object", "minProperties": 1 } }
+                  },
+                  {
+                    "required": ["secretFiles"],
+                    "properties": { "secretFiles": { "type": "object", "minProperties": 1 } }
+                  },
+                  {
+                    "required": ["paths"],
+                    "properties": { "paths": { "type": "object", "minProperties": 1 } }
+                  }
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "dependentSchemas": {
+          "connections": {
+            "properties": {
+              "runner": { "enum": ["node", "python", "remote"] },
+              "container": false,
+              "secrets": false,
+              "secretFiles": false
+            }
           }
         },
         "dependentRequired": {

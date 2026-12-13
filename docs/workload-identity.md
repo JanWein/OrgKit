@@ -35,6 +35,8 @@ Use a distinct audience for the worker. Assign an individual service subject and
 
 Place public verification keys in a trusted local JWK Set or configure an HTTPS JWKS URL owned by your issuer. Each client maps to one reviewed worker policy. Do not mix service and human credentials. The example uses loopback. Use [TLS and restricted network access](hub.md) between hosts.
 
+The client credential authenticates the Hub to the worker. Use [per-resource connections](connections.md#connect-a-remote-worker) in the client's policy when the adapter needs separate service credentials for individual components.
+
 The worker uses a restricted [JWT access token profile](https://www.rfc-editor.org/rfc/rfc9068.html#section-4). Use a signed `at+jwt`, the configured algorithm and issuer, a single matching audience string, `sub` and `client_id` matching one configured pair, a unique nonempty string `jti` and a space-separated `scope` containing `orgkit:execute`. Include numeric `iat` and `exp` with a positive lifetime of at most 900 seconds. Keep clocks synchronized. Authorization at the worker still checks the local package policy and requested operation.
 
 If `revoked` is configured, create a JSON array, initially `[]`. To invalidate a token before expiry, atomically replace this file with an updated array of revoked token IDs. Keep all unexpired revocations. Each JWT request reads the file again. Missing, unreadable or malformed lists reject JWT requests. Already running calls can finish. Local key sets are loaded at startup, and remote key sets can be cached. Do not rely on immediate remote key removal for revocation. Keep write access to this configuration separate from the Hub and providers.

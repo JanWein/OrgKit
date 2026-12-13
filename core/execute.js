@@ -25,9 +25,16 @@ export async function executeLocal(grant, request, dir) {
     if (process.env[name]) env[name] = process.env[name]
   for (const [alias, name] of Object.entries(grant.secrets || {}))
     env['ORGKIT_SECRET_' + alias] = process.env[name]
+  // Pass the reviewed path itself. A secret file instead supplies its
+  // current contents, so it remains suitable for credential rotation.
+  for (const [alias, path] of Object.entries(grant.paths || {})) env['ORGKIT_SECRET_' + alias] = path
   for (const [alias, path] of Object.entries(grant.secretFiles || {})) {
-    const value = (await readFile(path, 'utf8')).trimEnd()
-    ensure(value.length > 0 && value.length <= 8192, 'Invalid mounted secret ' + alias)
+    const value = (
+      await readFile(path, 'utf8').catch(() => {
+        throw new Error('Cannot read mounted secret')
+      })
+    ).trimEnd()
+    ensure(value.length > 0 && value.length <= 8192 && !value.includes('\0'), 'Invalid mounted secret')
     env['ORGKIT_SECRET_' + alias] = value
   }
   const instance = grant.container ? 'orgkit-' + randomUUID() : null
@@ -108,7 +115,9 @@ export async function executeLocal(grant, request, dir) {
         const result = parse(Buffer.concat(chunks), 'Provider')
         ensure(
           result?.ok === true,
-          typeof result?.error === 'string' ? result.error.slice(0, 400) : 'Provider failed',
+          !grant.connection && typeof result?.error === 'string'
+            ? result.error.slice(0, 400)
+            : 'Provider failed',
         )
         ok(result)
       } catch (e) {

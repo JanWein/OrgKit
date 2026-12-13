@@ -30,6 +30,19 @@ With `--operate`, install Git first and keep `operate.mjs` and `examples/project
 
 All three groups read one commit from a shared local Git repository and maintain separate ticket queues and team logs. The script simulates publishers, recipients and approval decisions under one OS account. It provides no independent third-party validation.
 
+## Check separate Git connections
+
+OrgKit 1.12.0 adds two runs with one temporary Git repository and one local verification report per group. Install Node.js 24 and Git, then run either command from a trusted unpacked runtime. Web, Mobile and Support use the same signed project blueprint. The receiver binds each instance to its own `paths.REPOSITORY` and `paths.REPORT` using the full resource IDs.
+
+```sh
+node qualification/portable/design.mjs . --separate
+node qualification/portable/design.mjs . --separate --studio
+```
+
+The automated run briefly renames `.git/HEAD` in the disposable Mobile repository and checks that only `source/mobile/repo` fails. A new Mobile commit stays unverified until its own report arrives. The first rejection remains in the history. Expect three repositories, four commits, six approvals, one rejection, three tickets and three notices. The `deployment` summary includes `staleReportBlocked: true`, `failedGitReaders: 1`, `healthyAfterRecovery: 12` and `removed: 12`.
+
+The interactive run pauses after adding Support. Open the printed local URL, use the **Operator** token in the private `demo-access.txt` file and choose **company → Operations → Deliveries**. Web has finished and the Mobile request remains rejected. Compare `source/support · head.current` and `source/support · result.current` in **Actions** against the Support commit in the file. Approve `source/support/review`, process due deliveries and run **Revisions → Reconcile now**. Review `source/support/notify` separately. The [German walkthrough](../../examples/project-transfer/VERBINDUNGEN.md) shows how to verify the ticket, notice and instance IDs. Press Ctrl+C to discard the temporary workspace. The outage and follow-up commit checks run only in automated mode.
+
 ## What verify.mjs checks
 
 1. A temporary publisher uses `create` to generate a capability, component, blueprint and signing identity. It signs an adapter using the provider SDK, exports a reviewed offline mirror, publishes a changed component locally and exports a second mirror. The publisher directory is then removed.

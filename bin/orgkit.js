@@ -44,6 +44,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit hash <file>                       SHA-256 for an operator policy
   orgkit fingerprint <publisher.pub>       SHA-256 of an Ed25519 public key's SPKI DER
   orgkit pin <provider> --policy <file>    print the worker execution pin
+  orgkit connection-pins --policy <file>   print worker connection digests for a remote policy
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
   orgkit profile <details.json> --policy <file> --key <private.key> [--detailed]
@@ -318,6 +319,14 @@ async function main() {
     }
   }
   const policy = resolve(v.policy || '.orgkit/policy.json')
+  if (cmd === 'connection-pins') {
+    ensure(
+      a === undefined && v.policy && Object.keys(v).length === 1,
+      'Use connection-pins --policy <file>',
+    )
+    const { connectionPins } = await import('../core/connections.js')
+    return connectionPins(dirname(policy), await loadPolicy(policy))
+  }
   if (cmd === 'design') {
     ensure(
       a && b === undefined && Object.keys(v).every((key) => key === 'policy' || key === 'save'),

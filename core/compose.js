@@ -8,6 +8,7 @@ import { validateManifest, configure } from './schema.js'
 import { resolver, executionPin, publisherKeys, fingerprint, checkPublisher } from './registry.js'
 import { serviceURL, secret } from './http.js'
 import { dependencies, scopedSelection } from './pins.js'
+import { bindConnection } from './connections.js'
 
 // Renew a workload token by replacing the file. The file contents never
 // enter a grant, a plan, an execution pin, provider input or an error message.
@@ -32,9 +33,10 @@ export async function workerCredential(base, grant) {
     await file?.close()
   }
 }
-export async function authorize(catalog, provider, name) {
-  const grant = catalog.policy.providers[provider]
-  ensure(grant?.packages.includes(name), 'Provider denied: ' + provider + ' for ' + name)
+export async function authorize(catalog, provider, name, id) {
+  const policy = catalog.policy.providers[provider]
+  ensure(policy?.packages.includes(name), 'Provider denied: ' + provider + ' for ' + name)
+  const grant = bindConnection(catalog.base, policy, provider, name, id)
   if (grant.destination) {
     serviceURL(grant.destination)
     ensure(
@@ -72,7 +74,7 @@ export async function authorize(catalog, provider, name) {
   for (const name of Object.keys(grant.secretFiles || {}))
     ensure(!Object.hasOwn(grant.secrets || {}, name), 'Duplicate secret alias')
   for (const name of Object.values(grant.secrets || {}))
-    ensure(process.env[name], 'Missing adapter secret ' + name)
+    ensure(process.env[name], 'Missing adapter secret')
   const file = resolve(catalog.base, grant.file)
   const secretFiles = Object.fromEntries(
     Object.entries(grant.secretFiles || {}).map(([k, path]) => [k, resolve(catalog.base, path)]),
@@ -184,14 +186,19 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
       ensure(select(offer).kind === 'Capability', offer + ' is not a Capability')
 
     if (m.kind === 'Component') {
-      const grant = await authorize(catalog, m.provider, m.name)
+      const grant = await authorize(catalog, m.provider, m.name, id)
       checkComponent(catalog.policy, grant, m.name, m.version, catalog.packages.get(ref).sha256)
       providers[m.provider] = executionPin(grant)
+      if (grant.connection) {
+        lock.connections ??= {}
+        lock.connections[id] = grant.connection
+      }
       steps.push({
         id,
         package: m.name,
         version: m.version,
         provider: m.provider,
+        ...(grant.connection ? { connection: grant.connection } : {}),
         ...(grant.durableApply?.includes(m.name) ? { durableApply: true } : {}),
         inputs: config,
         bindings,

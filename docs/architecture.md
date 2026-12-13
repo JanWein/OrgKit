@@ -46,7 +46,7 @@ A requirement such as `atlas/contacts@^1.0.0` can be fulfilled by a database or 
 
 ### 2. Boundaries survive expansion
 
-A nested node exposes only named ports. Its children can consume declared parent requirements. The resolver follows each export to a concrete leaf and emits a topological execution order. Stable aliases let a caller target an exported interface. A reviewed move preserves storage across internal renames. Changing implementations requires cooperation from both adapters and a matching contract.
+A nested node exposes only named ports. Its children can consume declared parent requirements. The resolver follows each export to a concrete leaf and emits a topological execution order. Stable aliases let a caller target an exported interface. A reviewed move can preserve storage across internal renames unless the resource has a connection pinned to its ID. Changing implementations requires cooperation from both adapters and a matching contract.
 
 ### 3. Publication and execution have separate permissions
 
@@ -57,6 +57,8 @@ An author can [review a design](design.md) with no provider grants. The [static 
 In a new workspace without providers, [`workspace.authoring`](spec.md#catalog-only-design) lets Studio offer **Prepare design** and skip automatic planning. Studio checks `canDesign` separately. Removing all provider grants from a project with an existing revision or pausing a deployment keeps the operational view available.
 
 A second decision binds a reviewed executable to particular packages. Unsigned local roots may choose from that verified catalog. They cannot upload a provider or override policy through the graph. Native workers inherit OS account privileges. The [Wasm guest model](https://webassembly.org/docs/security/) permits limiting imports to bounded memory for data-only transformations. Workloads with different trust domains need separate execution environments.
+
+Two instances of the same Git reader can use different repositories. The operator assigns [resource connections](spec.md#resource-connections) by full leaf ID and package within the provider grant. This keeps local paths and credential references out of shared blueprints. Each selected digest follows the resource into the deployment lock, state and affected workflow routes. [Decision 0013](decisions/0013-resource-connections.md) explains what can change during credential rotation.
 
 ### 4. Recovery depends on durable local state
 

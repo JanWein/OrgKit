@@ -63,6 +63,13 @@ export function Button({ title, children, ...props }) {
     </button>
   )
 }
+export function NodeId({ id }) {
+  return (
+    <span className="node-id" title={'Node ID · ' + id}>
+      {id}
+    </span>
+  )
+}
 function Card({ id, data: { m, n, narrow }, selected }) {
   const inputs = Object.keys(m?.requires || {}),
     outputs = Object.keys(m?.provides || {})
@@ -78,6 +85,7 @@ function Card({ id, data: { m, n, narrow }, selected }) {
       <div className="node-head">
         <Tile item={m} bright />
         <div className="short">
+          <NodeId id={id} />
           <strong title={m?.title || n.use}>{m?.title || n.use}</strong>
           <small>
             {m?.name.split('/')[0]} {m ? ' · v' + m.version : 'Missing package'}
@@ -131,6 +139,16 @@ function Wire(p) {
 const nodeTypes = { card: Card },
   edgeTypes = { wire: Wire }
 const fitOpts = { padding: 0.14, maxZoom: 1.15, minZoom: 0.12 }
+// Keep the first and last ports clear of the mobile toolbar and zoom controls.
+const stackFitOpts = { ...fitOpts, padding: { x: 0.14, y: '66px' } }
+function independentInstances(nodes) {
+  const items = Object.values(nodes)
+  const name = items[0]?.use.split('@')[0]
+  return (
+    items.length > 1 &&
+    items.every(({ use, bindings }) => use.split('@')[0] === name && !Object.keys(bindings || {}).length)
+  )
+}
 export function Canvas({
   root,
   catalog,
@@ -188,21 +206,25 @@ export function Canvas({
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [requestFit])
+  // Fit independent instances of one package down the phone screen. Fitting
+  // them side by side would shrink their local names to a few pixels.
+  const stack = narrow && independentInstances(root.nodes)
+  const fitOptions = stack ? stackFitOpts : fitOpts
   const { nodes, edges } = makeGraph(
-    narrow ? layout(structuredClone(root), catalog, true) : root,
+    narrow ? layout(structuredClone(root), catalog, !stack) : root,
     catalog,
     selected,
   )
-  for (const node of nodes) if (sizes.has(node.id)) node.measured = sizes.get(node.id)
-  if (narrow)
-    for (const n of nodes) {
-      n.data.narrow = true
-    }
+  for (const node of nodes) {
+    node.ariaLabel = node.id + ' · ' + (node.data.m?.title || node.data.n.use)
+    if (sizes.has(node.id)) node.measured = sizes.get(node.id)
+    if (narrow) node.data.narrow = true
+  }
   if (drag) for (const n of nodes) if (n.id === drag.id) n.position = drag.position
   useEffect(() => {
-    const t = setTimeout(() => fitView({ ...fitOpts, duration: 200 }), 90)
+    const t = setTimeout(() => fitView({ ...fitOptions, duration: 200 }), 90)
     return () => clearTimeout(t)
-  }, [fit, fitView, hasInspector, narrow])
+  }, [fit, fitView, hasInspector, narrow, fitOptions])
   return (
     <main>
       <ReactFlow
@@ -210,7 +232,7 @@ export function Canvas({
         onNodesChange={rememberSizes}
         edges={edges}
         fitView
-        fitViewOptions={fitOpts}
+        fitViewOptions={fitOptions}
         minZoom={0.12}
         maxZoom={2.2}
         nodeTypes={nodeTypes}

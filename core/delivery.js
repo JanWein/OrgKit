@@ -47,6 +47,7 @@ export function routeBindings(plan, catalog) {
       release(step.package + '@' + step.version),
       step.provider,
       plan.lock.providers[step.provider],
+      ...(step.connection ? [step.connection] : []),
       // Secret values can rotate. The selected account, installation and
       // publisher must remain the ones that were reviewed for this route.
       [grant.tokenEnv, grant.secrets, grant.secretFiles, grant.origin],

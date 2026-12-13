@@ -10,6 +10,7 @@ import { loadPolicy, separateBaseline } from './baseline.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
 import { accessTokens } from './access.js'
+import { workerBinding } from './connections.js'
 
 async function checkRequest(base, policy, grant, message) {
   const { request: r, provider, packageDigest, contracts } = message
@@ -172,7 +173,7 @@ export async function worker(file) {
         'Unexpected operation or request field',
       )
       const policy = await loadPolicy(client.policy)
-      const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package)
+      const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package, r.id)
       if (r.operationId !== undefined)
         ensure(
           typeof r.operationId === 'string' &&
@@ -182,8 +183,12 @@ export async function worker(file) {
         )
       ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
       ensure(message.destination === grant.destination, 'Worker destination mismatch')
-      if (grant.inventory || message.workerPin)
-        ensure(message.workerPin === executionPin(grant), 'Worker execution pin mismatch')
+      ensure(message.connection === grant.connection, 'Worker connection mismatch')
+      if (grant.inventory || message.workerPin || grant.connection)
+        ensure(
+          message.workerPin === workerBinding(executionPin(grant), grant.connection),
+          'Worker execution pin mismatch',
+        )
       const snapshotContract = await checkRequest(dirname(client.policy), policy, grant, message)
       const key = digest([client.id, instance, provider, r.package, r.id])
       const dir = resolve(workspace, key)
@@ -207,15 +212,17 @@ export async function worker(file) {
   }
 }
 
-async function bindComponent(file, base, policy, { request: r, provider, packageDigest }) {
-  if (r.op === 'apply') {
-    // Record the verified target before the first effect, including partial applies.
-    ensure(typeof r.version === 'string', 'Invalid worker component version')
-    return write(file, { version: r.version, packageDigest })
-  }
+async function bindComponent(file, base, policy, { request: r, provider, packageDigest, connection }) {
   const prior = await optional(file).catch(() => {
     throw new Error('Unreadable worker component binding')
   })
+  if (prior !== undefined || r.op !== 'apply')
+    ensure(prior?.connection === connection, 'Worker connection binding mismatch')
+  if (r.op === 'apply') {
+    // Record the verified target before the first effect, including partial applies.
+    ensure(typeof r.version === 'string', 'Invalid worker component version')
+    return write(file, { version: r.version, packageDigest, ...(connection ? { connection } : {}) })
+  }
   if (prior !== undefined) {
     ensure(
       typeof prior?.version === 'string' &&

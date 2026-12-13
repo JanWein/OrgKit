@@ -231,6 +231,7 @@ jobs:
       - run: "python -m pip install --only-binary=:all: -r examples/interop/requirements.txt"
       - run: python -B examples/interop/test_verify.py
       - run: python -B examples/interop/test_transfer.py
+      - run: python -B examples/interop/test_connections.py
       - name: Verify the shipped project and a freshly signed transfer in Python
         run: |
           node examples/project-transfer/build.mjs "$RUNNER_TEMP/new-project"
@@ -358,6 +359,7 @@ jobs:
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/recovery.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --operate
+          node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --separate
           node "$RUNTIME/examples/project-transfer/try.mjs" --check
           node "$RUNTIME/examples/it-kit/studio.mjs" --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -402,6 +404,8 @@ jobs:
           node "$runtime/qualification/portable/recovery.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/design.mjs" "$runtime" --operate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/design.mjs" "$runtime" --separate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/examples/project-transfer/try.mjs" --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

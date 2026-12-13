@@ -78,7 +78,7 @@ The root is a locally selected blueprint, with optional `--input file.json`. It 
 1. A full catalog verifies all configured sources. Only fetch selected releases for a locked operation. Recheck cached bytes and signature proofs against the current policy.
 2. Select the greatest compatible release for each distinct request unless locked, constrained by a supported dependency pin or preserving a prior Hub or Studio selection for the same request. A [portable pin](../spec/dependencies.schema.json) constrains resolution within the owning blueprint and its descendants. Check it against every applicable consumer lock and previous selection. Reject any disagreement. Consumers before 1.2 may ignore this optional metadata. Identical request strings resolve identically. Different ranges can run side by side. There is no global singleton constraint or backtracking. Pin a working release if the newest compatible package declares incompatible transitive ports.
 3. Starting with sorted node IDs, recursively visit explicit dependencies first. Validate input defaults, bindings, provider permissions, provider hashes and exact capability definitions. Check each concrete offer against its consumer's namespace, name and range. Export references are forwarded to their underlying leaf. Reject active dependency cycles or repeated package versions on the current ancestry chain. Limit to 256 expansions including the root and a maximum of 24 ancestors.
-4. Emit ordered leaf steps, output references and a lock. A leaf retains a slash-delimited path such as `outreach/welcome`. Moving a card changes its presentation only. An explicit `moves` map can preserve storage identity through renames. See [evolution and routing](preview.md).
+4. Emit ordered leaf steps, output references and a lock. A leaf retains a slash-delimited path such as `outreach/welcome`. Moving a card changes its presentation only. An explicit `moves` map can preserve storage identity through renames for leaves without [resource connections](#resource-connections). See [evolution and routing](preview.md).
 5. The `orgkit/lock-v1` document includes a SHA-256 over compact ECMAScript JSON of `{root,inputs}` in that property order, a `selections` map keyed by the original requests with `version` and `sha256`, and a `providers` map of adapter ID to execution pin. Root key order, positions and inputs affect the lock. Preserve accepted locks in a trusted history. Keep signed registry content or verified cache entries available. Updating requires generating and reviewing a fresh lock.
 
 ### Execution pins
@@ -86,6 +86,35 @@ The root is a locally selected blueprint, with optional `--input file.json`. It 
 Let `H(x)` mean lowercase hex SHA-256 of UTF-8 compact ECMAScript `JSON.stringify(x)`. Preserve array and object property order. Start with the grant's entry-file digest `sha256`. For a local inventory use `H([sha256, inventory, container ?? null])` as the base instead. A legacy remote grant uses `H([endpoint, sha256])`. With [workload identity](workload-identity.md), the remote base becomes `H([endpoint, sha256, workerClient])`. The client ID here is the stable local worker client name. Token contents and file paths are excluded.
 
 If neither `destination` nor `workerPin` is set, the base is the execution pin. Otherwise compute `H([base, destination ?? null, workerPin ?? null])`. A worker pin is the execution pin of the worker's local grant. The worker requires this when it has a bundle inventory. Its destination must match the value sent by the Hub. Never include a credential in these URLs. See [policy setup](one.md#upgrade-from-03) and the [reference implementation](../core/registry.js).
+
+### Resource connections
+
+Starting in 1.12, a [provider grant](../spec/policy.schema.json) may declare `connections` with 1–1024 entries. Each key is the full expanded leaf ID, with 1–24 slash-separated node identifiers. Match the ID exactly, including all enclosing nodes. Reject missing entries, wildcards, or a `package` unequal to the selected component name. Every entry's unversioned package must occur in the grant's `packages`. Ordinary release and execution checks still apply.
+
+- A native `node` or `python` entry contains `package` and at least one alias across `secrets`, `secretFiles` and `paths`. The three maps can coexist. Reject duplicate aliases across maps and any other entry fields. Forbid these maps at grant level when using `connections`. Containers and Wasm cannot use this feature.
+- A `remote` entry contains exactly `package` and `pin`. The grant must also carry `workerPin`. Run `orgkit connection-pins --policy <worker-policy>` on the worker host. For each native grant with connections, `providers[provider]` in the output contains `workerPin` and `connections`. The command computes digests without testing credential availability.
+
+For each native entry form three arrays of pairs. Sort each independently by ascending ASCII alias. Always include all three arrays, using `[]` for an absent map. The native adapter receives the selected value as `ORGKIT_SECRET_<alias>`.
+
+- `E` from `secrets` contains `[alias, environmentVariableName]`. Require a nonempty environment value.
+- `F` from `secretFiles` contains `[alias, absoluteFilePath]`. Pass the UTF-8 file contents after `trimEnd()`. Require 1–8192 UTF-16 code units and reject NUL.
+- `D` from `paths` contains `[alias, absolutePath]`. Pass the resolved path itself.
+
+Resolve both kinds of paths with the execution host's `path.resolve(policyDirectory, path)` semantics, preserving native separators and case. Do not follow symlinks for this calculation. Exclude environment values and file contents.
+
+Using [H](#execution-pins) with no trailing newline, compute `C = H(["orgkit/connection-v1", provider, package, id, E, F, D])`. Store `C` in the leaf step and resource record as `connection`, and in `lock.connections[id]`. The provider execution pin stays unchanged. Include the selected pin in [workflow route bindings](../core/delivery.js) for both endpoints and their transitive dependencies.
+
+For remote execution set the policy entry's `pin` to `C` and the grant's `workerPin` to the worker's local execution pin `P`. Send `connection: C` and `workerPin: H(["orgkit/worker-connection-v1", P, C])` on the outer [worker message](providers.md#other-execution-modes). The worker computes both from its own client policy and rejects either mismatch before execution. Store `C` with the component binding before the first apply effect, scoped to the authenticated client, instance, provider, package and resource ID. Reject a changed binding even on apply. Only apply can establish a missing binding.
+
+For example, hash the following single line without its line ending.
+
+```text
+["orgkit/connection-v1","forge/reader","forge/git","web/repo",[["ACCOUNT","TEAM_ACCOUNT"],["REGION","TEAM_REGION"]],[["TOKEN","/srv/orgkit/web.token"]],[["REPOSITORY","/srv/orgkit/web"]]]
+```
+
+The result is `fc7223021b056e339dfdcc26337af2acdd477bcad20117d39018df211b89cd65`. With `P` equal to 64 lowercase `a` characters, the wire `workerPin` is `85f4b1549d261e1a4e90239f74a6eecd2172f9b941e3c683f884622f6eb29606`.
+
+Without a connection, omit the extra fields and route digest element, and send the ordinary worker pin if configured. Omit `lock.connections` when no leaf uses one. Reject adding, removing or changing a connection on an existing resource, including a storage-preserving move. Recheck stored bindings for status, invocation, migration, pruning and destruction. On mismatch, status reports the affected resource as unhealthy. Restore the original references before retrying. See the [operator guide](connections.md) and [Decision 0013](decisions/0013-resource-connections.md) for compatibility and isolation limits.
 
 ## Static distribution protocol
 

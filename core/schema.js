@@ -22,6 +22,19 @@ function validate(check, value, label) {
 
 export function validatePolicy(value) {
   const parsed = validate(policy, inspect(value), 'Operator policy')
+  for (const grant of Object.values(parsed.providers)) {
+    if (!grant.connections) continue
+    const packages = new Set(grant.packages)
+    for (const connection of Object.values(grant.connections)) {
+      ensure(packages.has(connection.package), 'Connection package outside provider grant')
+      const aliases = new Set()
+      for (const group of [connection.secrets, connection.secretFiles, connection.paths])
+        for (const alias of Object.keys(group || {})) {
+          ensure(!aliases.has(alias), 'Duplicate connection secret alias')
+          aliases.add(alias)
+        }
+    }
+  }
   for (const [ns, s] of Object.entries(parsed.sources)) {
     ensure(
       Object.keys(s.snapshot || {}).every((ref) => ref.startsWith(ns + '/')),

@@ -48,3 +48,7 @@ python -B transfer.py transfer.json SHA256 trust.json
 Replace `SHA256` with the lowercase digest. The file from `pack-blueprint` must retain its compact UTF-8 encoding and final LF. The checker verifies release signatures, manifest bytes, signed dependency pins, node and capability references, and the exact inventory including explicitly selected adapters. It reports publisher fingerprints and release hashes without extracting or executing code.
 
 This example accepts one key per publisher, PEM with LF or CRLF and manifests without a byte order mark. It checks up to 512 records, 32 explicit adapters, 1 MiB per manifest and 32 MiB for the transfer. The whole-file digest binds the adapter list. The checker leaves revocation, key expiry, full schemas, bindings, workflow semantics and execution approval to the receiving operator.
+
+## Check worker connection pins
+
+Run `python -B test_connections.py` with the standard library. The [vectors](connection-vectors.json) cover the [connection and worker digests](https://github.com/JanWein/OrgKit/blob/v1.12.0/docs/spec.md#resource-connections) used when several instances of one provider have different operator-approved connections. Use the already resolved path strings as provided, even on a different OS. These examples test serialization and hashing. They do not read credentials or call a worker.

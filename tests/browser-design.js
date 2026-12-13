@@ -53,6 +53,52 @@ export async function browserDesign(base, page, click, shots) {
     for (const element of [dialog, dialog.locator('.body')])
       assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
   }
+  async function edit(blueprint) {
+    await click('Code')
+    await dialog.getByRole('textbox', { name: 'Blueprint JSON' }).fill(JSON.stringify(blueprint))
+    await click('Update canvas')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  async function repeatedPackages() {
+    // Same title, publisher and version. Only the local ID distinguishes each instance.
+    const ids = ['source', 'qa', 'project-' + 'w'.repeat(39) + 'z']
+    const title = 'Vom Commit zur Teamnachricht'
+    const instance = (id) => page.locator('.react-flow__node[data-id="' + id + '"]')
+    const nodes = Object.fromEntries(ids.map((id) => [id, { use: preview.root }]))
+    await edit({ ...draft, nodes })
+    async function visibleID(container, id) {
+      const label = container.locator('.node-id')
+      await label.waitFor()
+      assert.equal(await label.textContent(), id)
+      assert.ok(
+        await label.evaluate(
+          (el) =>
+            el.clientWidth > 0 && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      )
+    }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      const cards = page.locator('.react-flow__node .node-card')
+      await cards.nth(2).waitFor()
+      assert.equal(await cards.count(), ids.length)
+      for (const id of ids) {
+        const card = instance(id).locator('.node-card')
+        await visibleID(card, id)
+        assert.equal(await instance(id).getAttribute('aria-label'), id + ' · ' + title)
+        assert.equal(await card.locator('.node-head strong').textContent(), title)
+        assert.match(await card.locator('.node-head small').textContent(), /lab.*v1\.0\.0/)
+      }
+      await shots('design-instances-' + width)
+      for (const id of ids) {
+        await instance(id).locator('.node-id').click()
+        await visibleID(page.locator('.inspector'), id)
+        if (id === ids.at(-1)) await shots('design-instance-inspector-' + width)
+        await click('Close inspector')
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
   async function review(version) {
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/design')),
@@ -88,9 +134,8 @@ export async function browserDesign(base, page, click, shots) {
     await open(true)
     await page.getByText('Design only', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Deploy', exact: true }).count(), 0)
-    await click('Code')
-    await dialog.getByRole('textbox', { name: 'Blueprint JSON' }).fill(JSON.stringify(draft))
-    await click('Update canvas')
+    await repeatedPackages()
+    await edit(draft)
     await page.getByText('Design only', { exact: true }).waitFor()
     await click(draft.title)
     await click('Prepare release')

@@ -1,0 +1,48 @@
+[
+  {
+    "label": "environment",
+    "provider": "example/adapter",
+    "package": "example/tickets",
+    "id": "desk",
+    "secrets": {
+      "TOKEN": "EXAMPLE_TOKEN"
+    },
+    "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "connection": "88a07469e08d18bc75b2ffae104ae1c402b80e6eafcb0b01754df9cbfd4512c3",
+    "workerBinding": "693f0aeb613f8991607e73b31a4ec5d5b17ae6608d3a549f15e519c2e807d449"
+  },
+  {
+    "label": "posix-mixed",
+    "provider": "example/adapter",
+    "package": "example/review",
+    "id": "team/review",
+    "secrets": {
+      "TOKEN_A": "EXAMPLE_PRIMARY",
+      "TOKENB": "EXAMPLE_SECONDARY"
+    },
+    "secretFiles": {
+      "WRITE_KEY": "/srv/example/keys/write",
+      "READ_KEY": "/srv/example/keys/read"
+    },
+    "paths": {
+      "OUTPUT": "/srv/example/Prüfung 2",
+      "INPUT": "/srv/example/資料"
+    },
+    "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "connection": "cba1963a927e667430aedaccde20c0e00cf82cd1eff497bb48b82b4c97babfca",
+    "workerBinding": "d7beb175ef82e9625b7ede895ce31cc940eaafcfeeabed8e4faab550ebc80218"
+  },
+  {
+    "label": "windows-paths",
+    "provider": "example/adapter",
+    "package": "example/review",
+    "id": "team/review",
+    "paths": {
+      "INPUT": "X:\\Example\\資料",
+      "OUTPUT": "X:\\Example\\Prüfung 2"
+    },
+    "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "connection": "537868811974ed747e5e1f1f75212bf81963e4ac3dd3e77bd8d97166c4be86f7",
+    "workerBinding": "c4a71d3b73ff002eb33883ef5e70be6f175ad1fd277804ad7c9fd04bb12e39d1"
+  }
+]

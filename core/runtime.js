@@ -7,6 +7,19 @@ import { digest, ensure, exclusive, optional, write } from './io.js'
 import { authorize, checkComponent, workerCredential } from './compose.js'
 import { conform, conformSnapshot } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
+import { workerBinding } from './connections.js'
+
+// Check the selected connection again for every stored resource, including
+// offline status, migration, pruning and destruction. Removing the map is
+// a binding change too, even if a global credential would now be available.
+async function authorizeResource(catalog, r) {
+  const grant = await authorize(catalog, r.provider, r.package, r.id)
+  ensure(
+    grant.connection === r.connection && !(grant.connection && r.storageId),
+    'Connection changed for ' + r.id,
+  )
+  return grant
+}
 
 const remoteAddress = (grant) =>
   grant?.runner === 'remote'
@@ -86,10 +99,18 @@ async function preview(catalog, plan, resources) {
     // resource or invoking a provider for an earlier step.
     const record = catalog.packages.get(s.package + '@' + s.version)
     ensure(record?.manifest.provider === s.provider, 'Unavailable component or provider ' + s.package)
-    const grant = await authorize(catalog, s.provider, s.package)
+    const grant = await authorizeResource(catalog, s)
+    ensure(plan.lock.connections?.[s.id] === s.connection, 'Connection changed for ' + s.id)
     checkComponent(catalog.policy, grant, s.package, s.version, record.sha256)
     const before = matchResource(plan, resources, s)
-    if (before) storedDigest(before)
+    if (before) {
+      storedDigest(before)
+      ensure(
+        before.connection === s.connection &&
+          !(s.connection && (before.id !== s.id || before.storageId)),
+        'Connection changed for ' + s.id + '. Restore the previous connection or migrate explicitly.',
+      )
+    }
     if (before?.operationId) {
       ensure(
         s.durableApply &&
@@ -109,7 +130,7 @@ async function preview(catalog, plan, resources) {
     const source = transferSource(catalog, resources, s)
     if (source) {
       // The snapshot may use an adapter that is absent from the new composition.
-      const prior = await authorize(catalog, source.provider, source.package)
+      const prior = await authorizeResource(catalog, source)
       checkStoredComponent(catalog.policy, prior, source)
       current.delete(source.key)
     }
@@ -201,7 +222,7 @@ export function runtime(catalog, directory, subscriptions) {
 
   async function run(r, op, body = {}) {
     try {
-      const grant = await authorize(catalog, r.provider, r.package)
+      const grant = await authorizeResource(catalog, r)
       const packageDigest = checkStoredComponent(catalog.policy, grant, r)
       const payload = {
         apiVersion: 'orgkit/provider-v1',
@@ -223,7 +244,8 @@ export function runtime(catalog, directory, subscriptions) {
             instance: r.remote.instance,
             sha256: grant.sha256,
             destination: grant.destination,
-            workerPin: grant.workerPin,
+            workerPin: workerBinding(grant.workerPin, grant.connection),
+            connection: grant.connection,
             packageDigest,
             contracts: { ...r.contracts, ...r.remote.dependencies },
             bindings: r.remote.bindings,
@@ -246,16 +268,19 @@ export function runtime(catalog, directory, subscriptions) {
   async function checkRemovals(targets, prune = false) {
     const remote = []
     for (const r of targets) {
-      const grant = await authorize(catalog, r.provider, r.package)
+      const grant = await authorizeResource(catalog, r)
       // Protected pruning only archives the record. Explicit destroy still executes code.
       if (prune && grant.retainOnPrune?.includes(r.package)) continue
       checkStoredComponent(catalog.policy, grant, r)
-      if (grant.runner === 'remote') remote.push(r)
+      if (
+        grant.runner === 'remote' &&
+        (grant.connection || process.env.ORGKIT_REVOCATIONS !== undefined)
+      )
+        remote.push(r)
     }
     // Guarded deployments require a supporting worker. Never downgrade a
     // failed check to execution. The worker checks again on actual destroy.
-    if (process.env.ORGKIT_REVOCATIONS !== undefined)
-      for (const r of remote) await run(r, 'check-destroy')
+    for (const r of remote) await run(r, 'check-destroy')
   }
   async function retain(r) {
     const file = resolve(directory, 'retained.json')
@@ -275,7 +300,7 @@ export function runtime(catalog, directory, subscriptions) {
     return removed
   }
   async function allowedActions(r) {
-    const grant = await authorize(catalog, r.provider, r.package)
+    const grant = await authorizeResource(catalog, r)
     checkStoredComponent(catalog.policy, grant, r)
     const allowed = []
     for (const [port, contract] of Object.entries(r.provides)) {
@@ -348,6 +373,7 @@ export function runtime(catalog, directory, subscriptions) {
             package: s.package,
             packageDigest: catalog.packages.get(s.package + '@' + s.version).sha256,
             provider: s.provider,
+            ...(s.connection ? { connection: s.connection } : {}),
             version: s.version,
             previousVersion,
             revision: revision(catalog, s),

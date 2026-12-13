@@ -423,6 +423,16 @@ aside {
   padding-left: 10px;
   overflow-wrap: anywhere;
 }
+.constituents .short > * {
+  white-space: normal;
+}
+.constituents > small {
+  display: block;
+}
+.constituents .node-id {
+  font-size: 12px;
+}
+.contents-open .short,
 .constituent {
   color: #36354b;
 }
@@ -524,6 +534,22 @@ em {
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
+}
+.node-id {
+  color: #573ec6;
+  font:
+    bold 14px/1.15 Consolas,
+    monospace;
+  word-break: break-all;
+  white-space: normal;
+}
+.node-id::before {
+  content: '#';
+  margin-right: 1px;
+  color: #8876cb;
+}
+.intro-title .node-id {
+  user-select: all;
 }
 .package strong {
   font-size: 13px;
@@ -808,8 +834,11 @@ main {
     0 4px 16px #301c9010;
 }
 .node-head {
-  padding: 17px 14px;
+  padding: 11px 14px;
   gap: 11px;
+}
+.node-head .short {
+  gap: 2px;
 }
 .node-card strong {
   font-size: 15px;

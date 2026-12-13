@@ -40,3 +40,5 @@ node qualification/portable/design.mjs . --operate
 Der Test genehmigt das Web-Ticket und die Nachricht, lehnt das Mobile-Ticket ab und übernimmt anschließend Support. Nach dem Neustart bleiben die bisherigen Entscheidungen erhalten. Support erhält ein eigenes Ticket und eine Nachricht. Der Test unterbricht kurz die Git-Verbindung, erkennt die drei betroffenen Leser, prüft die Wiederherstellung und entfernt alle zwölf Ressourcen. Insgesamt entstehen zwei lokale Tickets und zwei lokale Nachrichten. Es wird nichts an fremde Dienste gesendet.
 
 **Grenzen des Beispiels.** Alle drei Bereiche lesen denselben Commit aus einem gemeinsamen lokalen Git-Repository. Sie führen getrennte Ticketlisten und Teamprotokolle. Ein Skript simuliert Herausgeber, Empfänger und Freigaben unter einem Betriebssystemkonto. Eine unabhängige Prüfung durch externe Teams steht damit noch aus.
+
+Im [Betriebstest mit getrennten Git-Verbindungen](VERBINDUNGEN.md) erhält jeder Bereich ein eigenes Repository und einen eigenen Prüfbericht. In Studio entscheidest du über das Support-Ticket und die Nachricht.

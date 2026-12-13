@@ -4,6 +4,8 @@ Ein Team hat seinen Git-Ablauf als Blueprint veröffentlicht. Der zweite Betrieb
 
 Du möchtest zuerst ohne Adapterfreigaben arbeiten? [Vergleiche zwei Versionen eines IT-Portfolios in Studio](ENTWURF.md) und prüfe, was sich für Web und Mobile ändert, wenn Support hinzukommt.
 
+Mit [getrennten Git-Verbindungen für Web, Mobile und Support](VERBINDUNGEN.md) kannst du in Studio drei verschiedene Commits prüfen und das Support-Ticket selbst freigeben.
+
 ## Ausprobieren
 
 Du brauchst Node.js 24, Git und die [geprüfte OrgKit-Laufzeit](../../START.md). Öffne im entpackten Ordner ein Terminal. Mit einem Quellcode-Checkout führst du vorher `npm ci` und `npm run build` aus.
