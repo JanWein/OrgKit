@@ -220,7 +220,7 @@ jobs:
       - run: npm ci --no-fund --ignore-scripts
       - run: npm run qualify
         env:
-          ORGKIT_LOAD_SECONDS: 180
+          ORGKIT_LOAD_SECONDS: 420
 
   provenance:
     name: Attest the source archive
