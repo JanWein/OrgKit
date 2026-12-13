@@ -60,6 +60,7 @@ export async function demo(base) {
       policy,
     )
     policy.providers['atlas/directory'].retainOnPrune = ['atlas/sqlite-crm']
+    policy.providers['relay/workflows'].durableApply = ['relay/export']
     await write(file, policy)
     return { policy: file, created: true }
   })

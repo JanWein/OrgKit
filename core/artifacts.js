@@ -1,6 +1,29 @@
-import { lstat, readdir, readFile, mkdir, writeFile, copyFile, constants } from 'node:fs/promises'
+import { lstat, readdir, mkdir, writeFile, copyFile, constants } from 'node:fs/promises'
 import { resolve, dirname, relative, isAbsolute } from 'node:path'
-import { ensure, digest, sha, read, pretty } from './io.js'
+import { createReadStream } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { ensure, digest, read, pretty } from './io.js'
+
+async function fileDigest(path) {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(path)) hash.update(chunk)
+  return hash.digest('hex')
+}
+
+// Services keep an exclusive transaction for their lifetime. The lock is
+// released by the OS if a process exits without running its shutdown hook.
+export async function storageLease(path) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE')
+    return db
+  } catch (error) {
+    db.close()
+    if (error.errcode === 5) throw Error('Storage in use. Stop all writers before continuing.')
+    throw error
+  }
+}
 
 // Never follow symlinks out of a code or storage tree.
 export async function inventory(root, bundle = false) {
@@ -21,7 +44,7 @@ export async function inventory(root, bundle = false) {
       }
     } else {
       ensure(info.isFile() && name, 'Expected directory of regular files')
-      entries.push([name, sha(await readFile(path))])
+      entries.push([name, await fileDigest(path)])
     }
   }
   await visit('')
@@ -45,6 +68,28 @@ async function copyTree(from, to, files) {
 }
 export async function backup(config, destination) {
   const roots = await read(config)
+  const leases = []
+  try {
+    for (const dir of Object.values(roots)) {
+      const root = resolve(dirname(config), dir)
+      const info = await lstat(root)
+      ensure(info.isDirectory() && !info.isSymbolicLink(), 'Invalid store directory')
+      for (const filename of ['leader.sqlite', '.orgkit-worker.sqlite']) {
+        const path = resolve(root, filename)
+        const info = await lstat(path).catch((e) => {
+          if (e.code !== 'ENOENT') throw e
+        })
+        if (!info) continue
+        ensure(info.isFile() && !info.isSymbolicLink(), 'Invalid storage lease')
+        leases.push(await storageLease(path))
+      }
+    }
+    return await snapshot(config, roots, destination)
+  } finally {
+    for (const lock of leases) lock.close()
+  }
+}
+async function snapshot(config, roots, destination) {
   const manifest = { apiVersion: 'orgkit/backup-v1', created: new Date().toISOString(), stores: {} }
   const sources = []
   for (const [name, path] of Object.entries(roots)) {

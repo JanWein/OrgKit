@@ -5,18 +5,19 @@ permissions:
 jobs:
   conformance:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - uses: actions/setup-python@v5
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: npm ci
       - run: npm run check:schemas
       - run: npm test
       - run: npm run test:ui
@@ -24,8 +25,8 @@ jobs:
       - run: docker build -t orgkit:verify .
       - name: Verify the isolated provider runner against a local image digest
         run: |
-          docker pull node:24-bookworm-slim
-          export ORGKIT_TEST_IMAGE="$(docker image inspect --format '{{index .RepoDigests 0}}' node:24-bookworm-slim)"
+          export ORGKIT_TEST_IMAGE=node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+          docker pull "$ORGKIT_TEST_IMAGE"
           node --test tests/container.js
       - name: Run a read-only container with temporary deployment storage
         run: |
@@ -34,3 +35,148 @@ jobs:
             node /app/bin/orgkit.js apply /app/examples/team.json
             node /app/bin/orgkit.js status
             node /app/bin/orgkit.js destroy --yes'
+  calendars:
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [radicale, nextcloud]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r qualification/requirements.txt
+      - run: python qualification/caldav.py ${{ matrix.server }}
+
+  checkpoint:
+    outputs:
+      digest: ${{ steps.create.outputs.digest }}
+      outage: ${{ steps.create.outputs.outage }}
+      archive: ${{ steps.create.outputs.archive }}
+      artifact: ${{ steps.create.outputs.artifact }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - id: create
+        run: |
+          node qualification/recovery.mjs checkpoint "$RUNNER_TEMP/checkpoint"
+          tar -cf checkpoint.tar -C "$RUNNER_TEMP/checkpoint" .
+          echo "archive=$(sha256sum checkpoint.tar | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=synthetic-recovery-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.create.outputs.artifact }}
+          path: checkpoint.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  restore:
+    needs: checkpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.checkpoint.outputs.artifact }}
+      - env:
+          CHECKPOINT_SHA: ${{ needs.checkpoint.outputs.digest }}
+          ARCHIVE_SHA: ${{ needs.checkpoint.outputs.archive }}
+          OUTAGE_AT: ${{ needs.checkpoint.outputs.outage }}
+        run: |
+          echo "$ARCHIVE_SHA  checkpoint.tar" | sha256sum --check
+          mkdir "$RUNNER_TEMP/restored"
+          tar -xf checkpoint.tar -C "$RUNNER_TEMP/restored"
+          node qualification/recovery.mjs recover "$RUNNER_TEMP/restored" "$CHECKPOINT_SHA"
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: npm audit --audit-level=moderate
+      - run: npm audit signatures
+      - run: python -m pip install pip-audit==2.10.1
+      - run: python -m pip_audit -r qualification/requirements.txt --disable-pip --no-deps
+      - run: npm sbom --sbom-format=cyclonedx --omit=dev > orgkit.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependencies-${{ github.run_attempt }}
+          path: orgkit.cdx.json
+          retention-days: 7
+
+  workload:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - run: npm run qualify
+        env:
+          ORGKIT_LOAD_SECONDS: 180
+
+  provenance:
+    if: startsWith(github.ref, 'refs/tags/v1.') && github.event_name == 'push'
+    needs: [conformance, calendars, restore, supply-chain, workload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          VERSION=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          git archive --format=zip --prefix="orgkit-$VERSION/" -o "orgkit-$VERSION.zip" HEAD
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'orgkit-*.zip'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attested-source-${{ github.run_attempt }}
+          path: 'orgkit-*.zip'
+          retention-days: 7

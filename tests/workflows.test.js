@@ -13,6 +13,59 @@ import { DatabaseSync } from 'node:sqlite'
 import { writeFile } from 'node:fs/promises'
 import { publish } from '../core/registry.js'
 
+test('CSV survives an interrupted append and a lost commit response without a lost or duplicate job', async (t) => {
+  let team
+  t.after(() => team?.close())
+  const base = await scratch(t)
+  team = await launch(base, { routes: { 'export.file.exported->inbox.queue.open': 'review' } })
+  const root = await read('examples/follow-up.json')
+  const api = team.owner
+  const apply = async () => api('apply', { review: (await api('plan', { root })).review })
+  const dir = resolve(base, 'control/project-sales')
+  const state = resolve(dir, 'state.json')
+  await api('events')
+  const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
+  try {
+    db.exec(
+      "CREATE TRIGGER interrupted BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'test interruption'); END",
+    )
+    await assert.rejects(apply(), /HTTP 400: Invalid request or unavailable resource/)
+    assert.ok((await api('history')).paused)
+    const pending = await read(state)
+    const row = pending.resources.find((r) => r.id === 'export')
+    assert(row.operationId)
+    assert.equal(
+      (await read(resolve(dir, 'resources', row.key, 'export-intent.json'))).id,
+      row.operationId,
+    )
+    assert.equal((await api('events')).items.length, 0)
+    assert.deepEqual(await api('deliveries'), [])
+    db.exec('DROP TRIGGER interrupted')
+    root.workflows.followup.attempts = 2
+    await assert.rejects(api('plan', { root }), /previous plan/)
+    root.workflows.followup.attempts = 3
+    await apply()
+    const [job] = await api('deliveries')
+    assert.equal(job.input.rows, 3)
+    // Simulate process death after the event transaction and before marking the export ready.
+    const completed = await read(state)
+    completed.resources = completed.resources.map((r) => (r.id === 'export' ? row : r))
+    await write(state, completed)
+    await apply()
+    assert.equal((await api('events')).items.length, 1)
+    assert.deepEqual(
+      (await api('deliveries')).map((j) => j.id),
+      [job.id],
+    )
+    await api('decide', { id: job.id, decision: 'approve' })
+    assert.equal((await api('dispatch', {}))[0].status, 'done')
+    await api('reconcile', {})
+    assert.equal((await api('deliveries')).length, 1)
+  } finally {
+    db.close()
+  }
+})
+
 test('nested workflows use scoped routes, map selected events and retry automatically', async (t) => {
   const base = await scratch(t)
   const target = 'unit/inbox.queue.open'

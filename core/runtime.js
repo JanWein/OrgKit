@@ -55,6 +55,13 @@ function preview(catalog, plan, resources) {
   const changed = new Set()
   const changes = plan.steps.map((s) => {
     const before = matchResource(plan, resources, s)
+    if (before?.operationId)
+      ensure(
+        s.durableApply &&
+          before.revision === revision(catalog, s) &&
+          before.workflowDigest === digest(plan.workflows),
+        'Finish interrupted delivery with the previous plan before changing it',
+      )
     const source = transferSource(catalog, resources, s)
     if (source) current.delete(source.key)
     if (before) current.delete(before.key)
@@ -269,6 +276,10 @@ export function runtime(catalog, directory, subscriptions) {
             ),
           }
           const address = remoteAddress(catalog.policy.providers[s.provider])
+          if (s.durableApply) {
+            r.operationId = existing?.operationId || randomUUID()
+            r.workflowDigest = digest(plan.workflows)
+          }
           if (!address && existing?.localInstance) r.localInstance = existing.localInstance
           if (!address && !existing && retired.some((old) => storageKey(old) === key))
             r.localInstance = digest([key, randomUUID()])
@@ -292,6 +303,7 @@ export function runtime(catalog, directory, subscriptions) {
           await save(resources)
           const result = await run(r, 'apply', {
             previousVersion,
+            ...(r.operationId ? { operationId: r.operationId } : {}),
             inputs: s.inputs,
             dependencies: deps,
             ...(migration ? { migration } : {}),
@@ -307,8 +319,15 @@ export function runtime(catalog, directory, subscriptions) {
             ensure(Object.hasOwn(values, port), s.id + ': missing output ' + port)
             conform(catalog.packages.get(contract).manifest.schema, values[port], s.id + '.' + port)
           }
-          if (result.events !== undefined && (!Array.isArray(result.events) || result.events.length))
-            (await import('./events.js')).emit(directory, catalog, r, result.events, plan.workflows)
+          if (result.events !== undefined || r.operationId)
+            (await import('./events.js')).emit(
+              directory,
+              catalog,
+              r,
+              result.events === undefined ? [] : result.events,
+              plan.workflows,
+              r.operationId,
+            )
           if (source) {
             const copied = await run(r, 'snapshot', {
               port: migration.port,
@@ -323,6 +342,8 @@ export function runtime(catalog, directory, subscriptions) {
           }
           r.phase = 'ready'
           delete r.previousVersion
+          delete r.operationId
+          delete r.workflowDigest
           await save(resources)
           ordered.push(r)
           outputs.set(s.id, values)

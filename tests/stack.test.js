@@ -73,14 +73,18 @@ test('three independent CLI services deploy and decommission over authenticated 
       3,
     )
     assert.equal((await api('status')).filter((r) => r.healthy).length, 4)
+    const config = resolve(dir, 'stores.json')
+    const archive = resolve(dir, 'archive')
+    for (const store of ['control', 'workloads']) {
+      await write(config, { [store]: store })
+      await assert.rejects(backup(config, archive), /Storage in use/)
+    }
     for (const child of children.slice(1).reverse()) {
       const ended = once(child, 'exit')
       child.kill()
       await ended
     }
-    const config = resolve(dir, 'stores.json')
     await write(config, { control: 'control', workloads: 'workloads' })
-    const archive = resolve(dir, 'archive')
     const destination = resolve(dir, 'recovered')
     const { sha256 } = await backup(config, archive)
     await assert.rejects(restore(archive, destination, 'wrong'), /trusted backup/)

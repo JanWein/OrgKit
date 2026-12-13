@@ -12,6 +12,10 @@ import { worker } from '../core/worker.js'
 import { fixture } from './support.js'
 
 test('remote workers enforce independent pins, bindings, actions, deployment storage and teardown', async (t) => {
+  let server
+  t.after(async () => {
+    if (server?.listening) await new Promise((ok) => server.close(ok))
+  })
   const { base, policy, state, root } = await fixture(t)
   const config = resolve(base, 'worker.json')
   process.env.ORGKIT_TEST_WORKER = randomBytes(32).toString('hex')
@@ -21,8 +25,7 @@ test('remote workers enforce independent pins, bindings, actions, deployment sto
     storage: 'remote',
     clients: { acme: { policy, tokenEnv: 'ORGKIT_TEST_WORKER' } },
   })
-  const server = await worker(config)
-  t.after(() => server.close())
+  server = await worker(config)
   const endpoint = 'http://127.0.0.1:' + server.address().port + '/v1/execute'
   assert.equal((await fetch(endpoint, { method: 'POST' })).status, 401)
   const p = await read(policy)
@@ -39,7 +42,13 @@ test('remote workers enforce independent pins, bindings, actions, deployment sto
   assert.equal(deployed.outputs.file.rows, 3)
   assert.equal(deployed.resources.filter((r) => r.location === 'remote').length, 3)
   assert.equal((await readdir(resolve(state, 'resources'))).length, 1)
-  assert.equal((await readdir(resolve(base, 'remote'))).length, 3)
+  assert.equal(
+    (await readdir(resolve(base, 'remote'), { withFileTypes: true })).filter((item) =>
+      item.isDirectory(),
+    ).length,
+    3,
+  )
+  await assert.rejects(worker(config), /Storage in use/)
   root.nodes.audience.inputs.stage = 'Lead'
   await second.apply(await compose(catalog, root))
   assert.equal((await second.invoke('export', 'file', 'summary', {})).rows, 2)

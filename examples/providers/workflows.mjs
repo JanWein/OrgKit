@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, rmSync, renameSync, existsSync } from 'nod
 const request = JSON.parse(readFileSync(0, 'utf8'))
 const { op, inputs, dependencies } = request
 function save(file, content) {
-  writeFileSync(file + '.tmp', content)
+  writeFileSync(file + '.tmp', content, { flush: true, mode: 0o600 })
   renameSync(file + '.tmp', file)
 }
 function csvCell(value) {
@@ -29,16 +29,29 @@ function apply() {
       return { outputs: { drafts }, summary: drafts.length + ' drafts saved' }
     }
     case 'relay/export': {
+      // Journal the event before replacing the CSV. A lost reply replays this
+      // operation even if the current upstream selection has since changed.
+      const journal = 'export-intent.json'
+      if (request.operationId && existsSync(journal)) {
+        const previous = JSON.parse(readFileSync(journal, 'utf8'))
+        if (previous.id === request.operationId) {
+          save('contacts.csv', previous.contents)
+          return previous.result
+        }
+      }
       const delimiter = { Comma: ',', Semicolon: ';', Tab: '\t' }[inputs.delimiter]
       const columns = ['id', 'name', 'email', 'stage', 'region']
       const lines = [columns, ...records.map((c) => columns.map((k) => c[k]))]
       const file = { file: 'contacts.csv', rows: records.length }
       const contents = lines.map((row) => row.map(csvCell).join(delimiter)).join('\r\n') + '\r\n'
       const changed = !existsSync(file.file) || readFileSync(file.file, 'utf8') !== contents
-      if (changed) save(file.file, contents)
       const events =
         request.version === '2.0.0' && changed ? [{ port: 'file', event: 'exported', data: file }] : []
-      return { outputs: { file }, summary: file.rows + ' rows exported', events }
+      const result = { outputs: { file }, summary: file.rows + ' rows exported', events }
+      if (request.operationId)
+        save(journal, JSON.stringify({ id: request.operationId, contents, result }))
+      if (changed) save(file.file, contents)
+      return result
     }
     default:
       throw new Error('Unknown component')
@@ -47,7 +60,7 @@ function apply() {
 function handle() {
   const file = 'result.json'
   if (op === 'destroy') {
-    for (const f of [file, 'contacts.csv'])
+    for (const f of [file, 'contacts.csv', 'export-intent.json'])
       for (const suffix of ['', '.tmp']) rmSync(f + suffix, { force: true })
     return {}
   }

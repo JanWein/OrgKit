@@ -46,6 +46,29 @@ function projectService(project, options, base, storage, log) {
   const tickets = new Map()
   const current = () => log.latest(project)
   const serial = (fn) => exclusive(resolve(state, 'control.lock'), fn)
+  // Keep the OS locks for cross-process exclusion. A request to a busy
+  // project waits in order instead of racing the scheduler for its files.
+  let tail = Promise.resolve(),
+    depth = 0,
+    peak = 0,
+    completed = 0,
+    waitMs = 0
+  function enqueue(fn) {
+    ensure(depth < 64, 'Project queue full. Retry later.')
+    const queuedAt = Date.now()
+    peak = Math.max(peak, ++depth)
+    const task = tail.then(() => {
+      waitMs += Date.now() - queuedAt
+      return fn()
+    })
+    tail = task
+      .catch(() => {})
+      .finally(() => {
+        --depth
+        completed++
+      })
+    return task
+  }
   const cache = resolve(state, 'verified')
   async function load(offline = false, lock) {
     const catalog = offline
@@ -274,6 +297,7 @@ function projectService(project, options, base, storage, log) {
       case 'metrics':
         return {
           operations: log.metrics(project),
+          queue: { depth, peak, completed, waitMs },
           revision: current()?.n || 0,
           paused: !!log.paused(project),
         }
@@ -347,7 +371,7 @@ function projectService(project, options, base, storage, log) {
       () =>
         track(async () => {
           try {
-            if (current()?.body && !log.paused(project)) await reconcile('controller')
+            if (current()?.body && !log.paused(project)) await enqueue(() => reconcile('controller'))
             failures = 0
           } catch {
             failures = Math.min(failures + 1, 5)
@@ -367,7 +391,7 @@ function projectService(project, options, base, storage, log) {
         track(async () => {
           try {
             if (!log.paused(project) && current()?.body?.workflows?.length)
-              await dispatch('controller', null, 'dispatch', {})
+              await enqueue(() => dispatch('controller', null, 'dispatch', {}))
           } catch {
             if (!stopped) log.audit(project, 'controller', 'dispatch', 'failed')
           }
@@ -379,12 +403,17 @@ function projectService(project, options, base, storage, log) {
   }
   drain()
   return {
-    handle,
+    handle(actor, scope, route, data) {
+      const request = () => handle(actor, scope, route, data)
+      return ['history', 'audit', 'metrics', 'discover', 'check'].includes(route)
+        ? request()
+        : enqueue(request)
+    },
     stop() {
       stopped = true
       clearTimeout(timer)
       clearTimeout(deliveryTimer)
-      return [...background]
+      return depth ? [...background, tail] : [...background]
     },
   }
 }

@@ -122,6 +122,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
         package: m.name,
         version: m.version,
         provider: m.provider,
+        ...(grant.durableApply?.includes(m.name) ? { durableApply: true } : {}),
         inputs: config,
         bindings,
         provides,

@@ -1,4 +1,6 @@
 import { resolve, dirname } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { storageLease } from './artifacts.js'
 import { authorize, compatible } from './compose.js'
 import { digest, ensure, exclusive, read, MAX_BYTES } from './io.js'
 import { listen, bearer, secret, matches, jsonBody } from './http.js'
@@ -75,42 +77,60 @@ export async function worker(file) {
     ensure(/^[a-z][a-z0-9-]{0,47}$/.test(id) && !clients.has(digest(token)), 'Invalid worker client')
     clients.set(digest(token), { id, token, policy: resolve(base, c.policy) })
   }
-  return listen({ ...config, base }, async (req, res, send) => {
-    if (req.url !== '/v1/execute' || req.method !== 'POST') return send(404, { error: 'Unknown route' })
-    const token = bearer(req),
-      client = token && clients.get(digest(token))
-    if (!client || !matches(token, client.token))
-      return send(401, { error: 'Worker authentication required' })
-    const message = await jsonBody(req, 2 * MAX_BYTES)
-    const { provider, request: r, instance, sha256 } = message
-    ensure(
-      r?.apiVersion === 'orgkit/provider-v1' &&
-        typeof r.id === 'string' &&
-        /^[a-z][a-z0-9-]{0,47}(\/[a-z][a-z0-9-]{0,47}){0,23}$/.test(r.id) &&
-        typeof r.package === 'string' &&
-        /^[a-f0-9-]{36}$/.test(instance),
-      'Invalid worker request',
-    )
-    const fields = {
-      apply: ['previousVersion', 'inputs', 'dependencies', 'migration'],
-      snapshot: ['port', 'contract'],
-      invoke: ['port', 'action', 'input', 'delivery'],
-      destroy: [],
-      status: [],
-    }
-    ensure(
-      Object.hasOwn(fields, r.op) &&
-        Object.keys(r).every((k) =>
-          ['apiVersion', 'id', 'package', 'version', 'op', ...fields[r.op]].includes(k),
-        ),
-      'Unexpected operation or request field',
-    )
-    const policy = validatePolicy(await read(client.policy))
-    const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package)
-    ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
-    await checkRequest(client.policy, grant, message)
-    const dir = resolve(base, config.storage, digest([client.id, instance, provider, r.package, r.id]))
-    const result = await exclusive(resolve(dir, '.operation.lock'), () => executeLocal(grant, r, dir))
-    return send(200, result)
-  })
+  const workspace = resolve(base, config.storage)
+  await mkdir(workspace, { recursive: true, mode: 0o700 })
+  const lease = await storageLease(resolve(workspace, '.orgkit-worker.sqlite'))
+  try {
+    const server = await listen({ ...config, base }, async (req, res, send) => {
+      if (req.url !== '/v1/execute' || req.method !== 'POST')
+        return send(404, { error: 'Unknown route' })
+      const token = bearer(req),
+        client = token && clients.get(digest(token))
+      if (!client || !matches(token, client.token))
+        return send(401, { error: 'Worker authentication required' })
+      const message = await jsonBody(req, 2 * MAX_BYTES)
+      const { provider, request: r, instance, sha256 } = message
+      ensure(
+        r?.apiVersion === 'orgkit/provider-v1' &&
+          typeof r.id === 'string' &&
+          /^[a-z][a-z0-9-]{0,47}(\/[a-z][a-z0-9-]{0,47}){0,23}$/.test(r.id) &&
+          typeof r.package === 'string' &&
+          /^[a-f0-9-]{36}$/.test(instance),
+        'Invalid worker request',
+      )
+      const fields = {
+        apply: ['previousVersion', 'inputs', 'dependencies', 'migration', 'operationId'],
+        snapshot: ['port', 'contract'],
+        invoke: ['port', 'action', 'input', 'delivery'],
+        destroy: [],
+        status: [],
+      }
+      ensure(
+        Object.hasOwn(fields, r.op) &&
+          Object.keys(r).every((k) =>
+            ['apiVersion', 'id', 'package', 'version', 'op', ...fields[r.op]].includes(k),
+          ),
+        'Unexpected operation or request field',
+      )
+      const policy = validatePolicy(await read(client.policy))
+      const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package)
+      if (r.operationId !== undefined)
+        ensure(
+          typeof r.operationId === 'string' &&
+            /^[a-f0-9-]{36}$/.test(r.operationId) &&
+            grant.durableApply?.includes(r.package),
+          'Worker durable apply denied',
+        )
+      ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
+      await checkRequest(client.policy, grant, message)
+      const dir = resolve(base, config.storage, digest([client.id, instance, provider, r.package, r.id]))
+      const result = await exclusive(resolve(dir, '.operation.lock'), () => executeLocal(grant, r, dir))
+      return send(200, result)
+    })
+    server.once('close', () => lease.close())
+    return server
+  } catch (e) {
+    lease.close()
+    throw e
+  }
 }

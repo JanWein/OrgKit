@@ -19,6 +19,31 @@ async function workspace(t) {
   return { base: await scratch(t), stop: (fn) => stops.push(fn) }
 }
 
+test('operators can read a project during reconciliation and a failed request releases its queue', async (t) => {
+  const { base, stop } = await workspace(t)
+  const team = await launch(base)
+  stop(() => team.close())
+  const { owner } = team
+  const { root } = await owner('workspace')
+  await owner('apply', { review: (await owner('plan', { root })).review })
+  const all = await Promise.all([
+    owner('reconcile', {}),
+    owner('status'),
+    owner('events'),
+    assert.rejects(
+      owner('invoke', { id: 'export', port: 'file', action: 'summary', input: { extra: true } }),
+      /Action input/,
+    ),
+    owner('invoke', { id: 'export', port: 'file', action: 'summary', input: {} }),
+  ])
+  assert(all[1].every((r) => r.healthy))
+  assert.equal(all[2].items.length, 1)
+  assert.equal(all[4].output.rows, 3)
+  const { queue } = await owner('metrics')
+  assert(queue.peak >= 2 && queue.completed >= 8)
+  assert.equal(queue.depth, 0)
+})
+
 test('governed revisions, event cursors, live actions, tenant boundary, verified rollback and decommission', async (t) => {
   const { base, stop } = await workspace(t)
   const team = await launch(base)

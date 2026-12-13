@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
-import { ensure, parse, MAX_BYTES } from './io.js'
+import { ensure, parse, MAX_BYTES, digest } from './io.js'
 import { conform } from './schema.js'
 import { enqueue } from './workflows.js'
 
@@ -15,7 +15,7 @@ function database(directory) {
 
 // Each batch is checked as a whole before being appended. Providers cannot
 // choose the event source, timestamp, contract, subject or transport metadata.
-export function emit(directory, catalog, resource, batch, rules = []) {
+export function emit(directory, catalog, resource, batch, rules = [], operationId) {
   ensure(Array.isArray(batch) && batch.length <= 100, 'Expected at most 100 events')
   const rows = batch.map(({ port, event, data }) => {
     const ref = resource.provides[port]
@@ -44,6 +44,21 @@ export function emit(directory, catalog, resource, batch, rules = []) {
   const db = database(directory)
   try {
     db.exec('BEGIN IMMEDIATE')
+    if (operationId) {
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS applied_events(operation TEXT PRIMARY KEY, fingerprint TEXT NOT NULL)',
+      )
+      const fingerprint = digest([resource.key, batch, rules])
+      const prior = db
+        .prepare('SELECT fingerprint FROM applied_events WHERE operation=?')
+        .get(operationId)
+      if (prior) {
+        ensure(prior.fingerprint === fingerprint, 'Conflicting events on replay')
+        db.exec('COMMIT')
+        return
+      }
+      db.prepare('INSERT INTO applied_events VALUES(?,?)').run(operationId, fingerprint)
+    }
     let stream = db.prepare('SELECT id FROM stream LIMIT 1').get()?.id
     if (!stream) {
       stream = randomUUID()

@@ -1,0 +1,10 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "calendar/tasks",
+  "version": "1.0.0",
+  "title": "CalDAV tasks",
+  "description": "Create approved follow-up tasks in an existing calendar with VTODO support.",
+  "provider": "calendar/caldav",
+  "provides": { "queue": "north/queue@1.0.0" }
+}
