@@ -12,6 +12,8 @@ The onboarding example reads contacts from SQLite, segments them, prepares welco
 
 Try [the five-repository exchange](docs/exchange.md) with `npm run exchange`. A separate Python publisher signs two contracts. Two implementations share one of them, a project team publishes a blueprint and a second organization reuses it. The trial is fully local and controlled by one operator.
 
+In Studio choose **Design from requirements** in the project menu to [compare executable architectures](docs/requirements.md). The same search works from a [requirements file](examples/requirements.json), the Hub API and MCP.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

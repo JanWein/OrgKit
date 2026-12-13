@@ -52,6 +52,19 @@ test('official MCP client discovers, plans, proposes and invokes only project-au
     })
     assert.equal(found.structuredContent.matches[0].kind, 'Capability')
     assert.equal(found.structuredContent.total, 1)
+    const suggested = await client.callTool({
+      name: 'orgkit_recommend',
+      arguments: {
+        requirements: {
+          apiVersion: 'orgkit/requirements-v1',
+          title: 'Agent test',
+          needs: { contacts: 'atlas/contacts@^1.0.0' },
+        },
+      },
+    })
+    assert.ok(suggested.structuredContent.solutions[0].lock)
+    assert.equal(suggested.structuredContent.solutions[0].review, undefined)
+    assert.deepEqual(await team.owner('proposals'), [])
     const summary = tools.find((t) => t.name.startsWith('orgkit_export_file_summary_'))
     assert(summary.outputSchema)
     const result = await client.callTool({ name: summary.name, arguments: { input: {} } })

@@ -1,0 +1,11 @@
+{
+  "apiVersion": "orgkit/requirements-v1",
+  "title": "Customer communications",
+  "needs": {
+    "drafts": "relay/drafts@^1.0.0",
+    "table": "relay/table@^1.0.0"
+  },
+  "prefer": ["atlas/sqlite-crm", "north/outreach"],
+  "allowedPublishers": ["atlas", "relay", "north"],
+  "maxResources": 4
+}

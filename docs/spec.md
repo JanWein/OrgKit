@@ -86,6 +86,8 @@ The optional [registry server](../spec/registry.schema.json) exposes GET `/{name
 
 ## Optional v1 features
 
+The [independent indexes profile](market.md#wire-contract-and-limits) adds signed discovery summaries and optional local snapshot policies. The [requirements profile](requirements.md#requirements-profile) accepts capability requests and returns ordinary v1 blueprints and locks. Neither feature changes how a standalone manifest is interpreted. Earlier readers may reject new operator policy fields. Keep the matching client and policy together during rollback.
+
 Action declarations can carry `effect` and `examples`. The [manifest schema](../spec/manifest.schema.json) defines the shapes of moves, transfers and workflow rules. Validate those features before accepting a graph. Earlier readers may reject them. The [operator walkthrough](preview.md) defines approval, scope, routing, behavior checks and storage semantics.
 
 The [publisher profile](../spec/publisher.schema.json) describes the signed data. Form the Ed25519 input from UTF-8 `orgkit/publisher-v1`, LF and the lowercase SHA-256 of the compact ECMAScript JSON representation of the validated profile, with fields ordered as in the schema. There is no final LF. Transport `{data,publicKey,signature}` with SPKI public PEM and padded base64 signature. Key fingerprints use SHA-256 of SPKI DER. An index is a single envelope or an array of up to 128 envelopes. The verifier checks each independently.

@@ -5,6 +5,7 @@ import { ensure, MAX_BYTES, parse, read, optional, write } from './io.js'
 import { resolve } from 'node:path'
 import { openCatalog } from './registry.js'
 import { compose } from './compose.js'
+import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
 import { validateManifest } from './schema.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
@@ -70,6 +71,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!indexes,
+          canRecommend: true,
         })
       }
       if (
@@ -81,6 +83,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/check',
           '/api/discover',
           '/api/search',
+          '/api/recommend',
         ].includes(url)
       ) {
         if (
@@ -99,6 +102,14 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
         const engine = runtime(catalog, state)
         if (url === '/api/status') return send(200, await engine.status())
         const saved = resolve(state, 'studio-lock.json')
+        if (url === '/api/recommend')
+          return send(
+            200,
+            await recommend(catalog, data, {
+              preferred: await optional(saved, null),
+              check: (plan) => ensure(!plan.workflows.length, 'Deploy workflows through Hub'),
+            }),
+          )
         const plan = await compose(
           catalog,
           data.root,

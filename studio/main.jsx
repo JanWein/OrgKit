@@ -36,6 +36,7 @@ import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
+const Requirements = React.lazy(() => import('./recommend'))
 function Modal({ title, children, close, busy }) {
   const dialog = useRef()
   useEffect(() => {
@@ -485,6 +486,12 @@ function App({ data }) {
                   <FilePlus />
                   New blueprint
                 </button>
+                {data.canRecommend && can('plan') && (
+                  <button onClick={() => openMenu(() => show('requirements'))}>
+                    <SlidersHorizontal />
+                    Design from requirements
+                  </button>
+                )}
                 <button onClick={() => openMenu(() => show('settings'))}>
                   <SlidersHorizontal />
                   Blueprint settings
@@ -640,6 +647,28 @@ function App({ data }) {
       {modal === 'operations' && (
         <Modal title="Workspace operations" close={close} busy={busy}>
           <Operations {...{ data, busy, setBusy, refresh }} />
+        </Modal>
+      )}
+      {modal === 'requirements' && (
+        <Modal title="Design from requirements" close={close}>
+          <React.Suspense
+            fallback={
+              <p className="body" role="status">
+                Loading requirements…
+              </p>
+            }
+          >
+            <Requirements
+              catalog={catalog}
+              hub={!!data.project}
+              accept={(blueprint) => {
+                setInputs({})
+                setUpgrade(false)
+                replace(blueprint, true)
+                close()
+              }}
+            />
+          </React.Suspense>
         </Modal>
       )}
       {modal === 'new' && (

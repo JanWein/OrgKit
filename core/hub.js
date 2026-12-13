@@ -10,6 +10,7 @@ import { listen, jsonBody } from './http.js'
 import { openCatalog, cacheSelections } from './registry.js'
 import { validatePolicy, validateManifest } from './schema.js'
 import { compose } from './compose.js'
+import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
 import { asset } from './studio.js'
 import { jobs, allowRoutes } from './workflows.js'
@@ -22,6 +23,7 @@ const permissions = {
   search: 'catalog',
   check: 'plan',
   plan: 'plan',
+  recommend: 'plan',
   apply: 'deploy',
   proposals: 'deploy',
   status: 'status',
@@ -281,6 +283,7 @@ function projectService(project, options, base, storage, log) {
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!options.indexes,
+          canRecommend: allowed(scope, 'plan'),
           project,
           actor,
           permissions: scope.permissions,
@@ -335,6 +338,15 @@ function projectService(project, options, base, storage, log) {
       }
       case 'plan':
         return review(actor, scope, data)
+      case 'recommend': {
+        ensure(allowed(scope, 'catalog'), 'Catalog permission required')
+        return audit(actor, 'recommend', digest(data), async () =>
+          recommend((await load()).catalog, data, {
+            preferred: current()?.body?.lock,
+            check: (plan) => allowRoutes(plan.workflows, options.routes),
+          }),
+        )
+      }
       case 'apply':
         return apply(actor, scope, data)
       case 'reconcile':

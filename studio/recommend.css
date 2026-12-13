@@ -1,0 +1,100 @@
+.brief {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.brief :is(p, h4) {
+  margin: 0;
+  line-height: 1.55;
+}
+.brief :is(h4, h3) + :is(input, small) {
+  margin-top: -7px;
+}
+.brief-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.brief :is(select, input) {
+  width: 100%;
+  min-width: 0;
+}
+.brief .capability-list {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  max-height: 172px;
+  overflow: auto;
+  margin-top: -6px;
+}
+.brief .capability-list label,
+.brief .include {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  padding: 10px 12px;
+  gap: 10px;
+  line-height: 1.45;
+  cursor: pointer;
+  margin: 0;
+}
+.brief .capability-list label + label {
+  border-top: 1px solid var(--line);
+}
+.brief .capability-list label:has(:checked) {
+  background: var(--pale);
+  color: #4931a8;
+}
+.brief .capability-list label:hover {
+  background: #f7f6fe;
+}
+.brief input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--purple);
+  flex-shrink: 0;
+}
+.brief small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.brief summary {
+  font-size: 13px;
+  color: #4f42a0;
+  cursor: pointer;
+}
+.brief details > label {
+  margin: 12px 0 6px;
+}
+.brief section {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px;
+  background: #fcfcfe;
+}
+.brief :is(section, details) > div {
+  margin: 7px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.brief .link {
+  justify-self: start;
+}
+.brief + footer {
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .brief {
+    padding: 14px;
+    max-height: 58dvh;
+  }
+  .brief + footer {
+    padding: 12px;
+    gap: 6px;
+  }
+  .brief + footer button {
+    padding: 0 10px;
+  }
+}

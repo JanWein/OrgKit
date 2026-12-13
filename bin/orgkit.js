@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
-import { readFile } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { validateManifest, validatePolicy } from '../core/schema.js'
 import { openCatalog, keygen, publish, cacheSelections, executionPin } from '../core/registry.js'
 import { compose } from '../core/compose.js'
@@ -46,6 +46,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
   orgkit catalog [search]                  verified packages and capabilities
+  orgkit recommend <requirements.json> [--save <new-dir>]   compare reviewed implementations
   orgkit plan <blueprint>                  resolve, validate and preview
   orgkit lock <blueprint> <lock.json>      pin root, releases and adapters
   orgkit apply <blueprint> [--prune]       reconcile, optionally remove old resources
@@ -179,6 +180,22 @@ async function main() {
     }
   }
   const policy = resolve(v.policy || '.orgkit/policy.json')
+  if (cmd === 'recommend') {
+    const { recommend } = await import('../core/recommend.js')
+    const request = await read(a)
+    const catalog = await openCatalog(policy)
+    const result = await recommend(catalog, request)
+    if (!result.solutions.length) process.exitCode = 2
+    else if (v.save) {
+      await mkdir(v.save, { mode: 0o700 })
+      await write(resolve(v.save, 'requirements.json'), request)
+      await write(resolve(v.save, 'comparison.json'), result)
+      const { root, lock } = result.solutions[0]
+      await write(resolve(v.save, 'blueprint.json'), root)
+      await write(resolve(v.save, 'selection.lock.json'), lock)
+    }
+    return result
+  }
   if (cmd === 'verify') {
     const { verify } = await import('../core/conformance.js')
     return verify({
