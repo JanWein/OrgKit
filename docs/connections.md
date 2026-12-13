@@ -1,5 +1,7 @@
 # Give each resource its own connection
 
+The [Portfolio add-on](../examples/portfolio/README.md) sets up persistent Git checkouts and local reports using these grants. For remote operations, back up worker component binding records with the resource state. See [revocation and recovery](revocation.md).
+
 Starting in OrgKit 1.12.0, an operator can use one reviewed adapter for several resources and supply a different checkout, report or service credential to each. In a project portfolio, Web and Mobile can both run `forge/git` with the same `REPOSITORY` alias while reading separate repositories.
 
 ## Try three local projects

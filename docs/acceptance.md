@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Portfolio with runtime 1.12.0
+
+From the [standalone Portfolio package](../examples/portfolio/README.md), run `node --test check/test.mjs`, `node restart.mjs` and `node configured.mjs`. The [restart test](../examples/portfolio/restart.mjs) exercises two logins, separate approvals, retained data and an offline design review without execution grants. The [configured test](../examples/portfolio/configured.mjs) removes the original installation before a second operator binds the signed portfolio inside a larger blueprint. It checks an incorrect digest, mismatched key, changed project, stale review, modified archive, replaced checkout and a report belonging to the other project. It also checks that the receiver can approve one ticket, leave its notice pending, keep both checkouts unchanged and pass on the original release with the same digest.
+
+The [Portfolio workflow](../.github/workflows/portfolio.yml) builds the package twice from the tracked add-on files and the pinned public runtime archive. An Ubuntu job sends the signed transfer to fresh Linux and Windows jobs. The workflow supplies digests separately from the transfer artifact. The jobs share an administrator. This tests operating-system and workspace boundaries. The same workflow cannot establish independent adoption, publisher identity in the real world or operator separation.
+
+## Runtime 1.12.0
+
 For [instance connections](connections.md), run `node qualification/portable/design.mjs . --separate` with Node.js 24 and Git. The same signed project runs against three local checkouts and three test reports within one Hub deployment. A temporary outage affects only Mobile. Its second commit cannot reuse the first revision's report. Check for four commits, six approvals, the retained rejection, three tickets and three notices. [Open Studio](../examples/project-transfer/VERBINDUNGEN.md) by adding `--studio` to stop at the pending Support decision and inspect the three revisions yourself.
 
 The [policy tests](../tests/connection-policy.test.js) check paths, aliases and runner constraints. [Local execution](../tests/connection-runtime.test.js), [worker checks](../tests/connection-worker.test.js) and [delivery tests](../tests/connection-delivery.test.js) cover changed bindings, rotation and refusal to reuse approvals. The [Python vectors](../examples/interop/test_connections.py) verify digest calculation outside OrgKit. These tests use one administrator. They establish neither filesystem isolation nor control over independently managed identities.

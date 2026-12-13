@@ -1,0 +1,19 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "werkstatt/bericht",
+  "version": "1.0.0",
+  "title": "Lokaler Prüfbericht",
+  "description": "Liest den lokalen Prüfbericht zum Git-Stand eines Projekts. Meldet eine erfolgreiche Prüfung einmal je Projekt und Commit.",
+  "icon": "workflow",
+  "provider": "werkstatt/bericht",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "result": "forge/commit-status@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": ["Git", "Integration", "IT projects", "Local tools"]
+  }
+}

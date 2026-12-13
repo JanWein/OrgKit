@@ -19,3 +19,13 @@ playwright-report/
 coverage/
 __pycache__/
 *.pyc
+# Writable state and path-bearing downloads created alongside the Portfolio example
+/examples/portfolio/*/
+!/examples/portfolio/check/
+/examples/portfolio/*.json
+!/examples/portfolio/sample.json
+/[Cc]onnections.json
+/[Pp]ortfolio.json
+/Demo/
+/Live/
+/Outbox/

@@ -1,0 +1,39 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "werkstatt/portfolio",
+  "version": "1.0.0",
+  "title": "Projektportfolio",
+  "description": "Drei Projektgruppen mit eigenen Prüfungen und Ticketlisten.",
+  "icon": "layers",
+  "nodes": {
+    "web": {
+      "use": "werkstatt/projekt@1.0.0",
+      "inputs": {
+        "kennung": "web"
+      }
+    },
+    "mobile": {
+      "use": "werkstatt/projekt@1.0.0",
+      "inputs": {
+        "kennung": "mobile"
+      }
+    },
+    "support": {
+      "use": "werkstatt/projekt@1.0.0",
+      "inputs": {
+        "kennung": "support"
+      }
+    }
+  },
+  "provides": {
+    "web": "forge/commit-status@1.0.0",
+    "mobile": "forge/commit-status@1.0.0",
+    "support": "forge/commit-status@1.0.0"
+  },
+  "exports": {
+    "web": "web.result",
+    "mobile": "mobile.result",
+    "support": "support.result"
+  }
+}

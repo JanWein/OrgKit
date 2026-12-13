@@ -1,0 +1,136 @@
+name: Portfolio
+on:
+  push:
+    branches: ['**']
+    tags: ['portfolio-v*']
+    paths:
+      - 'examples/portfolio/**'
+      - 'scripts/portfolio.py'
+      - 'scripts/test_portfolio.py'
+      - 'scripts/portable.py'
+      - '.github/workflows/portfolio.yml'
+      - 'LICENSE'
+  pull_request:
+    paths:
+      - 'examples/portfolio/**'
+      - 'scripts/portfolio.py'
+      - 'scripts/test_portfolio.py'
+      - 'scripts/portable.py'
+      - '.github/workflows/portfolio.yml'
+      - 'LICENSE'
+
+concurrency:
+  group: portfolio-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build Portfolio twice against the published runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.build.outputs.artifact }}
+      exchange: ${{ steps.sender.outputs.exchange }}
+      digest: ${{ steps.sender.outputs.digest }}
+      publisher: ${{ steps.sender.outputs.publisher }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: build
+        run: |
+          python -B scripts/test_portfolio.py
+          curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.12.0/orgkit-runtime-1.12.0.zip -o runtime.zip
+          python -B scripts/portfolio.py runtime.zip bundle
+          python -B scripts/portfolio.py runtime.zip "$RUNNER_TEMP/rebuild"
+          cmp bundle/orgkit-portfolio-1.0.0.zip "$RUNNER_TEMP/rebuild/orgkit-portfolio-1.0.0.zip"
+          echo "artifact=portfolio-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - id: sender
+        name: Run the issuing organization and remove its installation
+        run: |
+          unzip -q bundle/orgkit-portfolio-1.0.0.zip -d "$RUNNER_TEMP/issuer"
+          cd "$RUNNER_TEMP/issuer/orgkit-portfolio-1.0.0"
+          node configured.mjs send "$RUNNER_TEMP/outbox" > "$RUNNER_TEMP/issuer.json"
+          jq -e '.passed and .sent and .swappedCheckoutBlocked and .unchangedRepositories' "$RUNNER_TEMP/issuer.json"
+          digest=$(jq -er '.sha256 | select(test("^[a-f0-9]{64}$"))' "$RUNNER_TEMP/issuer.json")
+          publisher=$(jq -er '.publisher | select(test("^[a-f0-9]{64}$"))' "$RUNNER_TEMP/issuer.json")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "publisher=$publisher" >> "$GITHUB_OUTPUT"
+          echo "exchange=controlled-portfolio-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/issuer.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.sender.outputs.exchange }}
+          path: ${{ runner.temp }}/outbox
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.artifact }}
+          path: bundle/orgkit-portfolio-1.0.0.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  operate:
+    name: Operate, restart and share on ${{ matrix.os }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.package.outputs.artifact }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.package.outputs.exchange }}
+          path: ${{ runner.temp }}/outbox
+      - shell: pwsh
+        env:
+          ARCHIVE_DIGEST: ${{ needs.package.outputs.digest }}
+          PUBLISHER: ${{ needs.package.outputs.publisher }}
+        run: |
+          $zip = Get-Item -LiteralPath 'orgkit-portfolio-1.0.0.zip'
+          $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'portfolio test')
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
+          Set-Location -LiteralPath (Join-Path $base $zip.BaseName)
+          node --test check/test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node configured.mjs receive (Join-Path $env:RUNNER_TEMP 'outbox') $env:ARCHIVE_DIGEST $env:PUBLISHER
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node restart.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  provenance:
+    name: Attest the verified standalone Portfolio ZIP
+    if: github.ref == 'refs/tags/portfolio-v1.0.0' && github.event_name == 'push'
+    needs: [package, operate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: write # Publish the tested Portfolio ZIP digest
+      id-token: write # Sign with the short-lived workflow identity
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.package.outputs.artifact }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: orgkit-portfolio-1.0.0.zip
+          create-storage-record: false

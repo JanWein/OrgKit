@@ -16,6 +16,7 @@ import { browserTransfer } from './browser-transfer.js'
 import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
 import { browserDesign } from './browser-design.js'
+import { portfolioPage } from './browser-portfolio.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
@@ -662,6 +663,7 @@ try {
     await project.close()
   }
   await browserDesign(resolve(base, 'design'), page, click, shots)
+  await portfolioPage(browser)
   assert.deepEqual(errors, [])
   assert.deepEqual(rejected.slice(2), [
     ['/api/plan', 400],

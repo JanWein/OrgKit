@@ -154,7 +154,13 @@ The 1.11 trial selected one credential map for every instance of a provider. All
 
 The [three-project trial](../examples/project-transfer/VERBINDUNGEN.md) uses three real Git repositories in separate local directories, with one Hub, a shared blueprint, separate records and a change to Mobile alone. Studio labels repeated cards and nested entries with the local IDs used in these paths. The original shared-connection trial remains available. The [interop examples](../examples/interop/README.md#check-worker-connection-pins) let another implementation check the wire digests.
 
-## Next evidence after 1.12
+## Iteration 23 · Operate and transfer a persistent project portfolio
+
+The original multi-repository exercise ended with teardown and used a fixed project name. [Portfolio](../examples/portfolio/README.md) preserves outcomes between sessions. Its [check component](../examples/portfolio/check/component.json) implements the existing Git status contract for operator-supplied project codes. The add-on uses the published runtime through CLI commands and the Hub API. The [offline editor](../examples/portfolio/index.html) separates public project identifiers from private paths. A checkout replacement invalidates the installation review or blocks startup, subject to the limits of filesystem identities. Changes during an active session are outside this check.
+
+The receiving organization verifies the sender's key and digest, imports twelve signed releases without execution rights and proposes deployment under a local wrapper. Its operator signs local adapter bytes separately. The [test scenarios](acceptance.md#portfolio-with-runtime-1120) include a restart, a recipient ticket and forwarding the original portfolio. The packaging and simulated handoff remain under shared administration. Signer continuity for subsequent releases, revocation after handoff, monitoring active checkouts and a measured migration with live customer data remain open.
+
+## Next evidence after Portfolio 1.0
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.

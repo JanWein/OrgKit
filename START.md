@@ -23,6 +23,17 @@ node examples/it-kit/studio.mjs --example
 
 Use the local access details printed by the launcher. Open [Studio](http://127.0.0.1:4381), choose the **it** project and inspect the ticket and team message for the same Git commit. The example performs both approvals with test identities in the temporary environment. Choose **project** for a fresh [manual walkthrough](docs/projects.md). Keep this local, use synthetic data and stop with Ctrl+C. For another port range, add `--port 4391`. [Demo details](examples/it-kit/README.md).
 
+## Keep a project portfolio across sessions
+
+The [Portfolio add-on](https://github.com/JanWein/OrgKit/releases/tag/portfolio-v1.0.0) includes a separate copy of the 1.12.0 runtime. Follow the [verification and setup instructions](examples/portfolio/README.md) or [deutsche Anleitung](examples/portfolio/ANLEITUNG.md) for this ZIP. Open `index.html` to choose project IDs and keep local paths in a separate private file. To try the packaged example, use the directory containing `portfolio.mjs`.
+
+```sh
+node portfolio.mjs demo Demo
+node portfolio.mjs start Demo
+```
+
+Stop with Ctrl+C. Repeat the second command to use new credentials with the existing data. The example runs native adapters with your account's permissions. The [operator walkthrough](examples/portfolio/README.md#connect-your-own-checkouts) covers connecting local Git checkouts and approving the deployment in Studio.
+
 ## Receive a project from other publishers
 
 Run `node examples/project-transfer/try.mjs` for an [interactive Git project](examples/project-transfer/README.md) on port 4410. Add `--check` to verify and tear down the sample automatically. For your own packages use the [offline transfer guide](docs/transfer.md) and obtain the sender's digest and publisher keys independently.
