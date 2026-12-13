@@ -2,9 +2,9 @@
 
 OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects versioned components through named capability contracts. The same blueprint can be published and used inside another one. Contributors host signed packages in their own directories or web registries. Operators decide which publishers and executable adapters to trust.
 
-**0.3.0 · Public preview · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
+**[1.0.0](https://github.com/JanWein/OrgKit/releases/tag/v1.0.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
 
-The [0.3 guide](docs/preview.md) shows how to compare signed publisher offers, stage and review a complete adapter, move live data between implementations, approve event-driven tasks and restore a deployment. Existing installations should review the [upgrade notes](docs/preview.md#upgrade-from-02) before enabling writes.
+Start with [OrgKit 1.0](docs/one.md) to verify a download, upgrade a 0.3 deployment or deliver a reviewed task to **Nextcloud or Radicale**. The [operator walkthrough](docs/preview.md) covers comparing signed offers, reviewing bundles, moving data and restoring a deployment.
 
 The onboarding example reads contacts from SQLite, segments them, prepares welcome drafts and writes a CSV. You can [swap in an existing service](docs/providers.md#connect-an-existing-system), [publish a new capability](CONTRIBUTING.md) or [connect an agent with project permissions](docs/hub.md#agent-access).
 
@@ -15,7 +15,7 @@ The onboarding example reads contacts from SQLite, segments them, prepares welco
 Use Node.js 22.13 or later with npm. The example uses [Node's SQLite module](https://nodejs.org/api/sqlite.html). Some Node releases print an experimental feature warning.
 
 ```sh
-git clone https://github.com/JanWein/OrgKit.git
+git clone --branch v1.0.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm start
@@ -94,6 +94,8 @@ npm run test:ui
 ```
 
 The integration suite uses a Python 3.9+ interpreter on `PATH` as `python` for the independent adapter test. The browser test uses a local Chrome, Chromium or Edge executable. Set `CHROME_PATH` if it is in a nonstandard location. Both suites create fresh local fixtures and use loopback networking.
+
+Use `npm run drill` for an isolated backup and recovery rehearsal. Use `npm run qualify` for three minutes of mixed traffic across four projects. The [verification guide](docs/acceptance.md) includes the two-host exercise, open-source calendar tests and the limits of these measurements.
 
 For a local CLI package, run `npm pack` and install the resulting tarball into your project. This repository distributes source directly. The package is marked private to prevent accidental registry publication.
 

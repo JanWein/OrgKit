@@ -48,6 +48,12 @@ The engine journals pending operations in `state.json` before calling providers.
 
 `destroy --yes` calls providers in reverse recorded order, persisting progress after each success. Providers decide which files and services they own. Empty directories can remain. Retries after interrupted updates may encounter mixed resource versions. Do not put live deployment state on a share with concurrent writers.
 
+## Consistent backups
+
+Stop all writers, including standby services, CLI automation and operators. Use [backup and restore](preview.md#recover-a-deployment) on the actual storage roots. The backup command takes exclusive SQLite leases on existing `leader.sqlite` and `.orgkit-worker.sqlite` files for the copy. A busy service root causes the backup to fail. Do not remove the lease files. Older versions, direct file writes, stores below the specified roots and external services may lack these locks. Coordinate those copies separately.
+
+Keep the digest separate from the backup. Retain all [upgrade and rollback materials](one.md#upgrade-from-03), including approved bundles and configuration. Before switching traffic, reconcile any effects recorded by receivers after the checkpoint. Run `npm run drill` to see the expected loss of one deliberately late edit in a disposable deployment.
+
 ## Remaining trust limits
 
 Index entries are individually signed. The set has no expiry, monotonic generation, threshold signatures, automatic key rotation or transparency log. Deletion or replay of signed releases remains possible. An accepted lock detects missing or different selected content, while a first encounter with a stale registry can select an older version. The [TUF threat model](https://theupdateframework.io/docs/security/) describes the stronger guarantees a production registry would need. Follow the [key rotation and recovery procedures](preview.md#rotate-or-revoke-access) and preserve an independent backup of approved artifacts.

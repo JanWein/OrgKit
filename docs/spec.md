@@ -1,6 +1,6 @@
 # OrgKit v1 specification
 
-Status is **experimental, implemented**. This document and the [manifest](../spec/manifest.schema.json) and [policy](../spec/policy.schema.json) schemas define the current profile. If they disagree, report a conformance bug. Package data is UTF-8 JSON. Producers must emit unique object keys. The JavaScript reader uses the last occurrence for duplicates, so review parsed data. Avoid numbers outside the interoperable IEEE 754 range. The reader rejects non-finite numbers, nesting over 40 levels and keys named `constructor`, `prototype` or `__proto__`.
+Status is **stable v1** under the [1.x compatibility policy](../GOVERNANCE.md#compatibility-and-retirement). This document and the [manifest](../spec/manifest.schema.json) and [policy](../spec/policy.schema.json) schemas define the current profile. If they disagree, report a conformance bug. Package data is UTF-8 JSON. Producers must emit unique object keys. The JavaScript reader uses the last occurrence for duplicates, so review parsed data. Avoid numbers outside the interoperable IEEE 754 range. The reader rejects non-finite numbers, nesting over 40 levels and keys named `constructor`, `prototype` or `__proto__`.
 
 ## Envelope and identity
 
@@ -53,7 +53,13 @@ The root is a locally selected blueprint, with optional `--input file.json`. It 
 2. Select the greatest compatible release for each distinct request unless locked or preserving a prior Hub or Studio selection for the same request. Identical request strings resolve identically. Different ranges can run side by side. There is no global singleton constraint or backtracking. Pin a working release if the newest compatible package declares incompatible transitive ports.
 3. Starting with sorted node IDs, recursively visit explicit dependencies first. Validate input defaults, bindings, provider permissions, provider hashes and exact capability definitions. Check each concrete offer against its consumer's namespace, name and range. Export references are forwarded to their underlying leaf. Reject active dependency cycles or repeated package versions on the current ancestry chain. Limit to 256 expansions including the root and a maximum of 24 ancestors.
 4. Emit ordered leaf steps, output references and a lock. A leaf retains a slash-delimited path such as `outreach/welcome`. Moving a card changes its presentation only. An explicit `moves` map can preserve storage identity through renames. See [evolution and routing](preview.md).
-5. The `orgkit/lock-v1` document includes a SHA-256 over compact ECMAScript JSON of `{root,inputs}` in that property order, a `selections` map keyed by the original requests with `version` and `sha256`, and a `providers` map of adapter ID to entry-file hash. For a remote worker the provider value is the SHA-256 of compact ECMAScript JSON `[endpoint,sha256]`, binding both destination and reviewed code. Root key order, positions and inputs affect the lock. A lock records integrity information. Preserve it in a trusted review history. For a local bundle use the SHA-256 of compact JSON `[sha256,inventory,container ?? null]`. Keep signed registry content or verified cache entries available. Updating requires generating and reviewing a fresh lock.
+5. The `orgkit/lock-v1` document includes a SHA-256 over compact ECMAScript JSON of `{root,inputs}` in that property order, a `selections` map keyed by the original requests with `version` and `sha256`, and a `providers` map of adapter ID to execution pin. Root key order, positions and inputs affect the lock. Preserve accepted locks in a trusted history. Keep signed registry content or verified cache entries available. Updating requires generating and reviewing a fresh lock.
+
+### Execution pins
+
+Let `H(x)` mean lowercase hex SHA-256 of UTF-8 compact ECMAScript `JSON.stringify(x)`. Preserve array and object property order. Start with the grant's entry-file digest `sha256`. For a local inventory use `H([sha256, inventory, container ?? null])` as the base instead. A remote grant uses `H([endpoint, sha256])`.
+
+If neither `destination` nor `workerPin` is set, the base is the execution pin. Otherwise compute `H([base, destination ?? null, workerPin ?? null])`. A worker pin is the execution pin of the worker's local grant. The worker requires this when it has a bundle inventory. Its destination must match the value sent by the Hub. Never include a credential in these URLs. See [policy setup](one.md#upgrade-from-03) and the [reference implementation](../core/registry.js).
 
 ## Static distribution protocol
 
@@ -78,8 +84,8 @@ An `Adapter` release has the common envelope plus `runner` (`node`, `python` or 
 
 The optional [registry server](../spec/registry.schema.json) exposes GET `/{namespace}/index.json` and `/{namespace}/{digest}.json`. Choose `public: true` or `readTokenEnv` per namespace. Without `writeTokenEnv` writes are disabled. Use separate read and write credentials. POST `/{namespace}/releases` with a writer bearer token and a JSON object containing `entry` and `manifest`. Here the digest covers UTF-8 `JSON.stringify(manifest, null, 2)` followed by LF. The server verifies namespace, Ed25519 signature, digest, manifest labels, profile and uniqueness before accepting a release. It returns HTTP 201 and the signed index entry. A private key stays with the publisher.
 
-## Optional preview features
+## Optional v1 features
 
-Action declarations can carry `effect` and `examples`. The [manifest schema](../spec/manifest.schema.json) defines the shapes of moves, transfers and workflow rules. Validate those features before accepting a graph. Earlier readers may reject them. The [preview guide](preview.md) defines approval, scope, routing, behavior checks and storage semantics.
+Action declarations can carry `effect` and `examples`. The [manifest schema](../spec/manifest.schema.json) defines the shapes of moves, transfers and workflow rules. Validate those features before accepting a graph. Earlier readers may reject them. The [operator walkthrough](preview.md) defines approval, scope, routing, behavior checks and storage semantics.
 
 The [publisher profile](../spec/publisher.schema.json) describes the signed data. Form the Ed25519 input from UTF-8 `orgkit/publisher-v1`, LF and the lowercase SHA-256 of the compact ECMAScript JSON representation of the validated profile, with fields ordered as in the schema. There is no final LF. Transport `{data,publicKey,signature}` with SPKI public PEM and padded base64 signature. Key fingerprints use SHA-256 of SPKI DER. An index is a single envelope or an array of up to 128 envelopes. The verifier checks each independently.

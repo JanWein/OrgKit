@@ -1,6 +1,6 @@
-# Moving an OrgKit pilot to 0.3
+# Publisher and operator walkthrough
 
-Use synthetic records and separate operator and publisher directories. This preview adds reviewed moves, contract examples, portable publisher profiles, durable deliveries and offline recovery. Start with the [local team deployment](hub.md) for a working system. All shell examples run from the source checkout after `npm ci`.
+Use synthetic records and separate operator and publisher directories. These workflows were introduced in 0.3. For the current setup, migration and compatibility details read [OrgKit 1.0](one.md). Start with the [local team deployment](hub.md) for a working system. All shell examples run from the source checkout after `npm ci`.
 
 ## Approve one delivery
 
@@ -38,7 +38,7 @@ Only Hub deploys workflows. Grant `"routes":{"export.file.exported->inbox.queue.
 
 Hub stores the event and matching jobs in one SQLite transaction. A delivery ID is the digest of the stream, event ID and scoped rule name. A retry or interrupted dispatch reuses this ID. The [reference receiver adapter](../examples/providers/tasks.mjs) deduplicates locally. For a test HTTP receiver, add `"secrets":{"ENDPOINT":"TRIAL_ENDPOINT"}` and `"secretFiles":{"TOKEN":"../receiver.secret"}` to its worker grant. Set the endpoint in the worker environment, protect the token file and use HTTPS outside loopback. The receiver must authenticate the POST and record the `Idempotency-Key` atomically with the effect. Return 2xx for an already completed identical request. Keep the receiver's deduplication history across restores.
 
-The dispatcher retries with exponential delay up to the configured attempt count. After failure, inspect the receiver, repair access and select `retry`. A changed rule or endpoint signature requires rejecting the stale job. Inspect already approved work before changing a secret or destination. The deployment review covers configuration. Delivery approval covers the stored input. Neither freezes live data or external infrastructure. Provider writes and Hub's event append are separate transactions. A crash between them can lose an event. New producer events get fresh IDs. There is no general exactly-once guarantee. Delivery-generated events are recorded without triggering another workflow.
+The dispatcher retries with exponential delay up to the configured attempt count. After failure, inspect the receiver, repair access and select `retry`. A changed rule or endpoint signature requires rejecting the stale job. Inspect already approved work before changing a secret or destination. The deployment review covers configuration. Delivery approval covers the stored input. Neither freezes live data or external infrastructure. Provider writes and Hub’s event append are separate transactions. Use [durable apply](providers.md#durable-apply) for producers that can replay the original output and events. Other producers can lose events on interruption. New producer events get fresh IDs. There is no general exactly-once guarantee. Delivery-generated events are recorded without triggering another workflow.
 
 ## Preserve records
 
@@ -106,7 +106,7 @@ Inspect every staged file and the required inputs, outputs, builder, exact relea
 2. Add compromised manifest digests to the affected source's `revoked` list, including adapter releases. Remove unsafe manual provider grants too. Set `expires` as a UTC timestamp. A cache entry cannot override current policy. Registry index omission and replay remain possible. Keep reviewed locks independently.
 3. Rotate a mounted `secretFiles` value by replacing the file. The adapter reads it on its next invocation. Restart services after changing static credentials or service configuration. Reconcile only after reviewing outstanding work and testing the new identity.
 
-For a reviewed native bundle without secrets, set `container` on its local worker grant to an already available Docker image identified by `repository@sha256:DIGEST`. The Linux runner disables networking, uses a non-root identity, limits resources and mounts a read-only bundle and writable state. Run the daemon separately from untrusted users. A remote Hub pins the worker endpoint and entry digest. The worker operator controls the remaining inventory and image. Native adapters running without a container have the execution account's OS rights. Restrict network destinations outside OrgKit.
+For a reviewed native bundle without secrets, set `container` on its local worker grant to an already available Docker image identified by `repository@sha256:DIGEST`. The Linux runner disables networking, uses a non-root identity, limits resources and mounts a read-only bundle and writable state. Run the daemon separately from untrusted users. For a remote bundle, [pin the worker inventory and image](one.md#upgrade-from-03) along with the endpoint and entry digest. Native adapters running without a container have the execution account's OS rights. Restrict network destinations outside OrgKit.
 
 ## Recover a deployment
 
@@ -143,4 +143,4 @@ The following results come from controlled fixtures. No independent organization
 
 Run `npm run benchmark` to repeat a four-project synthetic check. One local Windows run with Node 25.2.1 measured 40 catalog requests at 264 ms median and 307 ms p95, 40 plans at 302 and 414 ms, four deployments including planning at 1,258 and 1,282 ms, 12 health checks at 634 and 706 ms, and eight locked reconciliations at 931 and 975 ms. The catalog is small and the workload uses local processes. These numbers establish a fixture baseline only.
 
-For a field trial, have publisher A provide the contract and vectors, publisher B implement it independently and operator C consume both using this guide. Record release digests, runner versions, interventions, denied operations, receiver counts, restore duration, missing records and the rollback result. Share only redacted findings with participant consent. Assess workload isolation, build evidence and sustained load independently before moving beyond a preview.
+For a field trial, have publisher A provide the contract and vectors, publisher B implement it independently and operator C consume both using this guide. Record release digests, runner versions, interventions, denied operations, receiver counts, restore duration, missing records and the rollback result. Share only redacted findings with participant consent. Assess workload isolation, build evidence and sustained load independently before expanding deployment.

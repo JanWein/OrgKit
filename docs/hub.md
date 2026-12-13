@@ -104,6 +104,14 @@ The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025
 
 An action requires an explicit provider `readOnly` grant to qualify for MCP. A contract declaring `effect: "write"` always excludes it. Direct Hub writes require both the `write` permission and `confirm` set to the exact action path in the invocation body. A client with those rights can supply the confirmation itself. Give agents a separate identity. Use [reviewed deliveries](preview.md#approve-one-delivery) to approve individual event payloads.
 
+## Project health and workload
+
+Open **Workspace operations → Metrics** or call `GET /v1/projects/{project}/metrics` with the `metrics` permission. The response includes the current `revision`, whether reconciliation is `paused`, persisted operation aggregates, and delivery counts grouped by status. A missing status means zero. Counts cover the project. Job details require separate action and delivery permissions.
+
+Each project serializes worker operations. At most 64 can be running or queued together. A full queue rejects more work. For a rejected write, check the last audit entry and current state before retrying. The `queue` fields reset on Hub restart. `depth` includes active work, `peak` is the maximum depth, `completed` counts finished requests through this queue and `waitMs` sums time spent waiting by requests that have started. Check failed jobs and paused projects first, then compare queue growth with operation durations. See the [workload test](../qualification/load.mjs).
+
+![Studio project activity and delivery status](operations.png)
+
 ## Reconciliation and recovery
 
 Reviews expire in five minutes, are consumed on execution and disappear on restart. The server checks revision, policy and plan again. A successful apply persists root, inputs and release lock as a new SQLite revision. Reapplying an older revision restores desired configuration. Data migration or backup restoration remains the operator's responsibility.

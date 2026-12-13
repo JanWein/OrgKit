@@ -1,6 +1,6 @@
 # Security
 
-OrgKit 0.3 is a public preview for evaluation. Use synthetic data. There is no independent security audit or production support commitment.
+Security fixes target the latest 1.x release. Test upgrades with synthetic data before using real records. The [verification suite](docs/acceptance.md) includes automated dependency and code checks. No independent human security audit or production support commitment accompanies this release.
 
 ## Report a problem
 
@@ -15,8 +15,7 @@ Include the affected release, relevant execution mode, expected behavior, observ
 * Keep standalone Studio on loopback. The team demo prints generated credentials that remain valid for the running service. Protect terminal logs and stop the launcher after use. Configured static credentials persist until rotated.
 * Use HTTPS, least-privilege credentials, separate storage and service accounts, restrictive network rules and independent audit retention. Do not mount publisher private keys into workers or Hub. Treat catalog metadata, adapter responses and event payloads as untrusted input to agents.
 * Use a dedicated test installation for `verify`. It invokes actual adapters and teardown. Keep signing keys, local policies, state and backups away from source control.
-
 * Treat a signed profile as a claim by the key holder. Verify key fingerprints independently. Check the complete bundle, runtime image and external dependencies. Remove compromised keys from every trust list and revoke affected artifact digests on Hub and workers.
 * Treat delivery approval as authorization to send the displayed data to the configured destination. Keep the route in review mode, verify receiver deduplication and pause dispatch before changing credentials or endpoints. Restrict access to the event database and snapshots. They contain data in clear text.
 
-Read [Operations](docs/operations.md), [Hub](docs/hub.md), [pilot controls](docs/preview.md) and [Design decisions](docs/architecture.md) for boundaries and recovery procedures.
+Read [Operations](docs/operations.md), [Hub](docs/hub.md), [deployment controls](docs/one.md) and [Design decisions](docs/architecture.md) for boundaries and recovery procedures.

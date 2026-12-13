@@ -32,6 +32,32 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 | Isolation | [Container test](../tests/container.js) runs a provider as a non-root user and checks interfaces and mounts on Linux in CI. |
 | Distribution quality | [CI](../.github/workflows/verify.yml) checks generated schemas, tests the release on Linux, packs the CLI and runs a deployment inside a read-only container. |
 
-The tests model independently maintained projects with separate keys and processes on one machine. They do not measure adoption by independent publishers, live SaaS tenant behavior, sustained production load, hostile multi-tenant isolation, high availability or disaster recovery. [Architecture decisions](architecture.md) describe those limits.
+## 1.0 qualification
 
-The [pilot protocol](preview.md#independent-trial) separates reproducible in-house results from independent validation. Run `npm run benchmark` for a short four-project measurement. No service level follows from that run.
+The [Verify workflow](../.github/workflows/verify.yml) runs separate jobs for the steps below. See the [tagged runs](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.0.0) for logs, timings and release evidence. No customer accounts or credentials are needed. The scripts provision synthetic data. Installing dependencies and downloading the pinned Nextcloud image require network access.
+
+| Check | Expected observation |
+| --- | --- |
+| [Interrupted apply](../tests/workflows.test.js) | Abort an event append after the producer writes, then lose the acknowledgment of a committed batch. Retry the original operation and check one stored event and one delivery. |
+| [Calendar integration](../qualification/caldav.py) | Run real Radicale and Nextcloud separately. A relay drops the response to a successful creation (201). A revoked credential returns 401. After rotation, another conditional creation returns 412. Read back the original task and count exactly one VTODO, even after teardown. |
+| [Upgrade and rollback](../qualification/upgrade.mjs) | Start 0.3.0 at commit `4438aa2`, change a contact and leave a delivery awaiting review. Compare lock, audit chain, edit and pending delivery in 1.0. Complete the delivery and open a separate unmodified backup with 0.3.0. |
+| [Recovery](../qualification/recovery.mjs) | The first hosted Linux runner makes a stopped checkpoint, resumes, edits again and simulates loss. A second runner checks the archive and backup digests and verifies that the boot IDs differ. It recovers the checkpoint edit, both event records and five healthy resources. The later edit is absent. Approve the outstanding task and check two distinct stored tasks. |
+| [Concurrent operations](../qualification/load.mjs) | Mix catalog access, planning, reconciliation, health checks, actions and events from two clients per project. Check row counts, isolation, errors and queue drainage. Report request counts, latency percentiles, event loop delay and peak sampled Hub RSS. |
+| [Supply chain](../.github/workflows/verify.yml) | Check package signatures and available npm attestations, npm advisories, pinned Python requirements with [pip-audit](https://github.com/pypa/pip-audit), workflow configuration with [zizmor](https://docs.zizmor.sh/usage/) and selected Python adapter rules with [Ruff](https://docs.astral.sh/ruff/rules/). A separate tag job attests the source ZIP and npm production inventory. |
+
+### Reproduce locally
+
+After `npm ci`, run the following in a fresh Python 3.12 virtual environment. The Nextcloud command requires a Docker daemon running Linux containers. The last line expects a separate 0.3.0 checkout with its own `npm ci` already completed.
+
+```sh
+python -m pip install -r qualification/requirements.txt
+python qualification/caldav.py radicale
+python qualification/caldav.py nextcloud
+npm run drill
+npm run qualify
+node qualification/upgrade.mjs ../OrgKit-0.3.0
+```
+
+The local drill uses the same machine. Only the two-job CI exercise checks a different Linux boot. The workload defaults to four projects and 180 seconds. Set `ORGKIT_LOAD_SECONDS` and `ORGKIT_LOAD_PROJECTS` to vary it. The test stops on assertion failure. It measures the selected runner at this concurrency. RSS covers the Hub process and excludes provider subprocesses.
+
+The [independent trial](preview.md#independent-trial) describes how outside publishers can record their own results. The fixtures model separate publishers under independent signing keys. The external calendar servers use upstream software with disposable accounts. No independent adoption, commercial tenant, hostile multi-tenant isolation, independent human security audit or continuous availability has been established. [Architecture decisions](architecture.md) describe the remaining limits.
