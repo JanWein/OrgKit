@@ -51,6 +51,13 @@ try {
   }
   await open()
   await page.getByText('Blueprint valid').waitFor()
+  // React Flow measures node handles and paints the wires after graph validation.
+  const checkConnections = async () => {
+    const edges = page.locator('.react-flow__edge')
+    await edges.nth(2).waitFor({ state: 'visible' })
+    assert.equal(await edges.count(), 3)
+  }
+  await checkConnections()
   await shots('studio')
   const details = resolve(base, 'details.json')
   await write(details, {
@@ -77,7 +84,8 @@ try {
     .first()
     .waitFor()
   await click('Close')
-  assert.equal(await page.locator('.react-flow__edge').count(), 3)
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await checkConnections()
   await page.getByLabel('Lifecycle stage').selectOption({ label: 'Lead' })
   await click('Deploy')
   await click('Confirm deployment')
