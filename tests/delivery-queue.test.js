@@ -141,6 +141,57 @@ test('first reconcile after an upgrade binds new events before an unchanged appl
   }
 })
 
+test('only untouched manual requests from the unique matching revision can be reviewed after upgrade', async (t) => {
+  const dir = await scratch(t)
+  const bindings = new Map([[rule.name, 'current']])
+  const q = jobs(dir, () => digest('actor'))
+  const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
+  try {
+    const insert = db.prepare("INSERT INTO jobs VALUES (?, '', ?, ?, 'event', ?, '{}', ?, ?, 0, '', ?)")
+    for (const [id, status, attempts, actor, old] of [
+      ['waiting', 'waiting', 0, '', rule],
+      ['approved', 'pending', 0, 'reviewer', rule],
+      ['retried', 'waiting', 1, '', rule],
+      ['byOther', 'waiting', 0, 'reviewer', rule],
+      ['changed', 'waiting', 0, '', { ...rule, attempts: 5 }],
+      ['automatic', 'pending', 0, '', { ...rule, approval: false }],
+      ['failed', 'failed', 2, 'reviewer', rule],
+    ])
+      insert.run(id, rule.name, digest(old), rule.invoke, status, attempts, actor)
+    const eligible = () =>
+      q
+        .list(scope, [rule])
+        .filter((job) => !job.obsolete)
+        .map((job) => job.id)
+    activateRoutes(dir, bindings, { verify: true })
+    assert.deepEqual(eligible(), [])
+    // No late adoption on a subsequent check or following a route change.
+    activateRoutes(dir, bindings, { verify: true, firstRevision: [rule] })
+    assert.deepEqual(eligible(), [])
+    db.exec('DELETE FROM workflow_routes')
+    activateRoutes(dir, bindings, { verify: true, firstRevision: [rule] })
+    assert.deepEqual(eligible(), ['waiting'])
+    assert.equal(q.list(scope, [rule]).find((job) => job.id === 'waiting').status, 'waiting')
+    assert.throws(() => q.decide('approved', 'approve', 'reviewer', scope, [rule]), /obsolete/)
+    q.decide('waiting', 'approve', 'reviewer', scope, [rule])
+    const calls = []
+    await q.deliver(
+      [rule],
+      {
+        invoke(...args) {
+          calls.push(args[4])
+        },
+      },
+      () => {},
+      scope,
+    )
+    assert.deepEqual(calls, ['waiting'])
+  } finally {
+    db.close()
+    q.close()
+  }
+})
+
 test('large inputs yield shorter pages without skipping a delivery', async (t) => {
   const dir = await scratch(t)
   activateRoutes(dir, new Map([[rule.name, 'stable']]))

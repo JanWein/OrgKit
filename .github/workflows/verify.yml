@@ -41,6 +41,14 @@ jobs:
           path: .orgkit/previous-v1
           persist-credentials: false
       - run: npm ci --prefix .orgkit/previous-v1 --omit=dev --ignore-scripts --no-fund && node qualification/upgrade-v1.mjs .orgkit/previous-v1
+      - name: Fetch the published 1.4.0 project workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JanWein/OrgKit
+          ref: fc57aa83228bbfa217b975fa8429d4d521331023
+          path: .orgkit/previous-project
+          persist-credentials: false
+      - run: npm ci --prefix .orgkit/previous-project --omit=dev --ignore-scripts --no-fund && node qualification/upgrade-project.mjs .orgkit/previous-project .
       - run: npm pack --ignore-scripts
       - run: docker build -t orgkit:verify .
       - name: Verify the isolated provider runner against a local image digest

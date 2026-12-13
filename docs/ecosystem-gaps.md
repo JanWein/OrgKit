@@ -102,6 +102,8 @@ Previously an approval could survive operator removal or a different resource be
 
 The [interruption exercise](../qualification/delivery-restart.mjs) stopped two CLI processes between requests on Windows. The same delivery completed with one approval, one POST and one GET. The [task adapter](task-receiver.md) also preserves the earliest check time across a lost response. The [Gitea exercise](commit-status.md) uses a controlled CI account to publish a pending result followed by success. Human review remains necessary when a branch or result changes. A controller-issued status cannot establish that an independent build actually ran.
 
+The first 0.3.0 upgrade run caught an overly broad restriction. A manual request awaiting its first decision lost eligibility on the original project revision. The [migration test](../tests/delivery-queue.test.js) now preserves only untouched manual requests matching the sole deployed revision at first verification. The original 0.3.0 test then passed with the edited record and isolated restore. In a separate [1.4.0 project upgrade](../qualification/upgrade-project.mjs), a previously approved notice could not be sent. A new commit and two new approvals produced a second ticket and exactly one notice. Both tickets remained after restart.
+
 ## Next evidence after 1.5
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.

@@ -28,7 +28,7 @@ function schema(db) {
 
 // Issue a new epoch when a route disappears or its concrete bindings change.
 // This runs under the paused project writer before apply can emit any events.
-export function activateRoutes(dir, bindings, { verify = false } = {}) {
+export function activateRoutes(dir, bindings, { verify = false, firstRevision = [] } = {}) {
   const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
   try {
     schema(db)
@@ -57,6 +57,20 @@ export function activateRoutes(dir, bindings, { verify = false } = {}) {
     }
     const remove = db.prepare('DELETE FROM workflow_routes WHERE name=?')
     for (const name of existing.keys()) remove.run(name)
+    if (verify && firstRevision.length) {
+      // Only a single deployed revision can identify the originating plan.
+      // Keep pristine requests awaiting a fresh human decision. Never carry
+      // forward an earlier approval, attempt, automatic action or changed rule.
+      const bind = db.prepare(
+        `UPDATE jobs SET signature=? WHERE name=? AND target=? AND signature=?
+         AND status='waiting' AND attempts=0 AND approver='' AND error='' AND due=0
+         AND NOT EXISTS (SELECT 1 FROM delivery_checks WHERE delivery_checks.id=jobs.id)`,
+      )
+      for (const rule of firstRevision) {
+        if (rule.approval === true && bindings.has(rule.name))
+          bind.run(signature(db, rule), rule.name, rule.invoke, digest(rule))
+      }
+    }
     db.exec('COMMIT')
   } finally {
     db.close()

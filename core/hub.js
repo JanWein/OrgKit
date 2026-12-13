@@ -109,7 +109,11 @@ function projectService(project, options, base, storage, log, principal) {
       digest(plan.workflows) === digest(desired.workflows || []),
       'Workflow changed. Review and apply the project again.',
     )
-    if (plan.workflows.length) activateRoutes(state, routeBindings(plan, catalog), { verify: true })
+    if (plan.workflows.length)
+      activateRoutes(state, routeBindings(plan, catalog), {
+        verify: true,
+        firstRevision: current()?.n === 1 ? plan.workflows : [],
+      })
     return plan
   }
   function reconcile(actor) {
