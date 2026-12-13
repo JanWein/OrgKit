@@ -1,0 +1,126 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "lab/review",
+  "version": "1.0.0",
+  "title": "Vom Commit zur Teamnachricht",
+  "description": "Erst den Commit prüfen, dann das Ticket und die Nachricht einzeln freigeben.",
+  "icon": "layers",
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "werkstatt"
+      }
+    },
+    "check": {
+      "use": "lab/local-check@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    },
+    "desk": {
+      "use": "forge/triage@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0",
+    "result": "forge/commit-status@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "desk.queue",
+    "channel": "desk.channel",
+    "result": "check.result"
+  },
+  "workflows": {
+    "review": {
+      "on": "check.result.passed",
+      "invoke": "desk.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify": {
+      "on": "desk.queue.created",
+      "invoke": "desk.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Enterprise",
+      "IT projects"
+    ],
+    "orgkit.domains": {
+      "forge/revision@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "project": "schema:identifier",
+          "commit": "schema:version"
+        },
+        "@id": "urn:example:engineering:revision",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:repository-owner"
+        }
+      },
+      "forge/queue@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "opened": "urn:example:issues:opened"
+        },
+        "@id": "urn:example:engineering:issues",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:project-lead"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:engineering:revision"
+        }
+      },
+      "forge/channel@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "messages": "urn:example:channel:messages",
+          "tickets": "urn:example:issues:opened"
+        },
+        "@id": "urn:example:engineering:channel",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:team-coordinator"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:engineering:issues"
+        }
+      },
+      "forge/commit-status@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "project": "schema:identifier",
+          "commit": "schema:version",
+          "creator": "schema:creator",
+          "context": "schema:name",
+          "state": "schema:status"
+        },
+        "@id": "urn:example:engineering:checks",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:quality-lead"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:engineering:revision"
+        }
+      }
+    }
+  }
+}

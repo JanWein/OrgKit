@@ -8,6 +8,8 @@ OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects ver
 
 **New in 1.5** · [Require a Gitea commit check](docs/commit-status.md) before requesting a ticket. [Follow longer tasks](docs/task-receiver.md), inspect the entire queue and withdraw future attempts. **Before upgrading**, [finish interrupted workflow applies and inspect open deliveries](docs/deliveries.md#upgrade-to-15). Older approvals cannot be reused.
 
+Try the [German project lab](examples/project-lab/README.md) with two local Git commits. A second implementation of the commit check reads a local test report. Reuse its signed project blueprint inside a company and make the two approval decisions yourself in a separate workspace.
+
 Publish [one contract, component or blueprint](docs/starter.md) from your own repository. The CLI can build a draft from an exact, verified release. It leaves keys and execution permissions with the publisher and operator.
 
 **IT and project delivery** · Connect a Git revision to a reviewed issue and a team notice using [Gitea and Matrix](docs/projects.md). Or explore [sales, access reviews and reporting](docs/office.md) across two departments. The default packs add 15 components, nine capabilities and ten blueprints. The optional Gitea check adds its own capability and component. Existing deployments keep their installed adapters and publisher keys.

@@ -104,9 +104,17 @@ The [interruption exercise](../qualification/delivery-restart.mjs) stopped two C
 
 The first 0.3.0 upgrade run caught an overly broad restriction. A manual request awaiting its first decision lost eligibility on the original project revision. The [migration test](../tests/delivery-queue.test.js) now preserves only untouched manual requests matching the sole deployed revision at first verification. The original 0.3.0 test then passed with the edited record and isolated restore. In a separate [1.4.0 project upgrade](../qualification/upgrade-project.mjs), a previously approved notice could not be sent. A new commit and two new approvals produced a second ticket and exactly one notice. Both tickets remained after restart.
 
+## Iteration 15 · Reuse the status contract outside Gitea
+
+The [1.5.0 release run](https://github.com/JanWein/OrgKit/actions/runs/49146517624) passed all 14 jobs. A separate main-branch run failed in the Matrix test account setup when the CLI expected a password argument. A generated password beginning with a dash reproduces that parsing failure. A [fresh run of the fixture](https://github.com/JanWein/OrgKit/actions/runs/49146517569/job/151186262643) passed. Subsequent exercises use hexadecimal values with the same 32 random bytes.
+
+The [project lab](../examples/project-lab/README.md) runs its own local read adapter with the Gitea reader's contract. A failed test and a pending observation produced no request. A successful test of the second commit led to one waiting review. A separate project used the signed blueprint as its engineering department and recorded a ticket and team message. The other project still had empty stores and an open review. A Windows browser run confirmed both decisions, the commit, the operating model and the result at 390 pixels. The operator assigns the root's domain model explicitly. This is a controlled exercise using two local publisher keys.
+
+The [during-write drill](deliveries.md#reproduce-the-interruption) interrupted the Hub after a local receiver committed the POST and before sending a response. On Windows the restored copy sent a second POST with the original key, then a GET. The receiver kept one effect. The exercise reuses the same host, policy, account mappings and receiver database.
+
 ## Next evidence after 1.5
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure how long a withdrawal takes to reach operators and how a restored site detects superseded policy. Seek independent security review before using untrusted native code.
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
-4. Rehearse a crash during a live external write and a restore with outstanding receipts. Confirm stale-lock recovery, receiver-side deduplication retention and the limits of withdrawal across administrative domains.
+4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.

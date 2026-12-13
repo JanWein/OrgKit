@@ -120,7 +120,8 @@ def run():
         git, gp = stack.enter_context(service(GITEA, 3000, "/api/v1/version",
             "-e", "GITEA__security__INSTALL_LOCK=true", "-e", "GITEA__database__DB_TYPE=sqlite3",
             "-e", "GITEA__service__DISABLE_REGISTRATION=true", "-e", "GITEA__server__DISABLE_SSH=true"))
-        password = secrets.token_urlsafe(32)
+        # A leading '-' in a random value can be parsed as a CLI option.
+        password = secrets.token_hex(32)
         docker("exec", "--user", "git", git, "gitea", "admin", "user", "create", "--username", USER,
                "--email", "orgkitlab@example.org", "--password", password, "--must-change-password=false")
         basic = "Basic " + base64.b64encode(f"{USER}:{password}".encode()).decode("ascii")
@@ -129,7 +130,7 @@ def run():
             "name": "trial", "scopes": ["read:repository", "write:issue", "read:user"]}, basic)["sha1"]
         repo = f"/api/v1/repos/{USER}/trial/"
         commit = request(gp, repo + "commits?limit=1", auth=basic)[0]["sha"]
-        mpw = secrets.token_urlsafe(32)
+        mpw = secrets.token_hex(32)
         docker("exec", matrix, "register_new_matrix_user", "http://localhost:8008", "-c",
                "/data/homeserver.yaml", "-u", USER, "-p", mpw, "--no-admin")
         matrix_token = request(mp, "/_matrix/client/v3/login", {"type": "m.login.password",

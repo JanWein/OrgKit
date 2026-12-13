@@ -1,0 +1,24 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "lab/local-check",
+  "version": "1.0.0",
+  "title": "Commit-Prüfung",
+  "description": "Liest den Prüfbericht für den ausgewählten Commit. Ein bestandener Test fordert die Freigabe des Tickets an.",
+  "icon": "workflow",
+  "provider": "lab/local-check",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "result": "forge/commit-status@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Git",
+      "Integration",
+      "IT projects",
+      "Local tools"
+    ]
+  }
+}

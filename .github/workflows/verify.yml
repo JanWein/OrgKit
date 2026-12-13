@@ -106,6 +106,9 @@ jobs:
       - run: npm ci --no-fund --ignore-scripts
       - run: node examples/it-kit/try.mjs
       - run: node qualification/delivery-restart.mjs
+      - run: node qualification/delivery-restart.mjs --during-post
+      - run: node --test examples/project-lab/adapter.test.mjs
+      - run: node examples/project-lab/start.mjs . --check
       - run: python3 qualification/projects.py
 
   checkpoint:
