@@ -14,6 +14,8 @@ This runs the [local Git project](../examples/project-transfer/README.md) with t
 
 ## Receive the sample without executing an adapter
 
+An organization can use [a current external denial list](revocation.md#try-the-git-project) with an older policy. Both pack and unpack enforce it, including on the approval pass. Keep checking imported copies when new notices arrive.
+
 Start in a trusted checkout after `npm ci` or in an unpacked runtime. Keep `../received-project` available as a **new** directory. The supplied [policy](../examples/project-transfer/sample/trust.json), keys and digest are suitable for reproducing this example only. Here the verified runtime is the trust anchor.
 
 ```sh

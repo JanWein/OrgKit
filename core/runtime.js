@@ -4,7 +4,7 @@ import { request } from './http.js'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { digest, ensure, exclusive, optional, write } from './io.js'
-import { authorize, workerCredential } from './compose.js'
+import { authorize, checkComponent, workerCredential } from './compose.js'
 import { conform } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
 
@@ -14,6 +14,19 @@ const remoteAddress = (grant) =>
     : null
 const resourceKey = (s) => digest([s.id, s.package, s.provider])
 const storageKey = (s) => s.localInstance || resourceKey({ ...s, id: s.storageId || s.id })
+function storedDigest(r) {
+  const remote = r.remote?.packageDigest
+  ensure(
+    r.packageDigest === undefined || remote === undefined || r.packageDigest === remote,
+    'Conflicting component digests',
+  )
+  return r.packageDigest ?? remote
+}
+function checkStoredComponent(policy, grant, r) {
+  const hash = storedDigest(r)
+  checkComponent(policy, grant, r.package, r.version, hash)
+  return hash
+}
 function matchResource(plan, resources, s) {
   const current = resources.find((r) => r.key === resourceKey(s))
   const prior = plan.moves?.[s.id]
@@ -61,14 +74,22 @@ const revision = (catalog, s) =>
     remoteAddress(catalog.policy.providers[s.provider]),
     Object.values(s.provides).map((ref) => catalog.packages.get(ref).sha256),
   ])
-function preview(catalog, plan, resources) {
+async function preview(catalog, plan, resources) {
   // An operation may replay saved events even after its dependencies change.
   // Bind the journal to the concrete endpoints behind the same workflow rules.
   const routeDigest = plan.workflows?.length ? digest([...routeBindings(plan, catalog)]) : undefined
   const current = new Map(resources.map((r) => [r.key, r]))
   const changed = new Set()
-  const changes = plan.steps.map((s) => {
+  const changes = []
+  for (const s of plan.steps) {
+    // Recheck even a previously composed plan before journaling a pending
+    // resource or invoking a provider for an earlier step.
+    const record = catalog.packages.get(s.package + '@' + s.version)
+    ensure(record?.manifest.provider === s.provider, 'Unavailable component or provider ' + s.package)
+    const grant = await authorize(catalog, s.provider, s.package)
+    checkComponent(catalog.policy, grant, s.package, s.version, record.sha256)
     const before = matchResource(plan, resources, s)
+    if (before) storedDigest(before)
     if (before?.operationId) {
       ensure(
         s.durableApply &&
@@ -86,7 +107,12 @@ function preview(catalog, plan, resources) {
       )
     }
     const source = transferSource(catalog, resources, s)
-    if (source) current.delete(source.key)
+    if (source) {
+      // The snapshot may use an adapter that is absent from the new composition.
+      const prior = await authorize(catalog, source.provider, source.package)
+      checkStoredComponent(catalog.policy, prior, source)
+      current.delete(source.key)
+    }
     if (before) current.delete(before.key)
     if (before?.storageId || before?.id !== s.id) {
       const storage = before ? storageKey(before) : resourceKey(s)
@@ -99,7 +125,7 @@ function preview(catalog, plan, resources) {
     const changedInput = Object.values(s.bindings).some((link) => changed.has(link.id))
     const update = before?.phase !== 'ready' || before.revision !== revision(catalog, s) || changedInput
     if (update) changed.add(s.id)
-    return {
+    changes.push({
       id: s.id,
       package: s.package,
       version: s.version,
@@ -117,8 +143,8 @@ function preview(catalog, plan, resources) {
             : update
               ? 'update'
               : 'check',
-    }
-  })
+    })
+  }
   const removed = [...current.values()].reverse()
   for (const r of removed)
     changes.push({
@@ -168,11 +194,7 @@ export function runtime(catalog, directory, subscriptions) {
   async function run(r, op, body = {}) {
     try {
       const grant = await authorize(catalog, r.provider, r.package)
-      if (grant.releases)
-        ensure(
-          grant.releases.includes(r.packageDigest ?? r.remote?.packageDigest),
-          'Component release denied',
-        )
+      const packageDigest = checkStoredComponent(catalog.policy, grant, r)
       const payload = {
         apiVersion: 'orgkit/provider-v1',
         op,
@@ -194,14 +216,16 @@ export function runtime(catalog, directory, subscriptions) {
             sha256: grant.sha256,
             destination: grant.destination,
             workerPin: grant.workerPin,
-            packageDigest: r.remote.packageDigest,
+            packageDigest,
             contracts: { ...r.contracts, ...r.remote.dependencies },
             bindings: r.remote.bindings,
           },
           25000,
         )
         ensure(result?.ok === true, 'Remote provider failed')
+        if (op === 'check-destroy') ensure(result.checked === 'destroy', 'Worker preflight required')
       } else {
+        ensure(op !== 'check-destroy', 'Remote worker required for preflight')
         const dir = resolve(directory, 'resources', storageKey(r))
         await mkdir(dir, { recursive: true, mode: 0o700 })
         result = await executeLocal(grant, payload, dir)
@@ -211,8 +235,19 @@ export function runtime(catalog, directory, subscriptions) {
       throw new Error(r.id + ' ' + op + ': ' + e.message)
     }
   }
-  async function checkRemovals(targets) {
-    for (const r of targets) await authorize(catalog, r.provider, r.package)
+  async function checkRemovals(targets, prune = false) {
+    const remote = []
+    for (const r of targets) {
+      const grant = await authorize(catalog, r.provider, r.package)
+      // Protected pruning only archives the record. Explicit destroy still executes code.
+      if (prune && grant.retainOnPrune?.includes(r.package)) continue
+      checkStoredComponent(catalog.policy, grant, r)
+      if (grant.runner === 'remote') remote.push(r)
+    }
+    // Guarded deployments require a supporting worker. Never downgrade a
+    // failed check to execution. The worker checks again on actual destroy.
+    if (process.env.ORGKIT_REVOCATIONS !== undefined)
+      for (const r of remote) await run(r, 'check-destroy')
   }
   async function retain(r) {
     const file = resolve(directory, 'retained.json')
@@ -233,6 +268,7 @@ export function runtime(catalog, directory, subscriptions) {
   }
   async function allowedActions(r) {
     const grant = await authorize(catalog, r.provider, r.package)
+    checkStoredComponent(catalog.policy, grant, r)
     const allowed = []
     for (const [port, contract] of Object.entries(r.provides)) {
       const record = catalog.packages.get(contract)
@@ -252,19 +288,19 @@ export function runtime(catalog, directory, subscriptions) {
   }
   return {
     async plan(plan) {
-      const { changes, review, removed } = preview(catalog, plan, await load())
-      await checkRemovals(removed)
+      const { changes, review, removed } = await preview(catalog, plan, await load())
+      await checkRemovals(removed, true)
       return { ...plan, changes, review }
     },
     apply(plan, { prune = false, review } = {}) {
       return serialized(async (resources) => {
         ensure(!plan.workflows?.length || subscriptions, 'Deploy workflows through an authorized Hub')
-        const proposed = preview(catalog, plan, resources)
+        const proposed = await preview(catalog, plan, resources)
         if (proposed.changes.some((c) => ['move', 'transfer'].includes(c.operation)))
           ensure(review, 'Migration requires reviewed approval')
         if (review) ensure(review === proposed.review, 'Deployment changed. Review the plan again.')
         ensure(prune || !proposed.removed.length, 'Removals require --prune after reviewing plan')
-        await checkRemovals(proposed.removed)
+        await checkRemovals(proposed.removed, prune)
         const outputs = new Map(),
           reports = [],
           ordered = []
@@ -420,9 +456,11 @@ export function runtime(catalog, directory, subscriptions) {
         return results
       })
     },
-    destroy() {
+    destroy({ beforeRemove } = {}) {
       return serialized(async (resources) => {
         await checkRemovals(resources)
+        // Keep the same resource set locked from authorization through the first side effect.
+        if (beforeRemove) await beforeRemove()
         return remove(resources, [...resources].reverse())
       })
     },

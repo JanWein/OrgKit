@@ -8,7 +8,8 @@ import { hubSchema, identityVerifier, approvalPin } from './identity.js'
 import { ledger } from './ledger.js'
 import { listen, jsonBody } from './http.js'
 import { openCatalog, cacheSelections } from './registry.js'
-import { validatePolicy, validateManifest } from './schema.js'
+import { validateManifest } from './schema.js'
+import { loadPolicy, separateBaseline } from './baseline.js'
 import { compose } from './compose.js'
 import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
@@ -80,7 +81,7 @@ function projectService(project, options, base, storage, log, principal) {
   const cache = resolve(state, 'verified')
   async function load(offline = false, lock) {
     const catalog = offline
-      ? { base: dirname(policy), policy: validatePolicy(await read(policy)) }
+      ? { base: dirname(policy), policy: await loadPolicy(policy) }
       : await openCatalog(policy, lock, cache)
     if (!options.trustedLocal)
       for (const grant of Object.values(catalog.policy.providers))
@@ -243,12 +244,17 @@ function projectService(project, options, base, storage, log, principal) {
       )
       tickets.delete(data.review)
       return audit(actor, destroy ? 'destroy' : 'apply', ticket.actor + '@' + data.review, async () => {
-        // A crash cannot reactivate the last desired revision over a partially applied one.
-        log.pause(project, 'Deployment interrupted or incomplete')
-        activateRoutes(state, routeBindings(plan, catalog))
-        const result = destroy
-          ? { removed: await engine.destroy() }
-          : await engine.apply(plan, { review: ticket.review, prune })
+        // Pause only after local authorization, before any changes can be partially applied.
+        const begin = () => {
+          log.pause(project, 'Deployment interrupted or incomplete')
+          activateRoutes(state, routeBindings(plan, catalog))
+        }
+        let result
+        if (destroy) result = { removed: await engine.destroy({ beforeRemove: begin }) }
+        else {
+          begin()
+          result = await engine.apply(plan, { review: ticket.review, prune })
+        }
         if (result.resources) result.resources = result.resources.map(({ directory, ...r }) => r)
         return { ...result, revision: log.save(project, actor, desired || null) }
       })
@@ -538,6 +544,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
   const base = dirname(resolve(file))
   const authenticate = await identityVerifier(config, base)
   const storage = resolve(base, config.storage)
+  await separateBaseline([storage], true)
   await mkdir(storage, { recursive: true, mode: 0o700 })
   const leader = await acquire(storage, standby, signal, onWaiting)
   let log

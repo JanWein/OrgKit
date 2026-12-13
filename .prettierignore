@@ -19,3 +19,5 @@ spec/statement.schema.json
 spec/mapping.schema.json
 spec/dependencies.schema.json
 spec/transfer.schema.json
+spec/revocation.schema.json
+spec/revocations.schema.json

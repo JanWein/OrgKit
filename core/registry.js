@@ -4,6 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import semver from 'semver'
+import { fingerprint, publicFingerprint } from './publisher.js'
+import { loadPolicy } from './baseline.js'
 import { ensure, exclusive, MAX_BYTES, optional, parse, pretty, read, sha, write } from './io.js'
 import { validateManifest, validatePolicy } from './schema.js'
 import { bounded, request, secret as registrySecret } from './http.js'
@@ -11,29 +13,7 @@ import { bounded, request, secret as registrySecret } from './http.js'
 export const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
 const refOf = (m) => m.name + '@' + m.version
-export const fingerprint = (key) => sha(key.export({ type: 'spki', format: 'der' }))
-export function publicFingerprint(bytes) {
-  const expected = 'Expected one PEM-encoded Ed25519 public key (SPKI)'
-  ensure(bytes.length <= 4096, expected)
-  const pem = bytes.toString('utf8').trim().replaceAll('\r\n', '\n')
-  // createPublicKey also accepts private keys and ignores trailing PEM objects.
-  const match = /^-----BEGIN PUBLIC KEY-----\n([A-Za-z0-9+/\n]+={0,2})\n-----END PUBLIC KEY-----$/.exec(
-    pem,
-  )
-  ensure(match, expected)
-  let key
-  try {
-    key = createPublicKey(pem)
-  } catch {
-    throw new Error(expected)
-  }
-  ensure(key.asymmetricKeyType === 'ed25519', expected)
-  ensure(
-    key.export({ type: 'spki', format: 'der' }).toString('base64') === match[1].replaceAll('\n', ''),
-    expected,
-  )
-  return fingerprint(key)
-}
+export { fingerprint, publicFingerprint }
 export async function publisherKeys(base, source) {
   const load = async (path, pin) => {
     const bytes = await readFile(resolve(base, path))
@@ -204,15 +184,20 @@ async function retrieve(base, source, file) {
 // untrusted, including on a second read. Check signatures against today's policy.
 export async function openCatalog(policyPath, lock, cacheDir) {
   const base = dirname(resolve(policyPath))
-  const policy = validatePolicy(await read(policyPath))
+  const policy = await loadPolicy(policyPath)
   return readCatalog(base, policy, lock, cacheDir)
+}
+
+// Keep the worker's grant and package checks on the same policy snapshot.
+export function workerCatalog(base, policy, selections) {
+  return readCatalog(base, policy, { selections })
 }
 
 // Inspect just one already-approved source. Only release references from the
 // signed listing are requested. Never follow its advertised registry address.
 export async function mirrorSource(policyPath, namespace, snapshot, signer) {
   const base = dirname(resolve(policyPath))
-  const source = validatePolicy(await read(policyPath)).sources[namespace]
+  const source = (await loadPolicy(policyPath)).sources[namespace]
   ensure(source, 'Publisher is missing from operator policy')
   const [key] = await publisherKeys(base, source)
   ensure(fingerprint(key) === signer, 'Current publisher key required for export')

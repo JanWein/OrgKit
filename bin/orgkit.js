@@ -3,7 +3,8 @@ import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
-import { validateManifest, validatePolicy } from '../core/schema.js'
+import { validateManifest } from '../core/schema.js'
+import { checkRevocations, loadPolicy, recordRevocations } from '../core/baseline.js'
 import {
   openCatalog,
   keygen,
@@ -55,6 +56,8 @@ const help = `OrgKit • Enterprise as Code
   orgkit resign-snapshot <listing.json> <new-directory> --policy <approved> --key <new.private> [--review <digest>]
   orgkit rotate-publisher <listing.json> <fingerprint> <new-policy> --policy <existing> [--until <utc>] [--mirror] [--review <digest>]
   orgkit revoke <file.json> <new-policy> --policy <existing> [--review <digest>]
+  orgkit record-revocations <notice.json> <absolute-file> --policy <file> [--previous-key <fingerprint>] [--review <digest>]
+  orgkit check-revocations --policy <file>    inspect ORGKIT_REVOCATIONS against this policy
   orgkit bundle <name> <version> <build-dir> <registry> --key <private.key> --provenance <file>
   orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>] [--replace]
   orgkit backup <stores.json> <new-directory>
@@ -99,6 +102,7 @@ async function main() {
           'port',
           'key',
           'public-key',
+          'previous-key',
           'policy',
           'state',
           'input',
@@ -145,6 +149,10 @@ async function main() {
   )
   ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
   ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter')
+  ensure(
+    v['previous-key'] === undefined || cmd === 'record-revocations',
+    'Use --previous-key with record-revocations',
+  )
   ensure(v.adapter === undefined || cmd === 'pack-blueprint', 'Use --adapter with pack-blueprint')
   ensure(v.sha256 === undefined || cmd === 'unpack-blueprint', 'Use --sha256 with unpack-blueprint')
   switch (cmd) {
@@ -165,7 +173,7 @@ async function main() {
       return unpackBlueprint(v.policy, a, b, v.sha256, v.review)
     }
     case 'pin': {
-      const grant = validatePolicy(await read(v.policy)).providers[a]
+      const grant = (await loadPolicy(v.policy)).providers[a]
       ensure(grant && grant.runner !== 'remote', 'Choose a local worker provider')
       return { provider: a, workerPin: executionPin(grant) }
     }
@@ -209,6 +217,15 @@ async function main() {
       const { rotatePublisher } = await import('../core/rotation.js')
       return rotatePublisher(v.policy, a, b, c, { until: v.until, mirror: v.mirror, review: v.review })
     }
+    case 'record-revocations':
+      ensure(
+        a && b && !c && v.policy,
+        'Use record-revocations <notice.json> <absolute-file> --policy <file>',
+      )
+      return recordRevocations(v.policy, a, b, v.review, v['previous-key'])
+    case 'check-revocations':
+      ensure(!a && v.policy && v.review === undefined, 'Use check-revocations --policy <file>')
+      return checkRevocations(v.policy)
     case 'revoke': {
       ensure(a && b && v.policy && !c, 'Use revoke <file.json> <new-policy> --policy <existing>')
       const { revoke } = await import('../core/revocation.js')
@@ -343,7 +360,7 @@ async function main() {
     return
   }
   if (cmd === 'destroy' || cmd === 'status' || cmd === 'events') {
-    const engine = runtime({ base, policy: validatePolicy(await read(policy)) }, state)
+    const engine = runtime({ base, policy: await loadPolicy(policy) }, state)
     if (cmd === 'events') return engine.events(Number(a || 0))
     if (cmd === 'destroy') {
       ensure(v.yes, 'Confirm destroy with --yes')

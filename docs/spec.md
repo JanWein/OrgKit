@@ -99,6 +99,16 @@ The [policy schema](../spec/policy.schema.json) supports optional operator-side 
 
 See the [rotation procedure](rotation.md) and [controlled tests](../tests/rotation.test.js).
 
+### Optional revocation baseline
+
+The [notice](../spec/revocation.schema.json) identifies one publisher by namespace and current Ed25519 SPKI fingerprint. Each `revoked` entry is the lowercase hexadecimal SHA-256 of the original signed manifest bytes. Reject duplicate members and repeated digests. A notice alone grants no authority.
+
+The [operator file](../spec/revocations.schema.json) is a strict object with `apiVersion` equal to `orgkit/revocations-v1` and `publishers` containing 1–100 notices, one per namespace. Field order is `apiVersion` then `publishers`. Within each notice use `namespace`, `fingerprint`, `revoked` in that order. Encode UTF-8 without BOM, in the exact representation of `JSON.stringify(value, null, 2)` followed by one LF. Retain the given array order. The file digest covers these exact bytes. Reject other encodings, duplicate namespaces and files larger than 5 MiB. The [command](revocation.md#operate-and-recover) preserves prior denials through additions and reviewed key changes.
+
+Only the process operator selects this file. For each matching source verify the actual current public key, require any existing fingerprint to agree, bind the key, reject unrestricted previous keys and union the two denial lists. Reject more than 512 distinct values in a namespace. A guarded namespace referenced by an adapter origin or provider package must have a source. Other unrelated namespaces may be absent. Reject missing or invalid configured files. Never silently fall back to the raw policy.
+
+For status and removal, check each recorded component digest against source denials, exact snapshot reference and provider release restrictions where present. Missing or conflicting required digests fail. Verify the adapter independently. A guarded client also requires the [remote teardown check](providers.md#remote-teardown-checks). Readers predating 1.7 ignore the environment setting.
+
 ### Other extensions
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.

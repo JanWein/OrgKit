@@ -4,7 +4,8 @@ import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { blueprintClosure } from './closure.js'
 import { bounded } from './http.js'
-import { digest, ensure, MAX_BYTES, parse, pretty, read, sha } from './io.js'
+import { digest, ensure, MAX_BYTES, parse, pretty, sha } from './io.js'
+import { loadPolicy } from './baseline.js'
 import { dependencies } from './pins.js'
 import { fingerprint, transferCatalog } from './registry.js'
 import { validatePolicy } from './schema.js'
@@ -84,7 +85,7 @@ function inspectTransfer(catalog, doc, bytes, operation, destination) {
 
 export async function packBlueprint(policyFile, root, destination, adapters = [], review) {
   const base = dirname(resolve(policyFile))
-  const policy = validatePolicy(await read(policyFile))
+  const policy = await loadPolicy(policyFile)
   const selected = adaptersSchema.parse(adapters).sort()
   ensure(ordered(selected), 'Duplicate adapter')
   // Only contact approved publishers of the requested root and its pins.
@@ -180,7 +181,7 @@ export async function unpackBlueprint(policyFile, file, destination, sha256, rev
     ensure(Buffer.from(item.bytes, 'base64').toString('base64') === item.bytes, 'Invalid transfer bytes')
     records.set(refOf(item), item)
   }
-  const policy = validatePolicy(await read(policyFile))
+  const policy = await loadPolicy(policyFile)
   const catalog = await transferCatalog(
     dirname(resolve(policyFile)),
     policy,

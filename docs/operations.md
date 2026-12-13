@@ -50,6 +50,10 @@ The engine journals pending operations in `state.json` before calling providers.
 
 ## Consistent backups
 
+From 1.7, `orgkit/backup-v1` also authenticates empty leaf directories required by applications such as the report archive. `emptyDirectories` maps each store to a sorted array of slash-separated relative paths. The original `stores` file inventories and package pins retain their meaning. New readers accept legacy backups. Earlier writers omitted empty directories and earlier readers can ignore the new field. After restoring with either, check application-specific directories and permissions before enabling writes.
+
+Configure [external denials](revocation.md#operate-and-recover) independently of the checkpoint. With `ORGKIT_REVOCATIONS` set, backup and restore reject a list inside a participating tree. Hub and worker also check separation from their mutable storage and validate the file at startup. Verify every policy with `check-revocations` before resuming. Keep the current list and receipt in a separately protected recovery location.
+
 Stop all writers, including standby services, CLI automation and operators. Use [backup and restore](preview.md#recover-a-deployment) on the actual storage roots. The backup command takes exclusive SQLite leases on existing `leader.sqlite` and `.orgkit-worker.sqlite` files for the copy. A busy service root causes the backup to fail. Do not remove the lease files. Older versions, direct file writes, stores below the specified roots and external services may lack these locks. Coordinate those copies separately.
 
 Keep the digest separate from the backup. Retain all [upgrade and rollback materials](one.md#upgrade-from-03), including approved bundles and configuration. Before switching traffic, reconcile any effects recorded by receivers after the checkpoint. Run `npm run drill` to see the expected loss of one deliberately late edit in a disposable deployment.

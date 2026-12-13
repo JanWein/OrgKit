@@ -4,26 +4,20 @@ import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 import { bounded } from './http.js'
 import { digest, ensure, parse, pretty, read, sha } from './io.js'
-import { fingerprint, publisherKeys } from './registry.js'
+import { publicFingerprint } from './publisher.js'
 import { validatePolicy } from './schema.js'
 
 const hex = z.string().regex(/^[a-f0-9]{64}$/)
-const request = z.strictObject({
+export const requestSchema = z.strictObject({
   namespace: z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),
   fingerprint: hex,
   revoked: z.array(hex).min(1).max(512),
 })
 
-// Inspect local policy records only. A revocation must still be possible when the
-// registry is offline or the installed code can no longer be trusted to run.
-export async function revoke(policy, file, destination, approval) {
-  ensure(policy && file && destination, 'Use revoke <file.json> <new-policy> --policy <old-policy>')
+export async function readRevocation(policy, file) {
   const base = dirname(resolve(policy))
-  const output = resolve(destination)
-  ensure(dirname(output) === base, 'Keep new policy beside original')
-  ensure(output !== resolve(policy) && output !== resolve(file), 'Choose a new policy file')
   const bytes = await bounded(createReadStream(file))
-  const parsed = request.safeParse(parse(bytes, 'Revocation request'))
+  const parsed = requestSchema.safeParse(parse(bytes, 'Revocation request'))
   // No valid field name or value contains a colon. Reject duplicate members
   // even when a JSON parser would silently keep only the last occurrence.
   ensure(
@@ -36,19 +30,21 @@ export async function revoke(policy, file, destination, approval) {
   ensure(Object.hasOwn(current.sources, namespace), 'Unknown publisher namespace')
   const source = current.sources[namespace]
   // A retired key file can already be unavailable during an incident.
-  const [key] = await publisherKeys(base, {
-    publicKey: source.publicKey,
-    fingerprint: source.fingerprint ?? parsed.data.fingerprint,
-  })
-  const signer = fingerprint(key)
+  const key = await bounded(createReadStream(resolve(base, source.publicKey)), 4096)
+  const signer = publicFingerprint(key)
+  ensure(
+    !source.fingerprint || source.fingerprint === signer,
+    'Publisher key differs from approved fingerprint',
+  )
   ensure(parsed.data.fingerprint === signer, 'Current publisher fingerprint required')
-  const existing = new Set(source.revoked)
-  const additions = revoked.filter((hash) => !existing.has(hash))
-  ensure(additions.length, 'No additional revocations')
-  const totalRevoked = existing.size + additions.length
-  ensure(totalRevoked <= 512, 'Too many revoked releases for this namespace')
+  return { namespace, signer, current, source, revoked, bytes }
+}
 
-  const added = new Set(additions)
+// Inspect local policy records only. A revocation must still be possible when the
+// registry is offline or the installed code can no longer be trusted to run.
+export function impact(current, namespace, denied) {
+  const source = current.sources[namespace]
+  const added = new Set(denied)
   const affectedReferences = Object.entries(source.snapshot || {})
     .filter(([, hash]) => added.has(hash))
     .map(([ref, sha256]) => ({ ref, sha256 }))
@@ -64,6 +60,20 @@ export async function revoke(policy, file, destination, approval) {
     if (adapter || components.length)
       affectedGrants.push({ provider, ...(adapter && { adapter: grant.origin.release }), components })
   }
+  return { affectedReferences, affectedGrants }
+}
+
+export async function revoke(policy, file, destination, approval) {
+  ensure(policy && file && destination, 'Use revoke <file.json> <new-policy> --policy <old-policy>')
+  const output = resolve(destination)
+  ensure(dirname(output) === dirname(resolve(policy)), 'Keep new policy beside original')
+  ensure(output !== resolve(policy) && output !== resolve(file), 'Choose a new policy file')
+  const { namespace, signer, current, source, revoked, bytes } = await readRevocation(policy, file)
+  const existing = new Set(source.revoked)
+  const additions = revoked.filter((hash) => !existing.has(hash))
+  ensure(additions.length, 'No additional revocations')
+  const totalRevoked = existing.size + additions.length
+  ensure(totalRevoked <= 512, 'Too many revoked releases for this namespace')
   const previousPolicy = digest(current)
   source.revoked = [...existing, ...additions]
   const summary = {
@@ -77,8 +87,7 @@ export async function revoke(policy, file, destination, approval) {
     additions,
     alreadyRevoked: revoked.filter((hash) => existing.has(hash)),
     totalRevoked,
-    affectedReferences,
-    affectedGrants,
+    ...impact(current, namespace, additions),
     providerGrantsAdded: 0,
   }
   const review = digest(summary)

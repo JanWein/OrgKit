@@ -1,25 +1,26 @@
 import { resolve, dirname } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { storageLease } from './artifacts.js'
-import { authorize, compatible } from './compose.js'
-import { digest, ensure, exclusive, read, MAX_BYTES } from './io.js'
+import { authorize, checkComponent, compatible } from './compose.js'
+import { digest, ensure, exclusive, optional, read, write, MAX_BYTES } from './io.js'
 import { listen, bearer, secret, matches, jsonBody } from './http.js'
-import { openCatalog, executionPin } from './registry.js'
-import { configure, conform, validatePolicy } from './schema.js'
+import { workerCatalog, executionPin } from './registry.js'
+import { configure, conform } from './schema.js'
+import { loadPolicy, separateBaseline } from './baseline.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
 import { accessTokens } from './access.js'
 
-async function checkRequest(file, grant, message) {
+async function checkRequest(base, policy, grant, message) {
   const { request: r, provider, packageDigest, contracts } = message
-  if (grant.releases) ensure(grant.releases.includes(packageDigest), 'Worker component release denied')
-  if (r.op === 'destroy' || r.op === 'status') return
+  checkComponent(policy, grant, r.package, r.version, packageDigest)
+  if (r.op === 'destroy' || r.op === 'check-destroy' || r.op === 'status') return
   const selections = Object.fromEntries(
     Object.entries({ ...contracts, [r.package + '@' + r.version]: packageDigest }).map(
       ([ref, sha256]) => [ref, { version: ref.split('@')[1], sha256 }],
     ),
   )
-  const catalog = await openCatalog(file, { selections })
+  const catalog = await workerCatalog(base, policy, selections)
   const record = catalog.packages.get(r.package + '@' + r.version)
   ensure(
     record?.sha256 === packageDigest && record?.manifest.provider === provider,
@@ -126,6 +127,7 @@ export async function worker(file) {
   ensure(config.apiVersion === 'orgkit/worker-v1', 'Expected worker-v1 configuration')
   const authenticate = await workerClients(config, base)
   const workspace = resolve(base, config.storage)
+  await separateBaseline([workspace], true)
   await mkdir(workspace, { recursive: true, mode: 0o700 })
   const lease = await storageLease(resolve(workspace, '.orgkit-worker.sqlite'))
   try {
@@ -151,6 +153,7 @@ export async function worker(file) {
         snapshot: ['port', 'contract'],
         invoke: ['port', 'action', 'input', 'delivery'],
         destroy: [],
+        'check-destroy': [],
         status: [],
       }
       ensure(
@@ -160,7 +163,7 @@ export async function worker(file) {
           ),
         'Unexpected operation or request field',
       )
-      const policy = validatePolicy(await read(client.policy))
+      const policy = await loadPolicy(client.policy)
       const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package)
       if (r.operationId !== undefined)
         ensure(
@@ -173,9 +176,15 @@ export async function worker(file) {
       ensure(message.destination === grant.destination, 'Worker destination mismatch')
       if (grant.inventory || message.workerPin)
         ensure(message.workerPin === executionPin(grant), 'Worker execution pin mismatch')
-      await checkRequest(client.policy, grant, message)
-      const dir = resolve(base, config.storage, digest([client.id, instance, provider, r.package, r.id]))
-      const result = await exclusive(resolve(dir, '.operation.lock'), () => executeLocal(grant, r, dir))
+      await checkRequest(dirname(client.policy), policy, grant, message)
+      const key = digest([client.id, instance, provider, r.package, r.id])
+      const dir = resolve(workspace, key)
+      const file = resolve(workspace, '.orgkit-component-' + key + '.json')
+      const result = await exclusive(resolve(dir, '.operation.lock'), async () => {
+        await bindComponent(file, dirname(client.policy), policy, message)
+        if (r.op === 'check-destroy') return { ok: true, checked: 'destroy' }
+        return executeLocal(grant, r, dir)
+      })
       return send(200, result)
     })
     server.once('close', () => lease.close())
@@ -184,4 +193,39 @@ export async function worker(file) {
     lease.close()
     throw e
   }
+}
+
+async function bindComponent(file, base, policy, { request: r, provider, packageDigest }) {
+  if (r.op === 'apply') {
+    // Record the verified target before the first effect, including partial applies.
+    ensure(typeof r.version === 'string', 'Invalid worker component version')
+    return write(file, { version: r.version, packageDigest })
+  }
+  const prior = await optional(file).catch(() => {
+    throw new Error('Unreadable worker component binding')
+  })
+  if (prior !== undefined) {
+    ensure(
+      typeof prior?.version === 'string' &&
+        prior.version === r.version &&
+        typeof prior.packageDigest === 'string' &&
+        prior.packageDigest === packageDigest,
+      'Worker component binding mismatch',
+    )
+    return
+  }
+  // Legacy resources have no binding. Invoke and snapshot already checked the catalog.
+  const source = policy.sources[r.package.split('/')[0]]
+  if (!source?.revoked?.length || r.op === 'invoke' || r.op === 'snapshot') return
+  ensure(typeof r.version === 'string', 'Missing worker component version')
+  const ref = r.package + '@' + r.version
+  if (source.snapshot?.[ref] === packageDigest) return
+  const catalog = await workerCatalog(base, policy, {
+    [ref]: { version: r.version, sha256: packageDigest },
+  })
+  const record = catalog.packages.get(ref)
+  ensure(
+    record?.sha256 === packageDigest && record?.manifest.provider === provider,
+    'Worker package mismatch',
+  )
 }

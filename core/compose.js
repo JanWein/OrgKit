@@ -89,6 +89,21 @@ export async function authorize(catalog, provider, name) {
   return { ...grant, file, secretFiles }
 }
 
+// Status and teardown can be offline. Check the component's own namespace
+// and recorded manifest digest, independently of the adapter's origin.
+export function checkComponent(policy, grant, name, version, packageDigest) {
+  const source = policy.sources[name.split('/')[0]]
+  if (!grant.releases && !source?.snapshot && !source?.revoked?.length) return
+  ensure(
+    typeof packageDigest === 'string' && /^[a-f0-9]{64}$/.test(packageDigest),
+    'Missing or invalid component digest',
+  )
+  ensure(!source?.revoked?.includes(packageDigest), 'Revoked component release')
+  if (source?.snapshot)
+    ensure(source.snapshot[name + '@' + version] === packageDigest, 'Component outside snapshot')
+  if (grant.releases) ensure(grant.releases.includes(packageDigest), 'Component release denied')
+}
+
 function resolveInputs(values = {}, parent) {
   return Object.fromEntries(
     Object.entries(values).map(([k, v]) => {
@@ -170,8 +185,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
 
     if (m.kind === 'Component') {
       const grant = await authorize(catalog, m.provider, m.name)
-      if (grant.releases)
-        ensure(grant.releases.includes(catalog.packages.get(ref).sha256), 'Component release denied')
+      checkComponent(catalog.policy, grant, m.name, m.version, catalog.packages.get(ref).sha256)
       providers[m.provider] = executionPin(grant)
       steps.push({
         id,

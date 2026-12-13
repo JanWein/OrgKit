@@ -109,6 +109,7 @@ jobs:
       - run: node qualification/delivery-restart.mjs --during-post
       - run: node --test examples/project-lab/adapter.test.mjs
       - run: node examples/project-lab/start.mjs . --check
+      - run: node qualification/withdrawal.mjs
       - run: python3 qualification/projects.py
 
   checkpoint:

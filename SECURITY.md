@@ -10,6 +10,8 @@ Include the affected release, relevant execution mode, expected behavior, observ
 
 ## Before running a contribution
 
+For 1.7 deployments, follow the [withdrawal and recovery guide](docs/revocation.md) before resuming from a checkpoint. Preserve approved release denials outside deployment storage and verify their current digest separately. Earlier readers ignore this setting. Replace compromised keys and review all affected permissions independently.
+
 * Verify the publisher key out of band. Review permissions, adapter entry file, imports, external destinations and every data flow. Keep accepted locks and tested backups. A registry can hide or replay valid old releases.
 * Isolate native code by trust domain. A scoped bearer credential protects a network operation. It cannot contain a malicious process running as the same OS user.
 * Keep standalone Studio on loopback. The team demo prints generated credentials that remain valid for the running service. Protect terminal logs and stop the launcher after use. Configured static credentials persist until rotated.
