@@ -75,6 +75,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           canSelectOutputs: true,
           canModel: true,
           canPrepare: true,
+          canDraftAdapter: true,
         })
       }
       if (
@@ -89,6 +90,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/recommend',
           '/api/model',
           '/api/prepare',
+          '/api/draftadapter',
         ].includes(url)
       ) {
         if (
@@ -104,6 +106,10 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           return send(200, validateManifest(data.root))
         }
         const catalog = await openCatalog(policy)
+        if (url === '/api/draftadapter') {
+          const { draftAdapter } = await import('./adapter-starter.js')
+          return send(200, await draftAdapter(catalog, data))
+        }
         const engine = runtime(catalog, state)
         if (url === '/api/status') return send(200, await engine.status())
         const saved = resolve(state, 'studio-lock.json')

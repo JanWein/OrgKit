@@ -6,6 +6,7 @@ Use `orgkit starter` when you own just one part of a design. A contract publishe
 | --- | --- | --- |
 | `capability` | Omit the flag | A nonempty string contract to edit |
 | `component` | Exact value-only Capability | A typed component and a stateless Node adapter |
+| [`adapter`](adapter-starter.md) | Exact Capability or Component | An editable Node.js or Python project including action and event routing and verified contract definitions |
 | `blueprint` | Exact Component or Blueprint with exported values | A wrapper with forwarded inputs, parent bindings and exported ports |
 
 Each command requires a fresh directory with an existing parent. It writes one checked v1 manifest at version `1.0.0`, a README and Git settings. For a dependency, the command reads the catalog in `--policy`, verifies the release and records its SHA-256 and signing key fingerprint in the README. A range like `@^1.0.0` is rejected. Generation never publishes, creates keys, changes policy or runs adapter code.

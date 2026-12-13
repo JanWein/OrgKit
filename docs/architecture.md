@@ -1,6 +1,6 @@
 # Design decisions and research
 
-Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md) and [withdrawals during recovery](decisions/0008-withdrawal-recovery.md).
+Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md) and [adapter generation](decisions/0009-adapter-starter.md).
 
 OrgKit tests one proposition. A consumer should be able to combine a new publisher's business capability with an existing application, without a platform release. To test that proposition, the resolver, execution policy, registry and editor have separate inputs.
 

@@ -28,6 +28,7 @@ const permissions = {
   recommend: 'plan',
   model: 'plan',
   prepare: 'plan',
+  draftadapter: 'plan',
   apply: 'deploy',
   proposals: 'deploy',
   status: 'status',
@@ -334,6 +335,7 @@ function projectService(project, options, base, storage, log, principal) {
           canSelectOutputs: allowed(scope, 'plan'),
           canModel: allowed(scope, 'plan'),
           canPrepare: allowed(scope, 'plan'),
+          canDraftAdapter: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           project,
           actor,
           permissions: scope.permissions,
@@ -388,6 +390,14 @@ function projectService(project, options, base, storage, log, principal) {
       }
       case 'plan':
         return review(actor, scope, data)
+      case 'draftadapter': {
+        ensure(allowed(scope, 'catalog'), 'Catalog permission required')
+        return audit(actor, route, digest(data), async () => {
+          const { catalog } = await load()
+          const { draftAdapter } = await import('./adapter-starter.js')
+          return draftAdapter(catalog, data)
+        })
+      }
       case 'prepare':
       case 'model': {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')

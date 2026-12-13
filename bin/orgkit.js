@@ -31,6 +31,8 @@ const help = `OrgKit • Enterprise as Code
   orgkit create <publisher/name> <dir>     standalone signed starter project
   orgkit starter capability <publisher/name> <dir>
   orgkit starter component <publisher/name> <dir> --policy <file> --from <capability@version>
+  orgkit starter adapter <publisher/name> <dir> --policy <file> --from <capability-or-component@version> [--language node|python]
+  orgkit review-adapter <dir> --policy <file>    check contracts and handler inventory without execution
   orgkit starter blueprint <publisher/name> <dir> --policy <file> --from <package@version>
   orgkit openapi <openapi.json> <mapping.json> <new-dir> [--policy <file>]    generate a read adapter
   orgkit check <manifest.json>             validate shape & data schemas
@@ -110,6 +112,7 @@ async function main() {
           'review',
           'until',
           'from',
+          'language',
           'provenance',
           'token-env',
           'url',
@@ -149,6 +152,10 @@ async function main() {
   )
   ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
   ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter')
+  ensure(
+    v.language === undefined || (cmd === 'starter' && a === 'adapter'),
+    'Use --language only with starter adapter',
+  )
   ensure(
     v['previous-key'] === undefined || cmd === 'record-revocations',
     'Use --previous-key with record-revocations',
@@ -269,7 +276,12 @@ async function main() {
     case 'starter': {
       ensure(a && b && c && d === undefined, 'Use starter <kind> <publisher/name> <new-directory>')
       const { starter } = await import('../core/starter.js')
-      return starter(a, b, c, v.policy, v.from)
+      return starter(a, b, c, v.policy, v.from, v.language)
+    }
+    case 'review-adapter': {
+      ensure(a && !b && v.policy, 'Use review-adapter <dir> --policy <file>')
+      const { reviewAdapter } = await import('../core/adapter-starter.js')
+      return reviewAdapter(a, v.policy)
     }
     case 'openapi': {
       const { generate } = await import('../core/openapi.js')

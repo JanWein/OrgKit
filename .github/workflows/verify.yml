@@ -24,6 +24,7 @@ jobs:
           python-version: "3.12"
       - run: npm run check:schemas
       - run: npm test
+      - run: python -B -m unittest discover -s examples/adapter-author -p test_tickets.py
       - run: npm run test:ui
       - name: Fetch the published 0.3.0 tree for the compatibility check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -353,6 +354,7 @@ jobs:
           chmod -R a-w "$RUNTIME"
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
           node "$RUNTIME/examples/project-transfer/try.mjs" --check
           node "$RUNTIME/examples/it-kit/studio.mjs" --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -372,6 +374,9 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.portable.outputs.archive }}
@@ -386,6 +391,8 @@ jobs:
           node "$runtime/qualification/portable/verify.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/transfer.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/adapter.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/examples/project-transfer/try.mjs" --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

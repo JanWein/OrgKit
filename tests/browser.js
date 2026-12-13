@@ -1,7 +1,9 @@
 import { chromium } from 'playwright-core'
-import { mkdtemp, rm, mkdir } from 'node:fs/promises'
+import { unzipSync } from 'fflate'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm, mkdir, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { serve } from '../core/studio.js'
@@ -58,6 +60,63 @@ try {
     await page.waitForTimeout(500)
     await page.screenshot({ path: resolve(process.env.SCREENSHOTS, name + '.png') })
   }
+  async function exportAdapter(title, from, port, language) {
+    const name = 'partner/contacts'
+    const before = await readFile(policy)
+    await click('3 verified sources')
+    await page.locator('.registry').getByText(title, { exact: true }).click()
+    await click('Create adapter')
+    const modal = page.getByRole('dialog', { name: 'Create adapter' })
+    const field = modal.getByLabel('Publisher and name')
+    await field.fill('atlas/contact-list')
+    assert.ok(await button('Download ZIP').isDisabled())
+    await field.fill(name)
+    const radio = modal.getByRole('radio', { name: language === 'node' ? 'Node.js' : 'Python' })
+    await radio.check()
+    await modal.getByText(from, { exact: true }).waitFor()
+    await modal.getByText(port + '.search', { exact: true }).waitFor()
+    await shots('adapter-' + language)
+    const saved = page.waitForEvent('download')
+    await click('Download ZIP')
+    const download = await saved
+    assert.equal(download.suggestedFilename(), 'partner-contacts-' + language + '.zip')
+    const archive = unzipSync(await readFile(await download.path()))
+    await download.delete()
+    for (const element of [modal, modal.locator('.body')]) {
+      assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
+    await click('Close')
+    await modal.waitFor({ state: 'hidden' })
+    assert.deepEqual(await readFile(policy), before)
+
+    // Compare every file with the same signed release via the CLI, without extracting the ZIP.
+    const folder = resolve(base, 'cli-' + language)
+    const args = [
+      'bin/orgkit.js',
+      'starter',
+      'adapter',
+      name,
+      folder,
+      '--policy',
+      policy,
+      '--from',
+      from,
+      '--language',
+      language,
+    ]
+    execFileSync(process.execPath, args, { windowsHide: true, timeout: 15000 })
+    const files = await readdir(folder, { recursive: true, withFileTypes: true })
+    const expected = {}
+    for (const entry of files.filter((item) => item.isFile())) {
+      const file = resolve(entry.parentPath, entry.name)
+      const path = relative(folder, file).split(sep).join('/')
+      expected['orgkit-adapter/' + path] = await readFile(file)
+    }
+    assert.deepEqual(Object.keys(archive).sort(), Object.keys(expected).sort())
+    for (const [path, bytes] of Object.entries(expected)) {
+      assert.deepEqual(Buffer.from(archive[path]), bytes, path)
+    }
+  }
   await open()
   await page.getByText('Blueprint valid').waitFor()
   // React Flow measures node handles and paints the wires after graph validation.
@@ -68,6 +127,7 @@ try {
   }
   await checkConnections()
   await shots('studio')
+  await exportAdapter('Contact list', 'atlas/contact-list@1.0.0', 'contacts', 'node')
   const details = resolve(base, 'details.json')
   await write(details, {
     owner: 'Atlas example',
@@ -156,6 +216,7 @@ try {
   await page.getByText('Blueprint valid').waitFor()
   await shots('phone')
   await click('Component library')
+  await exportAdapter('Contact directory', 'atlas/contacts@1.0.0', 'value', 'python')
   await page.getByPlaceholder('Search library').fill('CSV')
   await click('Add CSV export')
   await page.getByLabel('Column separator').waitFor()

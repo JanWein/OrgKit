@@ -124,7 +124,13 @@ An offline adapter could still run for status or teardown after its component wa
 
 In one controlled Windows run the [Git project exercise](../qualification/withdrawal.mjs) observed its first denial 70 ms after the approval command returned. An old checkpoint with unchanged policies and an offline registry retained one ticket and one report. No notification was sent. The access-review project still worked. In the [TUF trial](../examples/revocations/README.md) two local operators took 4.10 and 3.56 seconds from download start to their first rejected lock, including process startup and simulated review. Both rejected that lock after recovery. These measurements describe individual runs under common control. Operator response time, cross-domain adoption, distributed races, external rollback protection and long-term availability remain open.
 
-## Next evidence after 1.7
+## Iteration 18 · Implement an existing contract outside the platform
+
+The value starter rejected a ticket queue with actions and events. Generating from the queue contract alone also lost the component's Git input and the port names in the project workflow. The [new adapter starter](adapter-starter.md) supports either a standard or an exact component. In the [portable exercise](../qualification/portable/adapter.mjs), a Python author reused the Git and messaging interfaces, signed a new queue implementation and published a desk blueprint. Two revisions reached the team log after four approvals. A modified handler and unauthorized requests were refused. A [second test](../tests/repeated-flows.test.js) exposed duplicate grants for the same contract on two ports. Installation and replacement now keep both connections and grant the shared flow once.
+
+The [round trip](../tests/starter-migration.test.js) preserved text edits and both retained copies between generated Node and Python implementations. The queue's `opened` count cannot transfer the underlying history, receipts or pending messages. Moving a live queue still requires a separate data contract and a recovery rehearsal. Studio and CLI generate code under one maintainer's control. The local authors and consumers provide no evidence of external adoption.
+
+## Next evidence after 1.8
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.

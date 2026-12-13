@@ -15,6 +15,7 @@ for (const dep of [
   'react-dom',
   '@fontsource-variable/inter',
   'lucide-react',
+  'fflate',
   'semver',
   '@xyflow/react',
 ])

@@ -8,6 +8,8 @@ node qualification/portable/verify.mjs "PATH_TO_RUNTIME"
 
 The verifier is a single file with only Node built-in imports. You can copy `verify.mjs` to an empty directory and run `node verify.mjs "../OrgKit"` from there. No checkout, build tools, package installation, credentials or external services are needed. Allow temporary files and loopback HTTP. A temporary directory junction on Windows or symbolic link on Linux makes the installed package available to the consumer's adapter as `orgkit/provider`.
 
+With Git and Python 3.12 installed, run `node qualification/portable/adapter.mjs "PATH_TO_RUNTIME"` for the [ticket adapter exercise](../../docs/adapter-starter.md#run-the-complete-example). It checks a separate publisher repository, the generated SDK, the reviewed inventory, installation and four decisions for two Git commits. It never uses the operator's repositories or credentials.
+
 ## What the run checks
 
 1. A temporary publisher uses `create` to generate a capability, component, blueprint and signing identity. It signs an adapter using the provider SDK, exports a reviewed offline mirror, publishes a changed component locally and exports a second mirror. The publisher directory is then removed.

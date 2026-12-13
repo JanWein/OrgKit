@@ -27,7 +27,7 @@ function component(source, ref, name) {
   ensure(source.kind === 'Capability', 'Choose an exact Capability release')
   ensure(
     !Object.keys(source.actions || {}).length && !Object.keys(source.events || {}).length,
-    'The local adapter supports values only. Implement actions or events in a dedicated adapter.',
+    'The local adapter supports values only. Use starter adapter for actions or events.',
   )
   return {
     kind: 'Component',
@@ -135,10 +135,16 @@ function guide(m, file, ref, record) {
   return lines.join('\n') + '\n'
 }
 
-export async function starter(kind, name, directory, policy, ref) {
+export async function starter(kind, name, directory, policy, ref, language) {
+  if (kind === 'adapter') {
+    ensure(name && directory, 'Supply publisher/name and a new directory')
+    const { startAdapter } = await import('./adapter-starter.js')
+    return startAdapter(name, directory, policy, ref, language)
+  }
+  ensure(language === undefined, 'Use --language only with starter adapter')
   ensure(
     ['capability', 'component', 'blueprint'].includes(kind),
-    'Choose capability, component or blueprint',
+    'Choose capability, component, adapter or blueprint',
   )
   ensure(name && directory, 'Supply publisher/name and a new directory')
   const base = { apiVersion: 'orgkit/v1', name, version: '1.0.0', title: name.split('/')[1] }

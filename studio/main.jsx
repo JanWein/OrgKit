@@ -26,6 +26,7 @@ import {
   LogOut,
   Network,
   PackageCheck,
+  FileCode2,
 } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
 import '@fontsource-variable/inter'
@@ -41,6 +42,7 @@ import { api, lookup, optionsFor, layout, remove, download } from './model'
 const Requirements = React.lazy(() => import('./recommend'))
 const OperatingModel = React.lazy(() => import('./semantics'))
 const Prepare = React.lazy(() => import('./prepare'))
+const AdapterStarter = React.lazy(() => import('./adapter-starter'))
 function Modal({ title, children, close, busy }) {
   const dialog = useRef()
   useEffect(() => {
@@ -49,6 +51,7 @@ function Modal({ title, children, close, busy }) {
   return (
     <dialog
       ref={dialog}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         if (!busy) close()
@@ -67,6 +70,58 @@ function Modal({ title, children, close, busy }) {
         {children}
       </div>
     </dialog>
+  )
+}
+function ManifestDialog({ manifest, records, catalog, canDraftAdapter, close }) {
+  const [creating, setCreating] = useState(false)
+  const [busy, setBusy] = useState(false)
+  // Both the inspector and verified directory pass the catalog's own manifest object.
+  // A listing or imported draft with the same name and version is insufficient.
+  const record =
+    canDraftAdapter === true &&
+    ['Capability', 'Component'].includes(manifest.kind) &&
+    records.find(
+      (r) =>
+        r.manifest === manifest && /^[a-f0-9]{64}$/.test(r.sha256) && /^[a-f0-9]{64}$/.test(r.signer),
+    )
+  if (creating && record)
+    return (
+      <Modal title="Create adapter" close={close} busy={busy}>
+        <React.Suspense
+          fallback={
+            <p className="body" role="status">
+              Loading adapter tools…
+            </p>
+          }
+        >
+          <AdapterStarter
+            {...{ record, records, catalog, busy, setBusy }}
+            back={() => setCreating(false)}
+          />
+        </React.Suspense>
+      </Modal>
+    )
+  return (
+    <Modal title={manifest.title} close={close}>
+      <div className="body">
+        <pre>{JSON.stringify(manifest, null, 2)}</pre>
+      </div>
+      <footer>
+        <button
+          className="secondary"
+          onClick={() => download(manifest, manifest.name.split('/')[1] + '.json')}
+        >
+          <Download />
+          Download manifest
+        </button>
+        {record && (
+          <button className="primary" onClick={() => setCreating(true)}>
+            <FileCode2 />
+            Create adapter
+          </button>
+        )}
+      </footer>
+    </Modal>
   )
 }
 function WorkflowEditor({ root, catalog, edit, close }) {
@@ -234,6 +289,7 @@ function validJSON(text) {
 function App({ data }) {
   const { root: initial, sources, storage, draft } = data
   const [records, setRecords] = useState(data.packages)
+  const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
   const [available, setAvailable] = useState(data.catalog)
   const [activeLock, setLock] = useState(data.lock)
   const [upgrade, setUpgrade] = useState(false)
@@ -250,6 +306,7 @@ function App({ data }) {
   const [version, setVersion] = useState(data.revision)
   async function refresh() {
     const active = await api('workspace')
+    setCanDraftAdapter(active.canDraftAdapter)
     setRecords(active.packages)
     setAvailable(
       active.packages.map((p) => p.manifest).sort((a, b) => semver.rcompare(a.version, b.version)),
@@ -796,20 +853,7 @@ function App({ data }) {
         </Modal>
       )}
       {typeof modal === 'object' && (
-        <Modal title={modal.title} close={close}>
-          <div className="body">
-            <pre>{JSON.stringify(modal, null, 2)}</pre>
-          </div>
-          <footer>
-            <button
-              className="secondary"
-              onClick={() => download(modal, modal.name.split('/')[1] + '.json')}
-            >
-              <Download />
-              Download manifest
-            </button>
-          </footer>
-        </Modal>
+        <ManifestDialog manifest={modal} catalog={available} {...{ records, canDraftAdapter, close }} />
       )}
       {modal === 'review' && (
         <Modal title="Review deployment" close={close} busy={busy}>

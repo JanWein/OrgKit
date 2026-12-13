@@ -477,7 +477,7 @@ export async function install(policy, component, adapter, dir, approval, replace
     releases: [summary.componentDigest],
     packages: [m.name],
     actions: [],
-    flows: Object.values(m.requires || {}),
+    flows: [...new Set(Object.values(m.requires || {}))],
   }
   const output = resolve(cat.base, 'policy-' + review.slice(0, 12) + '.json')
   cat.policy.providers[m.provider] = grant

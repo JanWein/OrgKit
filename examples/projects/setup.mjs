@@ -176,7 +176,7 @@ export async function projects(dir, file, port = 4344) {
       sha256: id === 'gitea-status' ? reader.sha256 : sha256,
       packages: [m.name],
       releases: [signed.sha256],
-      flows: Object.values(m.requires || {}),
+      flows: [...new Set(Object.values(m.requires || {}))],
       actions: [key + readOp, ...(writeOp ? [key + writeOp] : [])],
       readOnly: [key + readOp],
       durableApply: [m.name],

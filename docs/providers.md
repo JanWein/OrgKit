@@ -2,6 +2,8 @@
 
 A provider adapts a real resource to one or more components. It may provision a database, connect to an existing application, call an API or transform a typed value. The core contains no business package IDs. The operator binds a symbolic provider to an installed entry file, an exact hash, allowed package names and optional actions.
 
+Use the [adapter starter](adapter-starter.md) for a standalone implementation with a verified contract. The [ticket example](../examples/adapter-author/README.md) implements the handler in Python with SQLite. The wire protocol below also works without the SDK.
+
 ## Transport
 
 The launcher executes a new process per operation. The native runners are `node` using the current Node executable and `python` using the operator's PATH. No shell is involved. The process receives one UTF-8 JSON request on stdin followed by EOF. Write exactly one JSON response to stdout and exit 0. The runtime discards stderr. Do not print progress or secrets to stdout. Return `{"ok":false,"error":"short safe explanation"}` for a handled failure. Nonzero exits, malformed JSON, timeouts and responses without `ok: true` fail the step.

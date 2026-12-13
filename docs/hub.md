@@ -13,6 +13,12 @@ From a clean source checkout, run `npm ci` and `npm run team`. The launcher crea
 
 Hub keeps bearer credentials in browser memory. Reload to sign in again. The standalone Studio at port 4317 is a separate, unauthenticated development application.
 
+## Draft an adapter
+
+When `workspace.canDraftAdapter` is true, the project accepts `POST /v1/projects/{id}/draftadapter`. Supply the bearer token and JSON containing exactly `name` (a new publisher/name), `language` (`node` or `python`), `from` (an exact Component or Capability reference), `sha256` and `signer` (the two lowercase hex digests from the verified catalog record). The endpoint requires both `plan` and `catalog`. Hub audits the request digest and result. Standalone Studio uses `POST /api/draftadapter` with same-origin JSON.
+
+Both return these fields plus `files`, a map of ten relative paths to UTF-8 strings. The [adapter starter](adapter-starter.md) resolves against the current catalog. Recheck the selected ports against the caller's view before saving. Use only the documented filenames. A stale digest or signer requires a fresh review. Drafting writes no project files, changes no deployment or permissions and executes no adapter.
+
 ## Split the services
 
 Run `npm run build` once. Generate a **fresh** installation with `node bin/orgkit.js init-stack ../orgkit-lab`. The example creates the following configuration files, publisher fixtures and a root blueprint. File paths in configuration resolve relative to the containing file.

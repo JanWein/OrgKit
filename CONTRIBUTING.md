@@ -4,6 +4,8 @@ You can [choose a role in the exchange trial](docs/exchange.md#participate-indep
 
 You can distribute an OrgKit package without submitting a change here. A consumer chooses the publisher key, registry location and provider bindings. Each publisher can use its own repository, release cadence and license.
 
+To implement an existing standard or replace a component, [create a Node.js or Python adapter](docs/adapter-starter.md) in Studio or the CLI. The [ticket exercise](examples/adapter-author/README.md) shows how to publish a compatible implementation with its own code, key and repository.
+
 Already have a JSON read API? [Start with an OpenAPI mapping](docs/openapi.md) and generate a component, provider and reusable blueprint. Share [portable test vectors](docs/behavior.md) with other implementers.
 
 For a working design, [prepare a release in Studio or the CLI](docs/sharing.md). The recipient keeps their own policy, keys, deployment lock and operator approvals.
