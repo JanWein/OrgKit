@@ -1,0 +1,14 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "chronicle/journal",
+  "version": "1.0.0",
+  "title": "SQLite revision journal",
+  "provider": "chronicle/journal",
+  "requires": {
+    "source": "vocab/revision@^1.0.0"
+  },
+  "provides": {
+    "history": "vocab/history@1.0.0"
+  }
+}

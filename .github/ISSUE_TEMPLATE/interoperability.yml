@@ -1,0 +1,44 @@
+name: Independent interoperability report
+description: Share a reproducible result from a separately maintained implementation or deployment
+title: "Interoperability report for "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is optional. No issue or approval is needed to publish or consume a package.
+        Only include information that you have permission to publish. Never include secrets, private endpoints, real customer records, policy files or private vulnerability details.
+        Follow SECURITY.md for confidential issues.
+  - type: dropdown
+    id: relationship
+    attributes:
+      label: Which responsibilities are independently controlled?
+      options:
+        - Independent standards author
+        - Independent implementation author
+        - Independent registry or index operator
+        - Independent consumer organization
+        - Multiple roles under one operator
+        - Maintainer-run test
+    validations:
+      required: true
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Public versions and evidence
+      description: Link the public repository, release or implementation, contract versions and signed release digests. Identify which tools were used.
+    validations:
+      required: true
+  - type: textarea
+    id: experiment
+    attributes:
+      label: Steps and observed outcomes
+      description: Describe discovery, compatibility checks, operation, update or replacement. Include redacted expected and actual results and enough detail to reproduce them with synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: independence
+    attributes:
+      label: Independence and remaining limitations
+      description: Which parts were authored, signed, distributed and operated independently? Did you need a core patch or maintainer assistance? Identify simulated steps and remaining gaps.
+    validations:
+      required: true

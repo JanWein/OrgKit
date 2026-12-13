@@ -1,5 +1,7 @@
 # Build a contribution outside the platform
 
+You can [choose a role in the exchange trial](docs/exchange.md#participate-independently), implement a standard in a language of your choice or publish your own blueprint. The [interoperability report](.github/ISSUE_TEMPLATE/interoperability.yml) is optional. Do not share private configuration or keys.
+
 You can distribute an OrgKit package without submitting a change here. A consumer chooses the publisher key, registry location and provider bindings. Each publisher can use its own repository, release cadence and license.
 
 ## 1. Start a publisher

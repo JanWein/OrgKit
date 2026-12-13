@@ -1,0 +1,24 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "gitops/source",
+  "version": "1.0.0",
+  "title": "Git checkout reader",
+  "provider": "gitops/source",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "default": "platform"
+      }
+    },
+    "required": ["project"],
+    "additionalProperties": false
+  },
+  "provides": {
+    "revision": "vocab/revision@1.0.0"
+  }
+}

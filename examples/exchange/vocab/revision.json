@@ -1,0 +1,45 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "vocab/revision",
+  "version": "1.0.0",
+  "title": "Observed Git revision",
+  "description": "The commit currently referenced by HEAD in an operator-selected repository. Project codes are scoped to one organization.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      },
+      "commit": {
+        "type": "string",
+        "minLength": 40,
+        "maxLength": 64
+      }
+    },
+    "required": ["project", "commit"],
+    "additionalProperties": false
+  },
+  "metadata": {
+    "orgkit.domain": {
+      "@context": {
+        "schema": "https://schema.org/",
+        "prov": "http://www.w3.org/ns/prov#",
+        "project": "schema:identifier",
+        "commit": "schema:version"
+      },
+      "@id": "urn:example:engineering:revision",
+      "@type": "prov:Entity",
+      "prov:wasAttributedTo": {
+        "@id": "urn:example:roles:repository-owner"
+      }
+    },
+    "orgkit.rules": {
+      "identity": ["project", "commit"],
+      "commit": "Lowercase full Git object ID. Do not copy branch names, messages or author information.",
+      "retention": "The source repository belongs to its operator. Disconnect without modifying it."
+    }
+  }
+}

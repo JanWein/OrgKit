@@ -1,0 +1,29 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "partner/operations",
+  "version": "1.0.0",
+  "title": "Portfolio revision history",
+  "nodes": {
+    "tracking": {
+      "use": "workshop/tracking@^1.0.0",
+      "inputs": {
+        "project": "advisory"
+      }
+    },
+    "comparison": {
+      "use": "chronicle/head@^1.0.0",
+      "inputs": {
+        "project": "advisory"
+      }
+    }
+  },
+  "provides": {
+    "log": "vocab/history@1.0.0",
+    "head": "vocab/revision@1.0.0"
+  },
+  "exports": {
+    "log": "tracking.history",
+    "head": "comparison.revision"
+  }
+}

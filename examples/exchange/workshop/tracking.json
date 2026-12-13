@@ -1,0 +1,42 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workshop/tracking",
+  "version": "1.0.0",
+  "title": "Project revision tracking",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "default": "platform"
+      }
+    },
+    "required": ["project"],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "source": {
+      "use": "gitops/source@^1.0.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    },
+    "audit": {
+      "use": "chronicle/journal@^1.0.0",
+      "bindings": {
+        "source": "source.revision"
+      }
+    }
+  },
+  "provides": {
+    "history": "vocab/history@1.0.0"
+  },
+  "exports": {
+    "history": "audit.history"
+  }
+}

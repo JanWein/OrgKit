@@ -1,0 +1,30 @@
+name: Capability interoperability discussion
+description: Seek public feedback on a standard, behavioral suite or mapping
+title: "Capability discussion for "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Publish directly in your own namespace whenever you are ready. This optional discussion does not reserve a name or require a central decision.
+        Use synthetic examples only. See SECURITY.md for security concerns.
+  - type: textarea
+    id: domain
+    attributes:
+      label: Domain, owner and existing standards
+      description: Link a public specification, independent namespace and current version. What business decision must two implementations agree on?
+    validations:
+      required: true
+  - type: textarea
+    id: semantics
+    attributes:
+      label: Meaning and lifecycle
+      description: Explain identifiers, units, relationships, data custody, inputs, outputs, actions, events, failures and unsupported behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Compatibility and executable evidence
+      description: Link portable test vectors with success and failure cases. Explain migration, extension points and mappings to competing standards. Mention the implementations exercised.
+    validations:
+      required: true

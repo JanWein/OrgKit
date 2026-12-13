@@ -10,6 +10,8 @@ The onboarding example reads contacts from SQLite, segments them, prepares welco
 
 **Development preview** · On this branch, run `npm ci` and `npm run market` to [search across independent indexes](docs/market.md), compare release digests and add a verified match to a draft. The [ecosystem acceptance ledger](docs/ecosystem-gaps.md) separates reproducible tests from open questions and external validation.
 
+Try [the five-repository exchange](docs/exchange.md) with `npm run exchange`. A separate Python publisher signs two contracts. Two implementations share one of them, a project team publishes a blueprint and a second organization reuses it. The trial is fully local and controlled by one operator.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

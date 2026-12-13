@@ -1,0 +1,78 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "vocab/history",
+  "version": "1.0.0",
+  "title": "Revision history",
+  "description": "Latest observed revision and number of unique observed commits for this project. Replaying a revision must not increase the count.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      },
+      "commit": {
+        "type": "string",
+        "minLength": 40,
+        "maxLength": 64
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "required": ["project", "commit", "count"],
+    "additionalProperties": false
+  },
+  "actions": {
+    "read": {
+      "description": "Read the last observation for this project.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["project", "commit", "count"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "metadata": {
+    "orgkit.domain": {
+      "@context": {
+        "prov": "http://www.w3.org/ns/prov#"
+      },
+      "@id": "urn:example:engineering:history",
+      "@type": "prov:Collection",
+      "prov:hadMember": {
+        "@id": "urn:example:engineering:revision"
+      }
+    },
+    "orgkit.rules": {
+      "retention": "Keep per-project evidence across disconnects. Transfer it only under the custody of the owning organization.",
+      "migration": "Preserve project and commit as the unique key."
+    }
+  }
+}
