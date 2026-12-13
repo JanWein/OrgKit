@@ -1,0 +1,40 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "relay/welcome",
+  "version": "1.0.0",
+  "title": "Welcome drafts",
+  "description": "Create a personal welcome email for each contact. Drafts stay on disk.",
+  "icon": "mail",
+  "provider": "relay/workflows",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "company": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "title": "Company name",
+        "default": "Northstar"
+      },
+      "subject": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "title": "Subject line",
+        "default": "Welcome aboard!"
+      }
+    },
+    "required": [
+      "company",
+      "subject"
+    ],
+    "additionalProperties": false
+  },
+  "requires": {
+    "source": "atlas/contacts@^1.0.0"
+  },
+  "provides": {
+    "drafts": "relay/drafts@1.0.0"
+  }
+}

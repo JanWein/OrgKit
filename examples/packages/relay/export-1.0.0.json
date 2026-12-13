@@ -1,0 +1,35 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "relay/export",
+  "version": "1.0.0",
+  "title": "CSV export",
+  "description": "Write selected contacts to a local CSV file.",
+  "icon": "table",
+  "provider": "relay/workflows",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "delimiter": {
+        "type": "string",
+        "title": "Column separator",
+        "enum": [
+          "Comma",
+          "Tab",
+          "Semicolon"
+        ],
+        "default": "Comma"
+      }
+    },
+    "required": [
+      "delimiter"
+    ],
+    "additionalProperties": false
+  },
+  "requires": {
+    "source": "atlas/contacts@^1.0.0"
+  },
+  "provides": {
+    "file": "relay/table@1.0.0"
+  }
+}

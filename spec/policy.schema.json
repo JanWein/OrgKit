@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrgKit operator policy",
+  "type": "object",
+  "properties": {
+    "sources": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 100,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "publicKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "tokenEnv": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "required": ["location", "publicKey"],
+        "additionalProperties": false
+      }
+    },
+    "providers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "runner": {
+            "enum": ["node", "python", "wasm", "remote"]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "packages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}#[a-z][a-z0-9-]{0,47}$"
+            }
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "tokenEnv": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "secrets": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,62}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        "required": ["runner", "sha256", "packages"],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "runner": {
+              "const": "remote"
+            }
+          }
+        },
+        "then": {
+          "required": ["endpoint", "tokenEnv"],
+          "properties": {
+            "file": false,
+            "secrets": false
+          }
+        },
+        "else": {
+          "required": ["file"],
+          "properties": {
+            "endpoint": false,
+            "tokenEnv": false
+          }
+        }
+      }
+    }
+  },
+  "required": ["sources", "providers"],
+  "additionalProperties": false
+}

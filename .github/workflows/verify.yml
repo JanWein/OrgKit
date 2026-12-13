@@ -1,0 +1,31 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run check:schemas
+      - run: npm test
+      - run: npm run test:ui
+      - run: npm pack --ignore-scripts
+      - run: docker build -t orgkit:verify .
+      - name: Run a read-only container with temporary deployment storage
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --tmpfs /data:rw,mode=1777 --entrypoint sh orgkit:verify -ec '
+            node /app/bin/orgkit.js demo
+            node /app/bin/orgkit.js apply /app/examples/team.json
+            node /app/bin/orgkit.js status
+            node /app/bin/orgkit.js destroy --yes'

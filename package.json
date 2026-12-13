@@ -1,0 +1,61 @@
+{
+  "name": "orgkit",
+  "description": "Compose and run versioned organization blueprints from independent publishers",
+  "version": "0.2.0",
+  "license": "MIT",
+  "private": true,
+  "repository": "github:JanWein/OrgKit",
+  "files": [
+    "bin",
+    "core",
+    "spec",
+    "sdk",
+    "dist",
+    "examples",
+    "docs",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "GOVERNANCE.md"
+  ],
+  "exports": {
+    "./client": "./core/client.js",
+    "./provider": "./sdk/provider.mjs"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "orgkit": "./bin/orgkit.js"
+  },
+  "scripts": {
+    "schemas": "node scripts/schemas.js",
+    "check:schemas": "node scripts/schemas.js --check",
+    "prepack": "npm run build",
+    "build": "vite build studio --outDir ../dist --emptyOutDir && node scripts/notices.js",
+    "start": "npm run build && node bin/orgkit.js studio",
+    "demo": "node bin/orgkit.js demo",
+    "team": "npm run build && node bin/orgkit.js team .orgkit/team",
+    "test": "node --test tests/*.test.js",
+    "test:ui": "npm run build && node tests/browser.js",
+    "orgkit": "node bin/orgkit.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@xyflow/react": "12.12.1",
+    "ajv": "8.20.0",
+    "jose": "6.3.1",
+    "lucide-react": "0.577.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "semver": "7.8.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0",
+    "prettier": "3.10.2",
+    "vite": "8.4.2",
+    "wabt": "1.0.39"
+  }
+}

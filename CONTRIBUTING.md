@@ -1,0 +1,120 @@
+# Build a contribution outside the platform
+
+You can distribute an OrgKit package without submitting a change here. A consumer chooses the publisher key, registry location and provider bindings. Each publisher can use its own repository, release cadence and license.
+
+## 1. Start a publisher
+
+After `npm ci`, run the following from the OrgKit repository. Use a fresh project directory on local storage. All examples below use `../my-publisher`.
+
+```sh
+node bin/orgkit.js create acme/notice ../my-publisher
+node bin/orgkit.js check ../my-publisher/capability.json
+node bin/orgkit.js check ../my-publisher/component.json
+node bin/orgkit.js check ../my-publisher/blueprint.json
+node bin/orgkit.js apply ../my-publisher/blueprint.json --policy ../my-publisher/policy.json
+```
+
+Inspect the files the generator wrote.
+
+| File | Purpose |
+| --- | --- |
+| `capability.json` | Defines `acme/notice-value@1.0.0` as a nonempty string. |
+| `component.json` | Declares the message input, its default, an adapter ID and the typed output. |
+| `adapter.mjs` | Implements reconciliation, health and decommissioning as a standalone process. |
+| `blueprint.json` | Instantiates the component and exports its value. |
+| `registries/acme/` | Contains the public index and signed, content-addressed releases. |
+| `keys/acme.pub` | Public Ed25519 verification key. Share its fingerprint through a separate trusted channel. |
+| `keys/acme.key` | Private signing key. Keep it private and outside the served tree. |
+| `policy.json` | Example operator decisions, relative to this project. The generator pins the local adapter for testing. |
+
+Use `node bin/orgkit.js studio ../my-publisher/blueprint.json --policy ../my-publisher/policy.json --port 4320` after `npm run build` to edit the new project visually.
+
+## 2. Issue a compatible update
+
+Edit `component.json`. Change `version` to `1.1.0` and change `inputs.properties.message.default` to `"Hello again"`. Leave the blueprint and the capability untouched.
+
+```sh
+node bin/orgkit.js publish ../my-publisher/component.json ../my-publisher/registries/acme --key ../my-publisher/keys/acme.key
+node bin/orgkit.js plan ../my-publisher/blueprint.json --policy ../my-publisher/policy.json
+node bin/orgkit.js apply ../my-publisher/blueprint.json --policy ../my-publisher/policy.json
+```
+
+The blueprint requests `acme/notice@^1.0.0`. The planner selects 1.1.0 and the export changes to `Hello again`. Attempting to republish that version fails. Keep earlier files available for consumers with locks.
+
+For a new adapter behavior, modify `adapter.mjs`, test both releases, then run `node bin/orgkit.js hash ../my-publisher/adapter.mjs`. After reviewing the change, put the new digest in `providers["acme/notice"].sha256` in your test policy. Publish a new component version. Consumers review, install and pin the adapter separately. Use a new provider ID if incompatible releases need different executables side by side.
+
+## 3. Consume the release from a second installation
+
+Serve **only** `registries/acme/` on a static HTTPS host. A private endpoint can check a bearer token. For a local experiment run this in another terminal.
+
+```sh
+python -m http.server 8831 --bind 127.0.0.1 --directory ../my-publisher/registries/acme
+```
+
+The following example assumes the consumer has created its own directory, copied the verified public key to `acme.pub`, reviewed and installed `adapter.mjs`, and copied `blueprint.json` as a local entry point. Save a consumer-owned `policy.json` alongside them. Replace the digest placeholder with the result of hashing the installed adapter.
+
+```json
+{
+  "sources": {
+    "acme": {
+      "location": "http://127.0.0.1:8831",
+      "publicKey": "acme.pub"
+    }
+  },
+  "providers": {
+    "acme/notice": {
+      "file": "adapter.mjs",
+      "runner": "node",
+      "sha256": "<64 lowercase hex characters>",
+      "packages": ["acme/notice"]
+    }
+  }
+}
+```
+
+Run `node bin/orgkit.js catalog --policy ../consumer/policy.json` from the platform repository, then plan and apply with the same option and `../consumer/blueprint.json`. To use the publisher in an existing workspace, merge the two entries into that workspace's policy and adjust relative paths. For an authenticated host, add `"tokenEnv": "ACME_REGISTRY_TOKEN"` to the source entry and set it in the parent environment.
+
+Another developer can write a new blueprint with a node such as `"communications": {"use":"acme/notice-suite@^1.0.0"}`. It exposes `communications.value` like a leaf. The consumer does not need your private key or your source repository.
+
+## 4. Distribute executable code separately
+
+The starter pins a local file. To publish that file as a signed artifact and verify the full lifecycle, run
+
+```sh
+node bin/orgkit.js adapter acme/notice-runtime 1.0.0 ../my-publisher/adapter.mjs ../my-publisher/registries/acme --key ../my-publisher/keys/acme.key
+node bin/orgkit.js fetch-adapter acme/notice-runtime@1.0.0 ../review.mjs --policy ../my-publisher/policy.json
+node bin/orgkit.js verify ../my-publisher/blueprint.json --policy ../my-publisher/policy.json --state ../my-publisher/trial
+```
+
+The fetch command requires a new file and grants no permissions. Review the source and dependencies before selecting that file in a consumer's provider grant. The verification command uses the existing test policy and performs real teardown in a new state directory.
+
+To offer remote publication, save a `registry.json` in a separate server directory containing a verified copy of `acme.pub`. For a loopback trial, set `ACME_WRITER` to an independently generated random credential of at least 24 characters in the registry and publisher environments.
+
+```json
+{
+  "apiVersion":"orgkit/registry-v1",
+  "port":8832,
+  "storage":"store",
+  "namespaces":{"acme":{"publicKey":"acme.pub","public":true,"writeTokenEnv":"ACME_WRITER"}}
+}
+```
+
+Start `node bin/orgkit.js registry ../server/registry.json` with the appropriate path. From the publisher terminal try
+
+```sh
+node bin/orgkit.js publish ../my-publisher/capability.json http://127.0.0.1:8832/acme --key ../my-publisher/keys/acme.key --token-env ACME_WRITER
+```
+
+Repeat with the component and blueprint. The `adapter` command accepts the same destination URL and token option. To require authenticated reads, replace `"public":true` with `"readTokenEnv":"ACME_READER"` and configure the consumer's matching token variable. For shared access use [TLS and separate services](docs/hub.md). See the [complete distribution test](tests/distribution.test.js).
+
+## 5. Design for reuse
+
+* Define one small business contract before designing product-specific settings. Specify units, cardinality, ownership of IDs, missing values and side effects in the contract description or linked metadata.
+* Use an existing capability if its semantics match. To extend a package, wrap it in a blueprint, add sibling integrations, and re-export the public ports. See [Outreach kit](examples/packages/north/outreach-1.0.0.json) and its [parent](examples/enterprise.json).
+* Add a new component type by declaring its own provider identifier. See the [provider protocol](docs/providers.md). Never require a new hard-coded switch in core or Studio.
+* Use `keygen <prefix>` to start another publisher. Validate with `check`, publish to a directory, then run `plan` on a consumer graph. Shape validation alone cannot verify remote compatibility or actual provider behavior.
+* Include positive and negative fixtures. Exercise apply twice, inspect health, test a version transition, swap a compatible implementation, verify action permission denial and destroy twice. The [external Python test](tests/ecosystem.test.js) covers this boundary with independently served packages.
+
+## Contribute to OrgKit itself
+
+Keep package-specific logic under `examples/` or in your own repository. For a protocol change, supply a failing conformance case, a backwards compatibility or migration plan, a schema change where relevant and an update to the specification. Run `npm test` and `npm run test:ui`. Format changed source files with the pinned Prettier in this project. Exclude signing keys, real records, registry credentials and local state from patches. Report security issues privately to the operator or maintainer of the affected installation and omit live credentials from reports.

@@ -1,0 +1,19 @@
+import { z } from 'zod'
+import { hubSchema } from '../core/identity.js'
+import { registrySchema, workerSchema } from '../core/config.js'
+import { writeFile, readFile } from 'node:fs/promises'
+import { ensure, pretty } from '../core/io.js'
+for (const [name, schema] of Object.entries({
+  hub: hubSchema,
+  registry: registrySchema,
+  worker: workerSchema,
+})) {
+  const file = new URL('../spec/' + name + '.schema.json', import.meta.url)
+  const data = pretty(z.toJSONSchema(schema, { io: 'input' }))
+  if (process.argv.includes('--check'))
+    ensure(
+      (await readFile(file, 'utf8')).replaceAll('\r\n', '\n') === data,
+      'Regenerate ' + name + ' schema with npm run schemas',
+    )
+  else await writeFile(file, data)
+}

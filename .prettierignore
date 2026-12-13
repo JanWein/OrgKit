@@ -1,0 +1,9 @@
+node_modules
+dist
+.orgkit
+package-lock.json
+docs
+*.md
+spec/hub.schema.json
+spec/worker.schema.json
+spec/registry.schema.json

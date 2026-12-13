@@ -1,0 +1,297 @@
+import React, { useEffect, useState } from 'react'
+import {
+  ReactFlow,
+  Background,
+  Handle,
+  Position,
+  BaseEdge,
+  getBezierPath,
+  Panel,
+  useReactFlow,
+  useViewport,
+  MiniMap,
+  useUpdateNodeInternals,
+} from '@xyflow/react'
+import {
+  Box,
+  Database,
+  Layers,
+  Mail,
+  Sheet,
+  Filter,
+  Users,
+  Workflow,
+  Plus,
+  Minus,
+  Maximize,
+  Map,
+  Undo2,
+  Redo2,
+  Network,
+  SlidersHorizontal,
+  CircleCheck,
+  AlertTriangle,
+  ChevronUp,
+  LoaderCircle,
+  PanelLeft,
+  ChevronRight,
+} from 'lucide-react'
+import { makeGraph, layout } from './model'
+
+const icons = {
+  database: [Database, 'plum'],
+  users: [Users, 'rose'],
+  filter: [Filter, 'blue'],
+  layers: [Layers, 'purple'],
+  mail: [Mail, 'orange'],
+  table: [Sheet, 'green'],
+  workflow: [Workflow, 'purple'],
+}
+export function Tile({ item, bright = false }) {
+  const [Icon, hue] = Object.hasOwn(icons, item?.icon) ? icons[item.icon] : [Box, 'purple']
+  return (
+    <span className={'tile ' + hue + (bright ? ' bright' : '')}>
+      <Icon size={20} strokeWidth={2} />
+    </span>
+  )
+}
+export function Button({ title, children, ...props }) {
+  return (
+    <button type="button" className="icon" aria-label={title} title={title} {...props}>
+      {children}
+    </button>
+  )
+}
+function Card({ id, data: { m, n, narrow }, selected }) {
+  const inputs = Object.keys(m?.requires || {}),
+    outputs = Object.keys(m?.provides || {})
+  const measure = useUpdateNodeInternals()
+  useEffect(() => {
+    measure(id)
+  }, [id, narrow, m, measure])
+  const count = Math.max(1, inputs.length, outputs.length)
+  const spacing = (ports, i) =>
+    narrow ? { left: (100 * (i + 1)) / (ports.length + 1) + '%' } : undefined
+  return (
+    <div className={'node-card' + (selected ? ' selected' : '') + (narrow ? ' narrow' : '')}>
+      <div className="node-head">
+        <Tile item={m} bright />
+        <div className="short">
+          <strong title={m?.title || n.use}>{m?.title || n.use}</strong>
+          <small>
+            {m?.name.split('/')[0]} {m ? ' · v' + m.version : 'Missing package'}
+          </small>
+        </div>
+      </div>
+      <div className="ports">
+        {Array.from({ length: count }, (_, i) => (
+          <div className="port-row" key={i}>
+            {inputs[i] && (
+              <>
+                <Handle
+                  type="target"
+                  position={narrow ? Position.Top : Position.Left}
+                  style={spacing(inputs, i)}
+                  id={'in-' + inputs[i]}
+                  title={m.requires[inputs[i]]}
+                  className={n.bindings?.[inputs[i]] ? 'linked' : ''}
+                />
+                <span>{inputs[i]}</span>
+              </>
+            )}
+            {!inputs[i] && i === 0 && m?.kind === 'Blueprint' && (
+              <span className="subtle">
+                <Layers size={13} />
+                Blueprint
+              </span>
+            )}
+            {outputs[i] && (
+              <>
+                <span className="out">{outputs[i]}</span>
+                <Handle
+                  type="source"
+                  position={narrow ? Position.Bottom : Position.Right}
+                  style={spacing(outputs, i)}
+                  id={'out-' + outputs[i]}
+                  title={m.provides[outputs[i]]}
+                />
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+function Wire(p) {
+  const [path] = getBezierPath({ ...p, curvature: 0.46 })
+  return <BaseEdge id={p.id} path={path} style={{ stroke: '#9280ec', strokeWidth: 2.4 }} />
+}
+const nodeTypes = { card: Card },
+  edgeTypes = { wire: Wire }
+const fitOpts = { padding: 0.14, maxZoom: 1.15, minZoom: 0.12 }
+export function Canvas({
+  root,
+  catalog,
+  selected,
+  select,
+  edit,
+  fit,
+  requestFit,
+  connect,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+  plan,
+  error,
+  review,
+  toggleLibrary,
+  toggleInspector,
+  hasInspector,
+}) {
+  const { fitView, zoomIn, zoomOut } = useReactFlow()
+  const { zoom } = useViewport()
+  const [map, setMap] = useState(false)
+  const [drag, setDrag] = useState(null)
+  const [narrow, setNarrow] = useState(window.innerWidth <= 620)
+  useEffect(() => {
+    function resize() {
+      setNarrow(window.innerWidth <= 620)
+      requestFit()
+    }
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [requestFit])
+  const { nodes, edges } = makeGraph(narrow ? layout(structuredClone(root)) : root, catalog, selected)
+  if (narrow)
+    for (const n of nodes) {
+      n.data.narrow = true
+      n.position = { x: n.position.y * 1.1, y: n.position.x * 0.8 }
+    }
+  if (drag) for (const n of nodes) if (n.id === drag.id) n.position = drag.position
+  useEffect(() => {
+    const t = setTimeout(() => fitView({ ...fitOpts, duration: 200 }), 90)
+    return () => clearTimeout(t)
+  }, [fit, fitView, hasInspector, narrow])
+  return (
+    <main>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        fitView
+        fitViewOptions={fitOpts}
+        minZoom={0.12}
+        maxZoom={2.2}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        nodesConnectable
+        nodesDraggable={!narrow}
+        onConnect={connect}
+        onNodeClick={(_, n) => select(n.id)}
+        onPaneClick={() => select(null)}
+        onNodeDrag={(_, n) => setDrag({ id: n.id, position: n.position })}
+        onNodeDragStop={(_, n) => {
+          setDrag(null)
+          edit((r) => {
+            r.nodes[n.id].position = { x: Math.round(n.position.x), y: Math.round(n.position.y) }
+          })
+        }}
+        onEdgeDoubleClick={(_, e) =>
+          edit((r) => {
+            delete r.nodes[e.target].bindings[e.data.slot]
+          })
+        }
+        deleteKeyCode={null}
+        multiSelectionKeyCode={null}
+        connectionLineStyle={{ stroke: '#7258e8', strokeWidth: 2 }}
+      >
+        <Background color="#d5d4e2" gap={21} size={1.15} />
+        <Panel position="top-left" className="bar">
+          <Button title="Component library" className="icon library-toggle" onClick={toggleLibrary}>
+            <PanelLeft />
+          </Button>
+          <Button title="Undo" disabled={!canUndo} onClick={undo}>
+            <Undo2 />
+          </Button>
+          <Button title="Redo" disabled={!canRedo} onClick={redo}>
+            <Redo2 />
+          </Button>
+          {!narrow && (
+            <>
+              <i />
+              <Button
+                title="Auto arrange"
+                onClick={() => {
+                  edit(layout)
+                  requestFit()
+                }}
+              >
+                <Network />
+              </Button>
+            </>
+          )}
+        </Panel>
+        {!hasInspector && (
+          <Panel position="top-right" className="bar">
+            <Button title="Open inspector" onClick={toggleInspector}>
+              <SlidersHorizontal />
+            </Button>
+          </Panel>
+        )}
+        <Panel position="bottom-left" className="bar">
+          <Button title="Zoom out" onClick={() => zoomOut({ duration: 150 })}>
+            <Minus />
+          </Button>
+          <button className="zoom" onClick={requestFit} title="Fit to view">
+            {Math.round(zoom * 100)}%
+          </button>
+          <Button title="Zoom in" onClick={() => zoomIn({ duration: 150 })}>
+            <Plus />
+          </Button>
+          <i />
+          <Button title="Fit canvas" onClick={requestFit}>
+            <Maximize />
+          </Button>
+          <Button title="Toggle minimap" aria-pressed={map} onClick={() => setMap((m) => !m)}>
+            <Map />
+          </Button>
+        </Panel>
+        {map && (
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor="#9885ef"
+            maskColor="#f1effa99"
+            style={{ width: 144, height: 98 }}
+          />
+        )}
+      </ReactFlow>
+      {!nodes.length && (
+        <div className="empty">
+          <Layers size={36} />
+          <h3>Start with a component</h3>
+          <p>Choose a package from the library to add it here.</p>
+          <button className="primary mobile-action" onClick={toggleLibrary}>
+            Browse library <ChevronRight />
+          </button>
+        </div>
+      )}
+      <div className="statusbar">
+        <button
+          onClick={review}
+          className={error ? 'invalid' : 'valid'}
+          title={error || 'Inspect the resolved plan'}
+        >
+          {error ? <AlertTriangle /> : plan ? <CircleCheck /> : <LoaderCircle className="spin" />}
+          {error ? 'Review issue' : plan ? 'Blueprint valid' : 'Checking'}
+          <ChevronUp />
+        </button>
+        <span>
+          {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} <b>·</b> {edges.length}{' '}
+          {edges.length === 1 ? 'connection' : 'connections'}
+        </span>
+      </div>
+    </main>
+  )
+}

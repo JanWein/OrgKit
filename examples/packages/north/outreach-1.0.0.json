@@ -1,0 +1,42 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "north/outreach",
+  "version": "1.0.0",
+  "title": "Outreach kit",
+  "description": "Generate an email draft and a CSV export from one directory.",
+  "icon": "layers",
+  "requires": {
+    "source": "atlas/contacts@^1.0.0"
+  },
+  "nodes": {
+    "welcome": {
+      "use": "relay/welcome@^1.0.0",
+      "bindings": {
+        "source": "$parent.source"
+      },
+      "position": {
+        "x": 570,
+        "y": 0
+      }
+    },
+    "export": {
+      "use": "relay/export@^1.0.0",
+      "bindings": {
+        "source": "$parent.source"
+      },
+      "position": {
+        "x": 570,
+        "y": 220
+      }
+    }
+  },
+  "provides": {
+    "drafts": "relay/drafts@1.0.0",
+    "file": "relay/table@1.0.0"
+  },
+  "exports": {
+    "drafts": "welcome.drafts",
+    "file": "export.file"
+  }
+}

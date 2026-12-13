@@ -1,0 +1,19 @@
+# Security
+
+OrgKit 0.2 is a public preview for evaluation. Use synthetic data. There is no independent security audit or production support commitment.
+
+## Report a problem
+
+Keep exploit details, credentials, private manifests, reports and customer data out of public issues and pull requests. If **Report a vulnerability** is available in this repository's Security tab, use that private channel. Otherwise open a public issue requesting a private contact channel without including sensitive details. For an independently distributed adapter or a private installation, contact its publisher or operator directly.
+
+Include the affected release, relevant execution mode, expected behavior, observed impact and a minimal reproduction with dummy data in the private report. Rotate exposed credentials immediately.
+
+## Before running a contribution
+
+* Verify the publisher key out of band. Review permissions, adapter entry file, imports, external destinations and every data flow. Keep accepted locks and tested backups. A registry can hide or replay valid old releases.
+* Isolate native code by trust domain. A scoped bearer credential protects a network operation. It cannot contain a malicious process running as the same OS user.
+* Keep standalone Studio on loopback. The team demo prints generated credentials that remain valid for the running service. Protect terminal logs and stop the launcher after use. Configured static credentials persist until rotated.
+* Use HTTPS, least-privilege credentials, separate storage and service accounts, restrictive network rules and independent audit retention. Do not mount publisher private keys into workers or Hub. Treat catalog metadata, adapter responses and event payloads as untrusted input to agents.
+* Use a dedicated test installation for `verify`. It invokes actual adapters and teardown. Keep signing keys, local policies, state and backups away from source control.
+
+Read [Operations](docs/operations.md), [Hub](docs/hub.md) and [Design decisions](docs/architecture.md) for boundaries and recovery procedures.

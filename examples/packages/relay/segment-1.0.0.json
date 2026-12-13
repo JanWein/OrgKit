@@ -1,0 +1,43 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "relay/segment",
+  "version": "1.0.0",
+  "title": "Audience filter",
+  "description": "Select contacts by lifecycle stage and limit the audience size.",
+  "icon": "filter",
+  "provider": "relay/workflows",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "stage": {
+        "type": "string",
+        "title": "Lifecycle stage",
+        "enum": [
+          "Customer",
+          "Lead",
+          "All"
+        ],
+        "default": "Customer"
+      },
+      "limit": {
+        "title": "Contact limit",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 25
+      }
+    },
+    "required": [
+      "stage",
+      "limit"
+    ],
+    "additionalProperties": false
+  },
+  "requires": {
+    "source": "atlas/contacts@^1.0.0"
+  },
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  }
+}

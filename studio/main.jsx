@@ -1,0 +1,725 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ReactFlowProvider } from '@xyflow/react'
+import semver from 'semver'
+import {
+  ChevronDown,
+  CloudCheck,
+  Download,
+  FilePlus,
+  Upload,
+  History,
+  Rocket,
+  X,
+  SquareCode,
+  ShieldCheck,
+  CircleCheck,
+  AlertTriangle,
+  LoaderCircle,
+  FileJson,
+  RotateCcw,
+  Workflow,
+  Check,
+  ArrowRight,
+  SlidersHorizontal,
+  Activity,
+  LogOut,
+} from 'lucide-react'
+import '@xyflow/react/dist/style.css'
+import '@fontsource-variable/inter'
+import './style.css'
+import './responsive.css'
+import './team.css'
+import { SignIn, BlueprintSettings, Operations } from './team'
+import { Canvas, Button, Tile } from './canvas'
+import { Inspector, Library } from './panels'
+import { api, lookup, optionsFor, layout, remove, download } from './model'
+
+function Modal({ title, children, close, busy }) {
+  const dialog = useRef()
+  useEffect(() => {
+    dialog.current.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) close()
+      }}
+      onClick={(e) => {
+        if (e.target === dialog.current && !busy) close()
+      }}
+    >
+      <div>
+        <div className="dialog-title">
+          <h2>{title}</h2>
+          <Button title="Close" disabled={busy} onClick={close}>
+            <X />
+          </Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+function Code({ root, close, update }) {
+  const [text, set] = useState(JSON.stringify(root, null, 2))
+  const [error, setError] = useState('')
+  async function accept() {
+    try {
+      const r = await api('check', { root: JSON.parse(text) })
+      update(r)
+      close()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+  return (
+    <Modal title="Blueprint JSON" close={close}>
+      <div className="body">
+        <textarea
+          className="editor"
+          spellCheck="false"
+          aria-label="Blueprint JSON"
+          value={text}
+          onChange={(e) => set(e.target.value)}
+        />
+        {error && <p className="error">{error}</p>}
+      </div>
+      <footer>
+        <button
+          className="secondary"
+          onClick={() => download(JSON.parse(text), root.name.split('/')[1] + '.json')}
+          disabled={!validJSON(text)}
+        >
+          <Download />
+          Download
+        </button>
+        <button className="primary" onClick={accept}>
+          Update canvas
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+function validJSON(text) {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+function App({ data }) {
+  const { root: initial, catalog, sources, storage, draft } = data
+  const [root, setRoot] = useState(draft || initial)
+  const [inputs, setInputs] = useState(data.inputs || {})
+  const can = (role) => !data.project || data.permissions.includes(role)
+  const propose = data.dualControl || !can('deploy')
+  const [version, setVersion] = useState(data.revision)
+  async function refresh() {
+    const active = await api('workspace')
+    replace(active.root, true)
+    setInputs(active.inputs || {})
+    setVersion(active.revision)
+  }
+  const [selected, selectId] = useState(() =>
+    window.innerWidth > 1040 ? Object.keys(root.nodes)[1] || Object.keys(root.nodes)[0] : null,
+  )
+  const [library, setLibrary] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [modal, show] = useState('')
+  const [past, setPast] = useState([]),
+    [future, setFuture] = useState([])
+  const [fit, setFit] = useState(0),
+    [message, notify] = useState('')
+  const [plan, setPlan] = useState(null),
+    [error, setError] = useState('')
+  const [results, setResults] = useState(null),
+    [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState('')
+  const [saved, setSaved] = useState(true)
+  const upload = useRef()
+  const requestFit = () => setFit((v) => v + 1)
+  const current = selected && Object.hasOwn(root.nodes, selected) ? selected : null
+  const close = () => {
+    show('')
+    setFailure('')
+  }
+  function select(id) {
+    selectId(id)
+    setLibrary(false)
+    setMenu(false)
+  }
+  function replace(next, refit = false) {
+    setPast((p) => [...p.slice(-39), root])
+    setFuture([])
+    setRoot(next)
+    if (refit) {
+      select(null)
+      requestFit()
+    }
+  }
+  function edit(fn) {
+    const next = structuredClone(root)
+    fn(next)
+    replace(next)
+  }
+  function undo() {
+    if (!past.length) return
+    setFuture([root, ...future])
+    setRoot(past.at(-1))
+    setPast(past.slice(0, -1))
+  }
+  function redo() {
+    if (!future.length) return
+    setPast([...past, root])
+    setRoot(future[0])
+    setFuture(future.slice(1))
+  }
+  useEffect(() => {
+    let stopped = false
+    setPlan(null)
+    setError('')
+    if (Object.keys(root.nodes).length) {
+      try {
+        if (!data.project) localStorage.setItem(storage, JSON.stringify(root))
+        setSaved(!data.project)
+      } catch {
+        setSaved(false)
+      }
+    } else {
+      if (!data.project) localStorage.removeItem(storage)
+      setSaved(false)
+      setError('Add at least one node to the blueprint.')
+      return
+    }
+    if (!can('plan')) {
+      setError('This identity can browse the catalog only.')
+      return
+    }
+    const timer = setTimeout(
+      () =>
+        api('plan', { root, inputs })
+          .then((p) => {
+            if (!stopped) setPlan(p)
+          })
+          .catch((e) => {
+            if (!stopped) setError(e.message)
+          }),
+      170,
+    )
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [root, storage, inputs])
+  useEffect(() => {
+    if (message) {
+      const timer = setTimeout(() => notify(''), 3600)
+      return () => clearTimeout(timer)
+    }
+  }, [message])
+  useEffect(() => {
+    const onKey = (e) => {
+      if (modal || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
+      if (e.key === 'Escape') {
+        setLibrary(false)
+        setMenu(false)
+        select(null)
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
+
+  function add(m, copy) {
+    let key = m.name.split('/')[1].slice(0, 40)
+    for (let i = 2; Object.hasOwn(root.nodes, key); i++)
+      key = m.name.split('/')[1].slice(0, 40) + '-' + i
+    edit((r) => {
+      const n = copy ? structuredClone(copy) : { use: m.name + '@' + m.version }
+      for (const [slot, ref] of Object.entries(m.requires || {})) {
+        const options = optionsFor(catalog, r, key, ref)
+        const chosen =
+          options.find((o) => o.value.startsWith(current + '.')) || (options.length === 1 && options[0])
+        if (!copy && chosen) (n.bindings ??= {})[slot] = chosen.value
+      }
+      r.nodes[key] = n
+      layout(r)
+    })
+    select(key)
+    requestFit()
+  }
+  function connect({ source, target, sourceHandle, targetHandle }) {
+    const slot = targetHandle?.slice(3)
+    const value = source + '.' + sourceHandle?.slice(4)
+    const ref = lookup(catalog, root.nodes[target].use)?.requires?.[slot]
+    if (!ref || !optionsFor(catalog, root, target, ref).some((o) => o.value === value)) {
+      notify('These ports need compatible capabilities and versions.')
+      return
+    }
+    edit((r) => {
+      ;(r.nodes[target].bindings ??= {})[slot] = value
+    })
+  }
+  async function importFile(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      replace(await api('check', { root: JSON.parse(await file.text()) }), true)
+      setInputs({})
+    } catch (e) {
+      notify(e.message)
+    }
+  }
+  async function status() {
+    setBusy(true)
+    setResults(null)
+    show('status')
+    try {
+      setResults({ resources: await api('status', {}) })
+    } catch (e) {
+      setFailure(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function deploy() {
+    setBusy(true)
+    setFailure('')
+    try {
+      if (propose) {
+        const proposal = await api('plan', { root, inputs, propose: true })
+        close()
+        notify('Submitted for review until ' + new Date(proposal.expires).toLocaleTimeString())
+        return
+      }
+      const result = await api('apply', {
+        root,
+        inputs,
+        review: plan.review,
+        prune: plan.changes.some((c) => c.operation === 'remove'),
+      })
+      setResults(result)
+      if (result.revision) setVersion(result.revision)
+      show('result')
+    } catch (e) {
+      setFailure(e.message)
+    } finally {
+      try {
+        setPlan(await api('plan', { root, inputs }))
+        setError('')
+      } catch (e) {
+        setPlan(null)
+        setError(e.message)
+      }
+      setBusy(false)
+    }
+  }
+  const hasRemoval = plan?.changes.some((c) => c.operation === 'remove')
+  function openMenu(fn) {
+    setMenu(false)
+    fn()
+  }
+  return (
+    <div className="app">
+      <header>
+        <div className="brand">
+          <img src="/logo.svg" alt="" />
+          OrgKit
+        </div>
+        <i />
+        <div className="project">
+          <button className="project-name" onClick={() => setMenu(!menu)}>
+            <Workflow />
+            <strong>{root.title}</strong>
+            <ChevronDown />
+          </button>
+          {menu && (
+            <>
+              <div className="dismiss" onClick={() => setMenu(false)} />
+              <div className="menu">
+                <button onClick={() => openMenu(() => show('new'))}>
+                  <FilePlus />
+                  New blueprint
+                </button>
+                <button onClick={() => openMenu(() => show('settings'))}>
+                  <SlidersHorizontal />
+                  Blueprint settings
+                </button>
+                <button onClick={() => openMenu(() => upload.current.click())}>
+                  <Upload />
+                  Open JSON file
+                </button>
+                <button
+                  onClick={() => openMenu(() => download(root, root.name.split('/')[1] + '.json'))}
+                >
+                  <Download />
+                  Download blueprint
+                </button>
+                <button
+                  onClick={() =>
+                    openMenu(() => {
+                      replace(initial, true)
+                      setInputs(data.inputs || {})
+                    })
+                  }
+                >
+                  <RotateCcw />
+                  Restore starting graph
+                </button>
+                {can('status') && (
+                  <button onClick={() => openMenu(status)}>
+                    <History />
+                    Deployment status
+                  </button>
+                )}
+                {data.project && (
+                  <>
+                    <button onClick={() => openMenu(() => show('operations'))}>
+                      <Activity />
+                      Operations
+                    </button>
+                    <button onClick={() => location.reload()}>
+                      <LogOut />
+                      Sign out
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <input type="file" accept=".json" ref={upload} hidden onChange={importFile} />
+        <div className="actions">
+          {data.project ? (
+            <button
+              className="workspace-id"
+              onClick={() => show('operations')}
+              aria-label="Workspace operations"
+            >
+              <Activity />
+              <span>
+                {data.project} · #{version}
+              </span>
+            </button>
+          ) : (
+            <span className="save">
+              <CloudCheck />
+              {saved ? 'Saved locally' : 'Unsaved draft'}
+            </span>
+          )}
+          {can('status') && (
+            <Button title="Deployment status" onClick={status}>
+              <History />
+            </Button>
+          )}
+          <button className="secondary" title="Blueprint JSON" onClick={() => show('code')}>
+            <SquareCode />
+            <span>Code</span>
+          </button>
+          <button className="primary" disabled={!can('plan')} onClick={() => show('review')}>
+            <Rocket />
+            {propose ? 'Propose' : 'Deploy'}
+          </button>
+        </div>
+      </header>
+      <div className={'work' + (library ? ' library-open' : '')}>
+        {library && <div className="veil" onClick={() => setLibrary(false)} />}
+        <Library
+          catalog={catalog}
+          add={add}
+          sources={sources}
+          onSources={() => show('sources')}
+          close={() => setLibrary(false)}
+        />
+        <Canvas
+          {...{
+            root,
+            catalog,
+            selected: current,
+            select,
+            edit,
+            fit,
+            requestFit,
+            connect,
+            undo,
+            redo,
+            canUndo: !!past.length,
+            canRedo: !!future.length,
+            plan,
+            error,
+          }}
+          review={() => show('review')}
+          toggleLibrary={() => setLibrary(true)}
+          toggleInspector={() => select(Object.keys(root.nodes)[0])}
+          hasInspector={!!current}
+        />
+        {current && (
+          <Inspector
+            key={current}
+            {...{ root, catalog, id: current, edit }}
+            close={() => select(null)}
+            details={show}
+            remove={() => {
+              edit((r) => remove(r, current))
+              select(null)
+              requestFit()
+            }}
+            duplicate={() => add(lookup(catalog, root.nodes[current].use), root.nodes[current])}
+          />
+        )}
+        {message && (
+          <div className="toast" role="status">
+            {message}
+          </div>
+        )}
+      </div>
+      {modal === 'code' && <Code root={root} close={close} update={(r) => replace(r, true)} />}
+      {modal === 'settings' && (
+        <Modal title="Blueprint settings" close={close}>
+          <BlueprintSettings
+            root={root}
+            inputs={inputs}
+            save={(r, values) => {
+              replace(r)
+              setInputs(values)
+              close()
+            }}
+          />
+        </Modal>
+      )}
+      {modal === 'operations' && (
+        <Modal title="Workspace operations" close={close} busy={busy}>
+          <Operations {...{ data, busy, setBusy, refresh }} />
+        </Modal>
+      )}
+      {modal === 'new' && (
+        <Modal title="New blueprint" close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const title = new FormData(e.target).get('title').trim()
+              if (!title) return
+              setInputs({})
+              const slug = title
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .slice(0, 38)
+              replace(
+                {
+                  apiVersion: 'orgkit/v1',
+                  name: 'workspace/project-' + slug,
+                  title,
+                  kind: 'Blueprint',
+                  version: '1.0.0',
+                  nodes: {},
+                },
+                true,
+              )
+              close()
+            }}
+          >
+            <div className="body">
+              <label>
+                Blueprint name
+                <input name="title" maxLength="80" required placeholder="Finance workspace" />
+              </label>
+              <p>This replaces the local draft. Download it first to keep a separate copy.</p>
+            </div>
+            <footer>
+              <button className="primary">Create blueprint</button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+      {modal === 'sources' && (
+        <Modal title="Verified sources" close={close}>
+          <div className="body">
+            <p>
+              Each publisher has a separate signing key in your local policy. Select a release to inspect
+              its manifest.
+            </p>
+            {sources.map((ns) => (
+              <section className="registry" key={ns}>
+                <h3>
+                  <ShieldCheck />
+                  {ns}
+                </h3>
+                {catalog
+                  .filter((m) => m.name.startsWith(ns + '/'))
+                  .map((m) => (
+                    <button key={m.name + m.version} onClick={() => show(m)}>
+                      <Tile item={m} />
+                      <b>{m.title}</b>
+                      <small>
+                        {m.kind} · {m.version}
+                      </small>
+                      <ArrowRight />
+                    </button>
+                  ))}
+              </section>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {typeof modal === 'object' && (
+        <Modal title={modal.title} close={close}>
+          <div className="body">
+            <pre>{JSON.stringify(modal, null, 2)}</pre>
+          </div>
+          <footer>
+            <button
+              className="secondary"
+              onClick={() => download(modal, modal.name.split('/')[1] + '.json')}
+            >
+              <Download />
+              Download manifest
+            </button>
+          </footer>
+        </Modal>
+      )}
+      {modal === 'review' && (
+        <Modal title="Review deployment" close={close} busy={busy}>
+          <div className="body">
+            {error ? (
+              <div className="error">
+                <AlertTriangle />
+                {error}
+              </div>
+            ) : !plan ? (
+              <p>Resolving packages…</p>
+            ) : (
+              <>
+                <p>
+                  {propose
+                    ? 'An authorized operator must approve this proposal.'
+                    : 'OrgKit will reconcile these resources in ' +
+                      (data.project || 'the local deployment') +
+                      '.'}{' '}
+                  Nested blueprints are expanded below.
+                </p>
+                {plan.changes.map((c, i) => (
+                  <div className="row" key={i}>
+                    <span>
+                      <b>{c.id}</b>
+                      <small>
+                        {c.package} · v{c.version}
+                      </small>
+                    </span>
+                    <em className={c.operation}>{c.operation}</em>
+                  </div>
+                ))}
+                <details>
+                  <summary>Inputs and resolved versions</summary>
+                  <pre>{JSON.stringify(plan, null, 2)}</pre>
+                </details>
+                {hasRemoval && (
+                  <p className="error">
+                    Removed resources will be destroyed, including their provider-managed data.
+                  </p>
+                )}
+              </>
+            )}
+            {failure && <p className="error">{failure}</p>}
+          </div>
+          <footer>
+            <button className="secondary" onClick={close} disabled={busy}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={!plan || busy || (!propose && hasRemoval && !can('prune'))}
+              onClick={deploy}
+            >
+              {busy ? <LoaderCircle className="spin" /> : <Rocket />}
+              {busy
+                ? 'Submitting…'
+                : propose
+                  ? 'Submit proposal'
+                  : hasRemoval
+                    ? 'Deploy and remove'
+                    : 'Confirm deployment'}
+            </button>
+          </footer>
+        </Modal>
+      )}
+      {['status', 'result'].includes(modal) && (
+        <Modal
+          title={modal === 'status' ? 'Deployment status' : 'Deployment complete'}
+          close={close}
+          busy={busy}
+        >
+          <div className="body">
+            {busy && !results && <p>Checking resources…</p>}
+            {failure && <p className="error">{failure}</p>}
+            {results?.resources.length === 0 && <p>No resources deployed yet.</p>}
+            {results?.resources.map((r, i) => (
+              <div className="row" key={i}>
+                {r.healthy === false ? (
+                  <AlertTriangle className="invalid" />
+                ) : (
+                  <CircleCheck className="valid" />
+                )}
+                <span>
+                  <b>{r.id}</b>
+                  <small>{String(r.summary || r.error || r.phase || r.status)}</small>
+                </span>
+              </div>
+            ))}
+            {results?.outputs && (
+              <>
+                <h3>Blueprint outputs</h3>
+                <pre>{JSON.stringify(results.outputs, null, 2)}</pre>
+              </>
+            )}
+          </div>
+          <footer>
+            {results && (
+              <button className="secondary" onClick={() => download(results, 'deployment.json')}>
+                <FileJson />
+                Save report
+              </button>
+            )}
+            <button disabled={busy} className="primary" onClick={close}>
+              <Check />
+              Done
+            </button>
+          </footer>
+        </Modal>
+      )}
+    </div>
+  )
+}
+const mount = createRoot(document.getElementById('root'))
+async function load(data) {
+  data.catalog = data.packages
+    .map((p) => p.manifest)
+    .sort((a, b) => semver.rcompare(a.version, b.version))
+  data.storage = 'orgkit-v1:' + data.root.name
+  try {
+    const saved = !data.project && localStorage.getItem(data.storage)
+    if (saved) data.draft = await api('check', { root: JSON.parse(saved) })
+  } catch {
+    /* Always retain access to a valid starting blueprint. */
+  }
+  mount.render(
+    <ReactFlowProvider>
+      <App data={data} />
+    </ReactFlowProvider>,
+  )
+}
+async function start() {
+  const data = await api('workspace')
+  if (data.hub) mount.render(<SignIn load={load} />)
+  else await load(data)
+}
+start().catch((e) => mount.render(<div className="error">Could not load workspace. {e.message}</div>))

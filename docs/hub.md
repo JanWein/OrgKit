@@ -1,0 +1,107 @@
+# Run OrgKit with a team
+
+## Try a reviewed deployment
+
+From a clean source checkout, run `npm ci` and `npm run team`. The launcher creates `.orgkit/team/` and listens on IPv4 loopback. Keep the printed demo tokens in your own terminal. For each missing credential the launcher generates a new one on startup. It leaves existing files and configured environment variables alone.
+
+1. Open [Hub](http://127.0.0.1:4320), paste the planner token and select **sales**. Set **Audience filter → Lifecycle stage** to **Lead**. Choose **Propose** and **Submit proposal**.
+2. Open Hub in another tab, sign in with the operator token and select **sales**. Under **Workspace operations → Proposals**, review the four resources, configuration and release pins within five minutes. Choose **Approve deployment**.
+3. Under **Events**, inspect the export. Under **Actions**, invoke **export · file.summary** with `{}`. Expect two rows. Inspect **Audit** and **Revisions**. The planner cannot approve the deployment.
+4. Sign in with the agent token. It can propose a blueprint, check health and invoke the export summary. It cannot deploy or search the underlying contacts.
+
+![Reviewing a proposed change to four resources in Hub](hub.png)
+
+Hub keeps bearer credentials in browser memory. Reload to sign in again. The standalone Studio at port 4317 is a separate, unauthenticated development application.
+
+## Split the services
+
+Run `npm run build` once. Generate a **fresh** installation with `node bin/orgkit.js init-stack ../orgkit-lab`. The example creates the following configuration files, publisher fixtures and a root blueprint. File paths in configuration resolve relative to the containing file.
+
+| Service | Config | Default demo port | Environment variable names |
+| --- | --- | --- | --- |
+| [Registry](../spec/registry.schema.json) | `registry.json` | 4322 | `ORGKIT_READER` for private reads of north |
+| [Worker](../spec/worker.schema.json) | `worker.json` | 4321 | `ORGKIT_WORKER` maps the Hub to a worker client |
+| [Hub](../spec/hub.schema.json) | `hub.json` | 4320 | `ORGKIT_READER`, `ORGKIT_WORKER`, `ORGKIT_OPERATOR`, `ORGKIT_PLANNER`, `ORGKIT_AGENT` |
+
+Inject a distinct random value for each name through your secret manager. A service credential must have at least 24 characters with no whitespace. Share the same value only between the intended client and server. In separate terminals with those variables set, start the services in order.
+
+```sh
+node bin/orgkit.js registry ../orgkit-lab/registry.json
+node bin/orgkit.js worker ../orgkit-lab/worker.json
+node bin/orgkit.js hub ../orgkit-lab/hub.json
+```
+
+The generated registry is read-only. See the [publisher tutorial](../CONTRIBUTING.md) to enable authenticated writes. The worker verifies its own local copy of the signed catalog and installed adapters. The Hub reads the served catalog. Keep approved releases available to both. The generated developer layout puts signing material near the services. **Before distributing the installation**, move signing keys to separate offline storage. Give each service a dedicated OS account, its own writable storage and read-only access to just the config, public keys and artifacts it needs. Never copy the entire generated directory to every host.
+
+For a network listener set `host`, `port` and `"tls":{"cert":"server-chain.pem","key":"server.key"}`. Use service certificates trusted by the clients. In the Hub's policy update each registry location to `https://registry.example.org/<namespace>` and each remote grant to `https://worker.example.org/v1/execute` **before** the first deploy. Restrict worker access to the Hub and expose only needed registry paths. An alternative is an HTTPS reverse proxy on the same host as a loopback service. Apply request, concurrency and rate limits at the network boundary. Protect logs from bearer tokens and request bodies.
+
+The [Dockerfile](../Dockerfile) provides the CLI and built Studio as a non-root image. Run `docker build -t orgkit:local .`. To exercise the local workflow without persistent storage or networking, use the [container smoke test](../.github/workflows/verify.yml). For services, mount read-only config, certificates and artifacts separately from writable state under `/data`. A container loopback port cannot be reached through ordinary port publishing. Configure the TLS listener for the container network. Give native workers separate trust domains.
+
+## Identity and authorization
+
+Each entry in `identities` maps an account to its per-project grants. Use a unique `tokenEnv` or a `subject` plus `clientId` matched against a signed OAuth access token. For the latter, configure the Hub's top-level verifier, for example
+
+```json
+{
+  "jwt": {
+    "issuer": "https://id.example.org/",
+    "audience": "https://hub.example.org",
+    "jwks": "https://id.example.org/keys",
+    "algorithm": "RS256"
+  },
+  "identities": {
+    "designer": {
+      "subject": "person-17",
+      "clientId": "portal",
+      "projects": {"sales": {"permissions": ["catalog", "plan"]}}
+    }
+  }
+}
+```
+
+Merge this fragment into a generated configuration. Obtain tokens from your identity provider. The verifier accepts a local public JWKS file or an HTTPS JWKS URL. It checks a single configured algorithm (RS256, ES256 or EdDSA), issuer, audience, type `at+jwt`, signature, expiry, issue time, maximum age of one hour, subject, client ID and presence of `jti`. This follows the [JWT access token profile](https://www.rfc-editor.org/rfc/rfc9068.html) and [JWT validation guidance](https://www.rfc-editor.org/rfc/rfc8725.html). Local grants determine authority. A token identifier alone provides no replay prevention. Restart the service after changing identity mappings or static credentials. Use short-lived tokens and revoke compromised credentials upstream.
+
+Each project selects `root` and `policy`. The default allows remote and Wasm providers only. Setting `trustedLocal: true` also allows privileged native processes under the Hub's OS account. Set `dualControl: true` to require a proposed change and a different approving identity for every deployment including destruction. Give two separate principals the required permissions. In particular a destroy proposer needs `plan` and `destroy`, and the approver needs `deploy` and `destroy`. Keep the operator policy outside project authors' write access.
+
+## HTTP and CLI
+
+Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the caller's grants. All other paths have the form `/v1/projects/{project}/{operation}`. Use POST with an `application/json` object on any project route. Read routes marked GET also accept a bodyless GET. Successful responses are JSON. Errors have an `error` string. Authentication failures return 401, missing route permissions 403, unknown routes 404 and invalid operations or failed checks generally 400.
+
+| Operation | Required grant | Request or result |
+| --- | --- | --- |
+| `workspace` GET | catalog | Root, inputs, verified descriptors, current revision and grants. Includes project configuration. |
+| `check` | plan | `{"root":…}` checks blueprint shape. |
+| `plan` | plan | Supply `root`, optional `inputs` and optional `lock`. Alternatively use `{"revision":1}` with history access, or `{"destroy":true}` with destroy access. Add `"propose":true` to share a review. |
+| `proposals` GET, `reject` | deploy | Read pending shared proposals or reject one with `{"review":"…"}`. |
+| `apply` | deploy | Submit the returned `review`. Removal also requires `prune` permission and `"prune":true`. Full teardown requires destroy permission and `"confirm":"sales"` for project sales. |
+| `status` GET, `history` GET, `metrics` GET | same as route | Resource health, last 100 revision summaries, or aggregate operation counts and durations. |
+| `audit` GET, `events` GET | same as route | POST `{"after":0}` and continue from `cursor` for up to 100 items per page. |
+| `reconcile` | reconcile | POST `{}` to reapply current locked configuration. |
+| `actions` GET, `invoke` | specific actions | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant. |
+
+With the relevant access token in `ORGKIT_TOKEN`, try
+
+```sh
+node bin/orgkit.js api projects --url http://127.0.0.1:4320 --project sales
+node bin/orgkit.js api status --url http://127.0.0.1:4320 --project sales
+```
+
+Pass a JSON filename after the operation to send POST. For JavaScript, the locally installed package exports `client` from `orgkit/client`. See the [three-process test](../tests/stack.test.js) for the full review and execution cycle.
+
+## Agent access
+
+Configure an [MCP stdio client](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) to launch this command with an absolute path to the CLI. Supply only the scoped agent credential through `ORGKIT_TOKEN` in the subprocess environment.
+
+```sh
+node bin/orgkit.js mcp --url http://127.0.0.1:4320 --project sales
+```
+
+The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) according to grants. These can include catalog search, planning, proposing, status, events and schema-derived actions. It checks the current tool list again before each invocation. There is no deploy, destroy or arbitrary command tool. Treat all package text, events and action results as untrusted input. Restrict the credential itself and require user approval in the client before side effects. An action can modify external systems.
+
+## Reconciliation and recovery
+
+Reviews expire in five minutes, are consumed on execution and disappear on restart. The server checks revision, policy and plan again. A successful apply persists root, inputs and release lock as a new SQLite revision. Reapplying an older revision restores desired configuration. Data migration or backup restoration remains the operator's responsibility.
+
+An optional `reconcileSeconds` between 5 and 86400 schedules locked reapplication with backoff after failures. It never approves pruning or upgrades. An interrupted or failed deployment pauses reconciliation until an operator reviews and applies a revision. Check `history`, `metrics` and `status` before retrying.
+
+Use one Hub writer per storage directory. Back up the stopped Hub's entire storage including `control.sqlite`, deployment state and event databases, plus corresponding worker storage, keys, artifacts and external data. Restore a consistent set in an isolated environment and inspect health before reconnecting. Audit entries cover proposals, rejections, execution, reconciliation, invocation and route permission denials. Reads and every validation failure are not individually audited. The server verifies each returned page's hash chain. Keep an independent record of chain heads for comparison. An administrator with storage access can rewrite history. Plan retention, capacity and backups for growing event and audit tables.

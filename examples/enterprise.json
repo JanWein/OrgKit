@@ -1,0 +1,31 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/enterprise",
+  "version": "1.0.0",
+  "title": "Northstar operations",
+  "description": "A sales hub feeding an independent outreach blueprint.",
+  "icon": "workflow",
+  "nodes": {
+    "sales": {
+      "use": "north/sales-hub@1.0.0",
+      "inputs": {
+        "region": "Europe"
+      }
+    },
+    "outreach": {
+      "use": "north/outreach@1.0.0",
+      "bindings": {
+        "source": "sales.contacts"
+      }
+    }
+  },
+  "provides": {
+    "drafts": "relay/drafts@1.0.0",
+    "file": "relay/table@1.0.0"
+  },
+  "exports": {
+    "drafts": "outreach.drafts",
+    "file": "outreach.file"
+  }
+}

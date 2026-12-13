@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "orgkit/hub-v1"
+    },
+    "storage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "host": {
+      "type": "string",
+      "minLength": 1
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535
+    },
+    "tls": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cert": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "key",
+        "cert"
+      ],
+      "additionalProperties": false
+    },
+    "jwt": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1
+        },
+        "jwks": {
+          "type": "string",
+          "minLength": 1
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "RS256",
+            "ES256",
+            "EdDSA"
+          ]
+        }
+      },
+      "required": [
+        "issuer",
+        "audience",
+        "jwks",
+        "algorithm"
+      ],
+      "additionalProperties": false
+    },
+    "projects": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "root": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trustedLocal": {
+            "default": false,
+            "type": "boolean"
+          },
+          "dualControl": {
+            "default": false,
+            "type": "boolean"
+          },
+          "reconcileSeconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "policy",
+          "root"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "identities": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "tokenEnv": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "projects": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "permissions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "catalog",
+                      "plan",
+                      "deploy",
+                      "prune",
+                      "destroy",
+                      "status",
+                      "audit",
+                      "events",
+                      "reconcile",
+                      "history",
+                      "metrics"
+                    ]
+                  }
+                },
+                "actions": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9/-]*\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$"
+                  }
+                }
+              },
+              "required": [
+                "permissions"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "projects"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "apiVersion",
+    "storage",
+    "projects",
+    "identities"
+  ],
+  "additionalProperties": false
+}

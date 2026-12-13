@@ -1,0 +1,58 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "relay/table",
+  "version": "1.0.0",
+  "title": "Tabular export",
+  "description": "A CSV artifact within the provider workspace.",
+  "icon": "table",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "file": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "file",
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "actions": {
+    "summary": {
+      "description": "Read the current export summary.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "file",
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

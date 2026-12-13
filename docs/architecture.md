@@ -1,0 +1,67 @@
+# Design decisions and research
+
+OrgKit tests one proposition. A consumer should be able to combine a new publisher's business capability with an existing application, without a platform release. To test that proposition, the resolver, execution policy, registry and editor have separate inputs.
+
+```mermaid
+flowchart LR
+  A[Publisher A] --> RA[Signed directory A]
+  B[Publisher B] --> RB[Private HTTPS directory B]
+  RA --> V[Catalog verification]
+  RB --> V
+  O[Local operator policy] --> V
+  O --> G[Provider authorization]
+  S[Studio or CLI] --> P[Expand and validate]
+  V --> P
+  P --> L[Reviewed plan and lock]
+  L --> R[Reconciler]
+  G --> R
+  R --> D[Local state and health]
+  R --> X[Installed adapters]
+  X --> E[Applications and data]
+```
+
+## Alternatives considered
+
+| Question | Existing approach | Decision and cost |
+| --- | --- | --- |
+| Where should discovery live? | [Backstage catalog descriptors](https://backstage.io/docs/features/software-catalog/descriptor-format/) give software entities a common envelope and kind-specific data. | Use an envelope, namespaced identities and explicit relationships. A verified catalog is assembled at the consumer. There is no shared search index or global namespace arbitration. |
+| How can definitions evolve? | [Kubernetes custom resources](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/) extend an API through resource types. [Crossplane compositions](https://docs.crossplane.io/latest/composition/compositions/) assemble reusable resources from smaller ones. | Keep deployable resources and composite graphs behind one port interface. Put domain types in data packages and implementation types behind provider IDs. A cluster is optional. Hub periodically reapplies a locked revision. It has no cluster scheduler or admission controllers. |
+| How should providers integrate? | [Terraform's plugin design](https://developer.hashicorp.com/terraform/plugin/how-terraform-works) separates planning and provider implementations using RPC. | Share JSON requests across Node, Python and Wasm. A remote worker can host adapters near the managed system. Per-operation launch costs latency and simplifies recovery. Operators explicitly authorize code. |
+| What should be reused from package management? | [Semantic Versioning](https://semver.org/), [npm's range implementation](https://github.com/npm/node-semver#ranges) and [lock files](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) separate compatibility intent from a selected dependency tree. | Use the npm semver library with a small range grammar. Resolve per request, allow parallel major versions and lock the selected content. No dependency solver chooses alternatives based on downstream failures. |
+| How should artifacts move? | [OCI Distribution](https://github.com/opencontainers/distribution-spec/blob/main/spec.md) defines a general protocol for distributing content. [TUF](https://theupdateframework.io/docs/security/) examines compromise, rollback and freeze risks. | Signed file descriptors allow an ordinary static host and an offline folder to interoperate. The protocol is custom. Full OCI clients, signing delegation, expiry and key rotation remain future work. |
+| How should interfaces be expressed? | [JSON Schema 2020-12](https://json-schema.org/draft/2020-12) describes typed values. [OpenAPI](https://openapis.org/what-is-openapi/) describes HTTP APIs. [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) standardizes an event envelope. | Implement a constrained structural schema profile and action signatures. Link external API documents from metadata. Validate event payloads and store CloudEvents with a pull cursor. A local append log cannot coordinate external transactions. |
+| How much semantics belong in core? | [JSON-LD](https://www.w3.org/TR/json-ld11/) supports globally meaningful identifiers and linked data. | A capability author owns meaning, identifiers and relationships. Metadata can point at a vocabulary. Core performs nominal version checks and structural validation. It cannot infer semantic equivalence or run JSON-LD reasoning. |
+
+## Why a small custom layer
+
+A package manager can locate a version. An infrastructure controller can drive a specific resource. A catalog can index a service. Here a publisher needs to export a business port from a nested graph, and a different publisher needs to consume it across the same boundary used for a single application. This layer defines those references and how they resolve under local policy. Existing implementations handle the database, cryptography, schemas, version ranges and graph editor.
+
+### 1. Explicit binding beats provider guessing
+
+A requirement such as `atlas/contacts@^1.0.0` can be fulfilled by a database or a supplied list. Selecting a source also selects which organization's data flows into an integration. The author states the binding. Studio proposes compatible choices and may fill a unique source or the selected source. The operator can inspect or replace it before deployment. Tests verify both substitution and rejection.
+
+### 2. Boundaries survive expansion
+
+A nested node exposes only named ports. Its children can consume declared parent requirements. The resolver follows each export to a concrete leaf and emits a topological execution order. This removes proxy processes but makes internal renames a lifecycle change. A future state-move mechanism needs explicit review and adapter cooperation.
+
+### 3. Publication and execution have separate permissions
+
+The resolver verifies every registry entry against a key provisioned by the operator. [Ajv's schema security guidance](https://ajv.js.org/security.html) treats schemas as trusted inputs. The profile therefore excludes regexes, dynamic references and arbitrary external schemas and imposes size and depth limits. Authorized publishers still need review. A malicious authorized party can exhaust resources or misdescribe semantics.
+
+A second decision binds a reviewed executable to particular packages. Unsigned local roots may choose from that verified catalog. They cannot upload a provider or override policy through the graph. Native workers inherit OS account privileges. The [Wasm guest model](https://webassembly.org/docs/security/) permits limiting imports to bounded memory for data-only transformations. Workloads with different trust domains need separate execution environments.
+
+### 4. Recovery depends on durable local state
+
+The state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry. Data handoff is an in-memory snapshot passed to the next adapter. This suits small interfaces and demonstration datasets. Use a typed handle for larger assets or streams. Hub persists approved revisions and can repair drift on a timer. It uses a single writer and has no transactional rollback or distributed locks.
+
+### 5. Open distribution is a protocol choice
+
+No one has to maintain a global account. The same signed files can be hosted on a private HTTPS endpoint, a public static site or a local directory. Consumers independently configure their trust relationships. Signatures cover the digest of exact served bytes so publishers can serialize using any language. [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) is a candidate for canonicalizing future cross-language lock files. The current root fingerprint follows ECMAScript property order.
+
+## Unresolved challenges
+
+* How can a consumer discover credible new publishers without central admission? Investigate federated catalogs and verifiable attestations while keeping trust local.
+* Which changes to a business object are semantically compatible? Require domain-specific test vectors and migration policies from contract communities.
+* How can secrets, subject identity and tenant-specific authorization travel across nested workflows? Hub grants are project-scoped. The worker trusts the calling service and lacks end-user delegation. Stronger workload identity and execution isolation remain open.
+* How should long-running operations, compensation, partial data migrations, event delivery and drift be represented? Test a controller-backed provider before extending the core lifecycle.
+* How should a large catalog avoid fetching every release? A future transport could sign index snapshots, resolve by digest on demand and cache verified blobs behind the same resolver API.

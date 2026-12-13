@@ -1,0 +1,458 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrgKit v1 manifest",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Capability"
+    },
+    {
+      "$ref": "#/$defs/Component"
+    },
+    {
+      "$ref": "#/$defs/Blueprint"
+    },
+    {
+      "$ref": "#/$defs/Adapter"
+    }
+  ],
+  "$defs": {
+    "Capability": {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "const": "orgkit/v1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "icon": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "kind": {
+          "const": "Capability"
+        },
+        "schema": {
+          "$ref": "#/$defs/valueSchema"
+        },
+        "actions": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "input": {
+                "$ref": "#/$defs/valueSchema"
+              },
+              "output": {
+                "$ref": "#/$defs/valueSchema"
+              }
+            },
+            "required": ["description", "input", "output"],
+            "additionalProperties": false
+          }
+        },
+        "events": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueSchema"
+          }
+        }
+      },
+      "required": ["apiVersion", "name", "version", "title", "kind", "schema"],
+      "additionalProperties": false
+    },
+    "Component": {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "const": "orgkit/v1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "icon": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "inputs": {
+          "$ref": "#/$defs/valueSchema",
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "object"
+            },
+            "additionalProperties": {
+              "const": false
+            }
+          },
+          "required": ["additionalProperties"]
+        },
+        "requires": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/request"
+          }
+        },
+        "provides": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/offer"
+          }
+        },
+        "kind": {
+          "const": "Component"
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+        }
+      },
+      "required": ["apiVersion", "name", "version", "title", "kind", "provider"],
+      "additionalProperties": false
+    },
+    "Blueprint": {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "const": "orgkit/v1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "icon": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "inputs": {
+          "$ref": "#/$defs/valueSchema",
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "object"
+            },
+            "additionalProperties": {
+              "const": false
+            }
+          },
+          "required": ["additionalProperties"]
+        },
+        "requires": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/request"
+          }
+        },
+        "provides": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/offer"
+          }
+        },
+        "kind": {
+          "const": "Blueprint"
+        },
+        "nodes": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "exports": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/link"
+          }
+        }
+      },
+      "required": ["apiVersion", "name", "version", "title", "kind", "nodes"],
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "use": {
+          "$ref": "#/$defs/request"
+        },
+        "inputs": {
+          "type": "object"
+        },
+        "bindings": {
+          "type": "object",
+          "minProperties": 0,
+          "maxProperties": 100,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/link"
+          }
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["use"],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9-]{0,47}|\\$parent)\\.[a-z][a-z0-9-]{0,47}$"
+    },
+    "request": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@([\\^~])?(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "offer": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "valueSchema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": ["string", "number", "integer", "array", "object", "boolean", "null"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "default": true,
+        "enum": {
+          "type": "array",
+          "maxItems": 100,
+          "minItems": 1,
+          "items": {
+            "not": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "array"
+                }
+              ]
+            }
+          }
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 100,
+          "additionalProperties": {
+            "$ref": "#/$defs/valueSchema"
+          }
+        },
+        "required": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {
+          "type": "boolean"
+        },
+        "items": {
+          "$ref": "#/$defs/valueSchema"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "Adapter": {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "const": "orgkit/v1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "icon": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "kind": {
+          "const": "Adapter"
+        },
+        "runner": {
+          "enum": ["node", "python", "wasm"]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576
+        }
+      },
+      "required": ["apiVersion", "name", "version", "title", "kind", "runner", "sha256", "content"],
+      "additionalProperties": false
+    }
+  }
+}

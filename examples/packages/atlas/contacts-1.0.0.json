@@ -1,0 +1,123 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "atlas/contacts",
+  "version": "1.0.0",
+  "title": "Contact directory",
+  "description": "An ordered collection of contacts with a stable ID, region and lifecycle stage.",
+  "icon": "users",
+  "schema": {
+    "type": "array",
+    "maxItems": 100,
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "Customer",
+            "Lead"
+          ]
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "Europe",
+            "Americas"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "stage",
+        "region"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "search": {
+      "description": "Find contacts by name or email in the last applied selection.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "email": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "stage": {
+              "type": "string",
+              "enum": [
+                "Customer",
+                "Lead"
+              ]
+            },
+            "region": {
+              "type": "string",
+              "enum": [
+                "Europe",
+                "Americas"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "stage",
+            "region"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "metadata": {
+    "vocabulary": "https://schema.org/Person"
+  }
+}

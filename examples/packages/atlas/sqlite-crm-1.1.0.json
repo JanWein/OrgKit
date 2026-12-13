@@ -1,0 +1,32 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "atlas/sqlite-crm",
+  "version": "1.1.0",
+  "title": "SQLite CRM",
+  "description": "Keep sales contacts in a local SQLite database. Seeded once with sample records.",
+  "icon": "database",
+  "provider": "atlas/directory",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Sales region",
+        "enum": [
+          "All",
+          "Europe",
+          "Americas"
+        ],
+        "default": "All"
+      }
+    },
+    "required": [
+      "region"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  }
+}

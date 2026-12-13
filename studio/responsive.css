@@ -1,0 +1,283 @@
+dialog {
+  padding: 0;
+  width: min(560px, 94vw);
+  max-height: 92dvh;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 12px 55px #14122a30;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #19162c4a;
+  backdrop-filter: blur(2px);
+}
+.dialog-title,
+footer {
+  padding: 16px 21px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+footer {
+  justify-content: end;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.body {
+  padding: 20px;
+  max-height: 65dvh;
+  overflow: auto;
+}
+.body p {
+  margin-bottom: 14px;
+}
+.body label + p {
+  margin: 12px 0 0;
+}
+.editor,
+pre {
+  font:
+    12px/1.6 Consolas,
+    monospace;
+  background: #f7f7fb;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.editor {
+  height: 51dvh;
+}
+pre {
+  margin: 10px 0 0;
+}
+.error {
+  background: #fff3f6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.row {
+  padding: 11px 0;
+  gap: 10px;
+}
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+.row span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.row em {
+  margin-left: auto;
+  text-transform: capitalize;
+}
+.row .create {
+  background: #dff8ef;
+  color: #13765c;
+}
+.row .remove {
+  height: auto;
+  padding: 3px 6px;
+  background: #ffe8ec;
+}
+.row .update {
+  background: var(--pale);
+  color: var(--purple);
+}
+.body h3,
+details {
+  margin-top: 16px;
+}
+summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--purple);
+}
+.registry h3 {
+  gap: 7px;
+  margin: 18px 0 8px;
+}
+.registry h3 svg {
+  color: #168b6c;
+}
+.registry button {
+  padding: 8px;
+  border-radius: 8px;
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+}
+.registry small {
+  margin-left: auto;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mobile-action,
+.library-toggle {
+  display: none;
+}
+.narrow .port-row {
+  position: static;
+}
+.output-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.output-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--purple);
+}
+@media (min-width: 1450px) {
+  .package {
+    min-height: 63px;
+  }
+  .package strong,
+  .fields label,
+  .group {
+    font-size: 13.5px;
+  }
+  .fields {
+    padding: 24px;
+  }
+  .intro {
+    padding: 26px 24px 12px;
+  }
+  .tabs {
+    gap: 28px;
+    padding: 0 24px;
+  }
+}
+@media (max-width: 1130px) {
+  header {
+    height: 62px;
+    padding: 0 16px;
+  }
+  .library {
+    width: 218px;
+  }
+  .l-scroll {
+    padding: 16px 7px;
+  }
+  .inspector {
+    width: 264px;
+  }
+  .package {
+    gap: 8px;
+  }
+}
+@media (max-width: 1040px) {
+  .library {
+    display: none;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 276px;
+    z-index: 16;
+  }
+  .library-open .library,
+  .mobile-action,
+  .library-toggle {
+    display: flex;
+  }
+  .veil {
+    position: absolute;
+    background: #231f4933;
+  }
+  .inspector {
+    width: 282px;
+  }
+  .save {
+    display: none;
+  }
+}
+@media (max-width: 750px) {
+  .inspector {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 8;
+    box-shadow: -6px 0 20px #2117470c;
+    width: min(330px, 90vw);
+  }
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .brand img {
+    width: 29px;
+  }
+  .project-name svg:first-child,
+  header i,
+  .actions .icon {
+    display: none;
+  }
+  header {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .project-name {
+    margin: 0;
+    padding: 0;
+    gap: 4px;
+  }
+  .project-name strong {
+    font-size: 13px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .actions .secondary span {
+    display: none;
+  }
+  .actions button {
+    height: 33px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .bar {
+    margin: 12px !important;
+  }
+  .statusbar {
+    padding: 0 10px;
+  }
+  .statusbar,
+  .statusbar button {
+    font-size: 11px;
+  }
+  .toast {
+    width: 88%;
+  }
+  footer {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 410px) {
+  .actions .primary svg {
+    display: none;
+  }
+  .statusbar b {
+    margin: 0;
+  }
+  .registry small {
+    font-size: 10px;
+  }
+}

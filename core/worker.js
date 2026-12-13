@@ -1,0 +1,95 @@
+import { resolve, dirname } from 'node:path'
+import { authorize, compatible } from './compose.js'
+import { digest, ensure, exclusive, read, MAX_BYTES } from './io.js'
+import { listen, bearer, secret, matches, jsonBody } from './http.js'
+import { openCatalog } from './registry.js'
+import { configure, conform, validatePolicy } from './schema.js'
+import { executeLocal } from './execute.js'
+import { workerSchema } from './config.js'
+
+async function checkRequest(file, grant, message) {
+  const { request: r, provider, packageDigest, contracts } = message
+  if (r.op === 'destroy' || r.op === 'status') return
+  const catalog = await openCatalog(file)
+  const record = catalog.packages.get(r.package + '@' + r.version)
+  ensure(
+    record?.sha256 === packageDigest && record?.manifest.provider === provider,
+    'Worker package mismatch',
+  )
+  const m = record.manifest
+  const contract = (ref) => {
+    const cap = catalog.packages.get(ref)
+    ensure(
+      cap && cap.manifest.kind === 'Capability' && cap.sha256 === contracts?.[ref],
+      'Worker contract mismatch',
+    )
+    return cap.manifest
+  }
+  if (r.op === 'invoke') {
+    const cap = contract(m.provides?.[r.port])
+    const action = cap.actions?.[r.action]
+    ensure(action && grant.actions?.includes(cap.name + '#' + r.action), 'Worker action denied')
+    conform(action.input, r.input, 'Worker action input')
+    return
+  }
+  ensure(r.op === 'apply' && r.inputs && r.dependencies, 'Invalid worker operation')
+  configure(m, r.inputs, r.id)
+  ensure(
+    Object.keys(m.requires || {}).length === Object.keys(r.dependencies).length,
+    'Unexpected dependency',
+  )
+  for (const [slot, ref] of Object.entries(m.requires || {})) {
+    const bound = message.bindings?.[slot]
+    ensure(bound && compatible(ref, bound), 'Worker incompatible dependency ' + slot)
+    conform(contract(bound).schema, r.dependencies[slot], slot)
+  }
+}
+
+export async function worker(file) {
+  const config = workerSchema.parse(await read(file)),
+    base = dirname(resolve(file))
+  ensure(config.apiVersion === 'orgkit/worker-v1', 'Expected worker-v1 configuration')
+  const clients = new Map()
+  for (const [id, c] of Object.entries(config.clients)) {
+    const token = secret(c.tokenEnv)
+    ensure(/^[a-z][a-z0-9-]{0,47}$/.test(id) && !clients.has(digest(token)), 'Invalid worker client')
+    clients.set(digest(token), { id, token, policy: resolve(base, c.policy) })
+  }
+  return listen({ ...config, base }, async (req, res, send) => {
+    if (req.url !== '/v1/execute' || req.method !== 'POST') return send(404, { error: 'Unknown route' })
+    const token = bearer(req),
+      client = token && clients.get(digest(token))
+    if (!client || !matches(token, client.token))
+      return send(401, { error: 'Worker authentication required' })
+    const message = await jsonBody(req, 2 * MAX_BYTES)
+    const { provider, request: r, instance, sha256 } = message
+    ensure(
+      r?.apiVersion === 'orgkit/provider-v1' &&
+        typeof r.id === 'string' &&
+        /^[a-z][a-z0-9-]{0,47}(\/[a-z][a-z0-9-]{0,47}){0,23}$/.test(r.id) &&
+        typeof r.package === 'string' &&
+        /^[a-f0-9-]{36}$/.test(instance),
+      'Invalid worker request',
+    )
+    const fields = {
+      apply: ['previousVersion', 'inputs', 'dependencies'],
+      invoke: ['port', 'action', 'input'],
+      destroy: [],
+      status: [],
+    }
+    ensure(
+      Object.hasOwn(fields, r.op) &&
+        Object.keys(r).every((k) =>
+          ['apiVersion', 'id', 'package', 'version', 'op', ...fields[r.op]].includes(k),
+        ),
+      'Unexpected operation or request field',
+    )
+    const policy = validatePolicy(await read(client.policy))
+    const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package)
+    ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
+    await checkRequest(client.policy, grant, message)
+    const dir = resolve(base, config.storage, digest([client.id, instance, provider, r.package, r.id]))
+    const result = await exclusive(resolve(dir, '.operation.lock'), () => executeLocal(grant, r, dir))
+    return send(200, result)
+  })
+}

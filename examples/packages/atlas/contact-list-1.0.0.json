@@ -1,0 +1,78 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "atlas/contact-list",
+  "version": "1.0.0",
+  "title": "Contact list",
+  "description": "Supply your own contact records as JSON.",
+  "icon": "users",
+  "provider": "atlas/directory",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "records": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "email": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "stage": {
+              "type": "string",
+              "enum": [
+                "Customer",
+                "Lead"
+              ]
+            },
+            "region": {
+              "type": "string",
+              "enum": [
+                "Europe",
+                "Americas"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "stage",
+            "region"
+          ],
+          "additionalProperties": false
+        },
+        "title": "Contacts",
+        "default": [
+          {
+            "id": "p101",
+            "name": "Robin Bell",
+            "email": "robin@example.org",
+            "stage": "Customer",
+            "region": "Europe"
+          }
+        ]
+      }
+    },
+    "required": [
+      "records"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  }
+}

@@ -1,0 +1,97 @@
+# Provider protocol v1
+
+A provider adapts a real resource to one or more components. It may provision a database, connect to an existing application, call an API or transform a typed value. The core contains no business package IDs. The operator binds a symbolic provider to an installed entry file, an exact hash, allowed package names and optional actions.
+
+## Transport
+
+The launcher executes a new process per operation. The native runners are `node` using the current Node executable and `python` using the operator's PATH. No shell is involved. The process receives one UTF-8 JSON request on stdin followed by EOF. Write exactly one JSON response to stdout and exit 0. The runtime discards stderr. Do not print progress or secrets to stdout. Return `{"ok":false,"error":"short safe explanation"}` for a handled failure. Nonzero exits, malformed JSON, timeouts and responses without `ok: true` fail the step.
+
+Requests and responses are each limited to 1 MiB. The direct process has 15 seconds per operation. The environment includes PATH, PYTHONUTF8 and available system-root and temporary-directory variables. Only operator-configured aliases add secrets to the child environment. The working directory is stable per deployment and resource. It is not a sandbox. Providers needing longer operations should submit an idempotent job to their own service and expose progress through health checks.
+
+## Operations
+
+Every request has `apiVersion` equal to `orgkit/provider-v1`, `op`, expanded node path `id`, `package` and exact `version`.
+
+| Operation | Additional request fields | Successful response fields beyond `ok: true` |
+| --- | --- | --- |
+| `apply` | `previousVersion` (string or null), validated `inputs` and resolved `dependencies` keyed by requirement | `outputs` object with every declared port and no additional ports, optional `summary` string |
+| `status` | None | `healthy` boolean and optional `summary` string |
+| `invoke` | `port`, `action` and validated `input` | `output` conforming to the action output schema |
+| `destroy` | None | No fields required |
+
+An example request for the inline contact implementation follows.
+
+```json
+{
+  "apiVersion": "orgkit/provider-v1",
+  "op": "apply",
+  "id": "sales",
+  "package": "atlas/contact-list",
+  "version": "1.0.0",
+  "previousVersion": null,
+  "inputs": {"records": []},
+  "dependencies": {}
+}
+```
+
+A valid empty directory can respond with `{"ok":true,"outputs":{"contacts":[]},"summary":"0 contacts"}`. A downstream adapter receives `{"source":[]}` in `dependencies` if its required slot is `source`. The engine validates each port against the exact published contract before passing its value on.
+
+## Implementation expectations
+
+* Reconcile every time. A `check` step still calls `apply` so that changed data and missing artifacts are refreshed. Avoid duplicate external writes on replay. Derive a stable remote identity from an operator-controlled installation ID and the resource identity, or persist the remote ID atomically.
+* Keep enough provider-owned state to run `status`, `invoke` and `destroy` without receiving the original inputs again. External resources need an explicit ownership policy. Disconnect an adopted service on destroy. Only delete resources that the adapter owns.
+* Keep migrations compatible with retry after partial failure. The runtime supplies the last known successful version for that identity. Inspect actual stored schema versions as well. The SQLite example upgrades a database index in a transaction without reseeding edited contacts.
+* Use a safe response summary. Root exports, summaries and diagnostic messages can appear in the CLI and browser. Treat all configuration and dependencies as untrusted application input.
+* Accept repeated destroy requests for missing resources. Stop cleanly on unsupported operations. Prefer a new provider ID for incompatible executable protocols. Package releases using one ID share a single installed executable.
+
+## Conformance loop
+
+1. Generate a standalone baseline with `create`. Inspect the [SQLite adapter](../examples/providers/directory.mjs), [workflow adapter](../examples/providers/workflows.mjs) and [independent Python example](../tests/ecosystem.test.js).
+2. Run `check` on every manifest. Give a new publisher its own registry and pin its public key. An operator must review and install the provider separately.
+3. Build a consumer graph and run `plan`. Try a mismatched release and a missing input. Both should fail before provider execution.
+4. Apply to a disposable state directory, apply again and probe `status`. Test an upgrade with existing data. Verify numbers, units and IDs across at least two implementations of any shared capability.
+5. For each action, test valid inputs, invalid inputs, wrong result types and missing permission. Run `destroy --yes` twice in the disposable deployment. Add these cases to your own CI.
+
+The adapter protocol is intentionally small. It has no server-side sessions, streaming outputs, live subscriptions, delegated user credentials or distributed transaction coordinator.
+
+## Events
+
+A successful `apply` or `invoke` response can include an array of up to 100 events. Each item must name a provided port and an event declared by that capability. The batch is validated before append. For example, the [CSV adapter](../examples/providers/workflows.mjs) can emit
+
+```json
+{"events":[{"port":"file","event":"exported","data":{"file":"contacts.csv","rows":3}}]}
+```
+
+OrgKit supplies the [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) envelope, including deployment source, type, unique ID, subject, schema identifier and timestamp. Use `node bin/orgkit.js events` and pass the returned cursor as the next positional argument. Store the cursor only after processing the page. A provider side effect and the SQLite append are separate transactions. Design for gaps, duplicates and retry. Omit sensitive fields.
+
+## Connect an existing system
+
+[branch/directory](../examples/external/directory.json) implements the existing contact interface. Its [adapter](../examples/external/feed.mjs) reads a bearer-authenticated HTTPS endpoint returning a JSON array conforming to [atlas/contacts](../examples/packages/atlas/contacts-1.0.0.json). It stores a local snapshot, searches that snapshot, checks for drift and removes only its cache on teardown.
+
+Publish the component with a branch key, trust its source and add the following grant under `providers` on the execution host. Review the adapter first. Replace the digest with the output of `node bin/orgkit.js hash examples/external/feed.mjs`. Paths here assume a copy next to the policy.
+
+```json
+{
+  "branch/feed": {
+    "runner": "node",
+    "file": "feed.mjs",
+    "sha256": "<reviewed entry digest>",
+    "secrets": {"ENDPOINT":"DIRECTORY_URL","TOKEN":"DIRECTORY_READ_TOKEN"},
+    "packages": ["branch/directory"],
+    "actions": ["atlas/contacts#search"]
+  }
+}
+```
+
+Set those variables in the execution environment. The adapter receives `ORGKIT_SECRET_ENDPOINT` and `ORGKIT_SECRET_TOKEN`. In a disposable copy of [onboarding](../examples/onboarding.json) replace `nodes.sales` with `{"use":"branch/directory@^1.0.0"}`. Use fresh state. The downstream segment, CSV and drafts work unchanged. The [integration test](../tests/developer.test.js) provisions its own endpoint, changes a customer upstream and verifies GET-only behavior.
+
+## Other execution modes
+
+* **Wasm** uses a `.wasm` file with exactly one import, `orgkit.memory`, provided with 64 initial and 256 maximum 64 KiB pages. No WASI, filesystem, network or secret imports are available. Export `alloc(i32 length) -> i32 offset` and `handle(i32 offset, i32 length) -> i64`. The host writes UTF-8 JSON with an extra `state` field, initially null. Return the result buffer offset in the high 32 bits and byte count in the low 32 bits. The host saves optional result `state` on successful apply or invoke, strips it from the response and clears it on destroy. See the [compiled fixture](../tests/execution.test.js). Limit OS resources separately.
+* **Remote** grants replace `file` with `endpoint` and `tokenEnv`. The worker receives a POST to `/v1/execute` containing `request`, `provider`, `instance`, `sha256`, `packageDigest`, `contracts` and `bindings`. It checks its own installed provider grant and digest. Apply and invoke additionally verify relevant signed manifests and inputs. Status and destroy can proceed offline with the authorized worker. State is scoped by client, deployment instance and resource identity. The Hub trusts the worker with data and execution. Preserve worker credentials' client mapping and storage during rotation. Follow the [service guide](hub.md) for deployment.
+
+## SDKs and automation
+
+The [Node SDK](../sdk/provider.mjs) exports `runProvider` and the [Python module](../sdk/orgkit_provider.py) exports `run_provider`. Both dispatch lifecycle handlers and nested action handlers. See [working examples in both languages](../tests/developer.test.js). Bundle dependencies or install them separately under operator control. The signed entry alone does not pin imports.
+
+Run `node bin/orgkit.js verify examples/team.json --state .orgkit/verification` after a fresh `demo`. Supply a **new directory** each time. This exercises two applications with a lock, checks health, then tears down twice. Optional `--cases actions.json` takes an array such as `[{"id":"export","port":"file","action":"summary","input":{}}]`. Use disposable infrastructure and test credentials. Real provider operations, including destroy, run during verification.

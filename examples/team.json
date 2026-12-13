@@ -1,0 +1,60 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/sales",
+  "version": "1.0.0",
+  "title": "Sales operations",
+  "description": "Prepare welcome drafts and a customer list for the sales team.",
+  "icon": "workflow",
+  "nodes": {
+    "sales": {
+      "use": "north/sales-hub@^1.0.0",
+      "position": {
+        "x": 0,
+        "y": 110
+      }
+    },
+    "audience": {
+      "use": "relay/segment@^1.0.0",
+      "inputs": {
+        "stage": "Customer",
+        "limit": 25
+      },
+      "bindings": {
+        "source": "sales.contacts"
+      },
+      "position": {
+        "x": 285,
+        "y": 110
+      }
+    },
+    "welcome": {
+      "use": "relay/welcome@^1.0.0",
+      "bindings": {
+        "source": "audience.contacts"
+      },
+      "position": {
+        "x": 570,
+        "y": 0
+      }
+    },
+    "export": {
+      "use": "relay/export@^2.0.0",
+      "bindings": {
+        "source": "audience.contacts"
+      },
+      "position": {
+        "x": 570,
+        "y": 220
+      }
+    }
+  },
+  "provides": {
+    "drafts": "relay/drafts@1.0.0",
+    "file": "relay/table@1.1.0"
+  },
+  "exports": {
+    "drafts": "welcome.drafts",
+    "file": "export.file"
+  }
+}

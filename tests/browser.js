@@ -1,0 +1,165 @@
+import { chromium } from 'playwright-core'
+import { mkdtemp, rm, mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { serve } from '../core/studio.js'
+import { examples, demo } from '../core/setup.js'
+import { launch } from './team.js'
+
+const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
+const { policy } = await demo(base)
+const server = await serve({
+  policy,
+  state: resolve(base, 'state'),
+  root: resolve(examples, 'onboarding.json'),
+})
+const executablePath = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/chromium',
+  '/usr/bin/google-chrome',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].find((p) => p && existsSync(p))
+let browser
+try {
+  assert(executablePath, 'Set CHROME_PATH to a Chromium browser executable')
+  browser = await chromium.launch({ executablePath, headless: true })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', (err) => {
+    errors.push(err.message)
+    console.error(err.message)
+  })
+  const rejected = []
+  page.on('response', (response) => {
+    if (response.status() >= 400) rejected.push([new URL(response.url()).pathname, response.status()])
+  })
+  page.setDefaultTimeout(15000)
+  const open = () => page.goto('http://127.0.0.1:' + server.address().port)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const shots = async (name) => {
+    if (!process.env.SCREENSHOTS) return
+    await mkdir(process.env.SCREENSHOTS, { recursive: true })
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: resolve(process.env.SCREENSHOTS, name + '.png') })
+  }
+  await open()
+  await page.getByText('Blueprint valid').waitFor()
+  await shots('studio')
+  assert.equal(await page.locator('.react-flow__edge').count(), 3)
+  await page.getByLabel('Lifecycle stage').selectOption({ label: 'Lead' })
+  await click('Deploy')
+  await click('Confirm deployment')
+  await page.getByText('Deployment complete').waitFor()
+  await shots('result')
+  assert.match(await page.locator('dialog pre').textContent(), /"rows": 2/)
+  await click('Done')
+  await click('Deployment status')
+  await page.getByText('2 matches').waitFor()
+  await click('Done')
+  await click('Add Contact list')
+  await page.getByText('5 nodes', { exact: false }).waitFor()
+  await click('Remove node')
+  await click('Undo')
+  await page.getByText('5 nodes', { exact: false }).waitFor()
+  await click('Redo')
+  await page.getByText('4 nodes', { exact: false }).waitFor()
+  await page.locator('[data-id="audience"] .node-head').click()
+  await page.getByRole('combobox', { name: 'Source', exact: true }).selectOption('')
+  await page.getByText('Review issue').waitFor()
+  const port = (id, handle) => page.locator('[data-nodeid="' + id + '"][data-handleid="' + handle + '"]')
+  await port('sales', 'out-contacts').dragTo(port('audience', 'in-source'))
+  await page.getByText('Blueprint valid').waitFor()
+  await click('Interface')
+  const checkbox = page.getByLabel('Export as blueprint output')
+  await checkbox.check()
+  await page.getByText('Blueprint valid').waitFor()
+  await click('Code')
+  const json = JSON.parse(await page.getByRole('textbox', { name: 'Blueprint JSON' }).inputValue())
+  assert.equal(json.nodes.audience.inputs.stage, 'Lead')
+  assert.equal(json.exports.contacts, 'audience.contacts')
+  await click('Update canvas')
+  await page.reload()
+  await page.getByText('Blueprint valid').waitFor()
+  assert.equal(await page.getByLabel('Lifecycle stage').inputValue(), '1')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await page.getByText('Blueprint valid').waitFor()
+  await shots('phone')
+  await click('Component library')
+  await page.getByPlaceholder('Search library').fill('CSV')
+  await click('Add CSV export')
+  await page.getByLabel('Column separator').waitFor()
+  await page.getByText('Review issue').waitFor()
+  await page.getByRole('combobox', { name: 'Source', exact: true }).selectOption('audience.contacts')
+  await page.getByText('Blueprint valid').waitFor()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth))
+  assert.deepEqual(errors, [])
+  assert.deepEqual(rejected, [
+    ['/api/plan', 400],
+    ['/api/plan', 400],
+  ])
+  console.log('Studio passed desktop and mobile workflows')
+  const team = await launch(resolve(base, 'team'), { dualControl: true })
+  try {
+    await page.setViewportSize({ width: 1366, height: 840 })
+    async function signIn(actor) {
+      await page.goto(team.url)
+      await page.getByLabel('Access token').waitFor()
+      if (actor === 'planner') await shots('hub-signin')
+      await page.getByLabel('Access token').fill(process.env[team.keys[actor]])
+      await click('Continue')
+      await click('sales')
+      await page.getByText('Blueprint valid').waitFor()
+    }
+    await signIn('planner')
+    await page.getByLabel('Lifecycle stage').selectOption({ label: 'Lead' })
+    await click('Propose')
+    await click('Submit proposal')
+    await page.getByText(/Submitted for review/).waitFor()
+    assert.equal(await page.evaluate(() => localStorage.length), 0)
+    await signIn('owner')
+    await click('Workspace operations')
+    await click('Proposals')
+    await click('planner · 4 resources')
+    await shots('hub-proposal')
+    await click('Approve deployment')
+    await page.getByText('Request completed').waitFor()
+    await click('Events')
+    await page
+      .getByText(/orgkit.relay.table.exported/)
+      .first()
+      .waitFor()
+    await click('Actions')
+    await click('export · file.summary')
+    await click('Invoke action')
+    await page.getByText('Request completed').waitFor()
+    assert.match(await page.locator('dialog pre').textContent(), /"rows": 2/)
+    await click('Audit')
+    await page
+      .getByText(/invoke · owner/)
+      .first()
+      .waitFor()
+    await shots('hub-audit')
+    await click('Revisions')
+    await click('Review #1')
+    await page.getByText('Review restoration').waitFor()
+    await click('Close')
+    assert.deepEqual(errors, [])
+    assert.deepEqual(rejected, [
+      ['/api/plan', 400],
+      ['/api/plan', 400],
+    ])
+    console.log('Hub passed sign-in, paired review, deployment, event, action and audit workflows')
+  } finally {
+    await team.close()
+  }
+} finally {
+  await browser?.close()
+  server.close()
+  await rm(base, { recursive: true, force: true })
+}

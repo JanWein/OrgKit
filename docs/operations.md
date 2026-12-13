@@ -1,0 +1,53 @@
+# Operator guide
+
+## Separate publisher, operator and workload
+
+For authenticated deployments see [the Hub guide](hub.md). Standalone development mode binds Studio to IPv4 loopback, verifies Host and browser Origin on mutations, requires JSON requests and checks a plan digest before applying. Local processes on the same host can make authorized-looking requests. Do not expose this port to the network. The standalone browser has no permission to edit policy, install executables, publish releases, open arbitrary server paths or directly invoke provider actions.
+
+1. Establish publisher identity independently. Verify each public key out of band. Pin one key and source per namespace in your own [policy](../spec/policy.schema.json). A trusted publisher may issue new manifests for every package in its namespace. Review the keys and content before trusting it. Registry signatures establish origin and integrity, with no assurance of benign semantics.
+2. Keep the operator policy, executable files, their parent directories, Python/Node installations and imported dependencies under separate administrative control. Use `node bin/orgkit.js hash <file>` to check an independently reviewed entry file. Grant only the exact packages that should use it. A package manifest cannot choose a local path or shell command. A grant covers all releases of that package. Lock reviewed releases for unattended runs.
+3. Treat provider execution as code execution with the operator's rights. The hash covers the entry file only. It does not cover imports, binaries on PATH, mutable dependencies, OS settings or the interval between verification and execution. For stronger boundaries, run inside a dedicated account, container or virtual machine with restricted mounts and egress. Never execute an unknown operator policy from a package repository.
+4. Separate signing keys from web roots and workloads. The bundled demo co-locates keys, registries and state for convenience and uses fictitious data. Use a protected, unsynced directory for real projects. Supply a separate `--policy` and `--state`. Paths inside policy resolve relative to the policy file. CLI path arguments resolve relative to the current directory.
+5. Avoid real secrets and sensitive records in project files, settings, exports, browser storage, reports, state and logs. Private registry credentials belong in `tokenEnv`. An adapter connecting to a live system should resolve its own least-privilege credential using an operator-managed mechanism. Native provider grants can explicitly map environment variables to secret aliases. The core supplies no secrets vault.
+
+## Review and deploy
+
+```sh
+node bin/orgkit.js demo
+node bin/orgkit.js plan examples/onboarding.json --state .orgkit/trial
+node bin/orgkit.js lock examples/onboarding.json trial.lock.json
+node bin/orgkit.js apply examples/onboarding.json --state .orgkit/trial --locked trial.lock.json
+node bin/orgkit.js status --state .orgkit/trial
+```
+
+Review the expanded order, actual selected releases, bindings, inputs and changes. The lock includes hashes of all referenced releases, including nested blueprints, capability definitions and provider entry points. The lock also binds root settings and JSON property order. Pass identical root inputs using `--input` when planning, locking and applying. Keep accepted locks under version control. The repository ignores local `*.lock.json` files by default, so deliberately include deployment locks in the consumer repository. Standalone browser deployments re-resolve and require the current review digest. Use the CLI or a saved Hub revision for persistent lock enforcement.
+
+A deployment is one state directory. Its default is `deployment/` alongside the policy. A resource key is a digest of the expanded path, package name and provider ID. Compatible version upgrades retain the same resource directory. Renames and provider or package replacements produce a create and a removal. Diagram coordinates have no effect on provider settings.
+
+* **create** initializes a new identity.
+* **update** signals a changed component, input, binding, executable, pending step or changed upstream step.
+* **check** re-applies unchanged desired configuration. Data can still change in an existing database or service.
+* **remove** destroys a previous identity after the desired steps succeed. Review this carefully. CLI application refuses removals unless `--prune` is present. Studio labels this action **Deploy and remove**.
+
+To update, publish a new version, run an unlocked plan, compare a new lock to the accepted one and test in a separate deployment. For an incompatible contract, version both the consumer and provider or supply a converter. Rollback requires the older signed artifacts, matching operator pins and a compatible data migration or restored backup. A lock cannot reverse data changes.
+
+## Health, actions and recovery
+
+`status` probes each resource using installed providers. Both CLI health and CLI destroy work with an offline registry. `actions` lists permitted operations on ready resource ports with input and output schemas. `invoke <id> <port> <action> <input.json>` rechecks the grant and contract digest and validates both directions. Grants use `capability-name#action` strings such as `atlas/contacts#search`. They apply to all versions of that capability on packages authorized for that provider. The default is deny. Agents can use these JSON commands via a constrained wrapper. Do not give an untrusted agent general terminal or policy-write access. Use [Hub credentials and MCP](hub.md#agent-access) to give each agent scoped access without shell access.
+
+The engine journals pending operations in `state.json` before calling providers. Values flow in memory during the run. The state contains identities, versions, digests and port metadata. Provider-owned files under `resources/` can contain full records. Back up the entire deployment and any external infrastructure separately.
+
+| Symptom | Recovery |
+| --- | --- |
+| Signature or hash error | Stop. Check the trusted key, source provenance and exact bytes. Restore from trusted storage or issue a valid new release. |
+| Source unavailable or damaged | Catalog and plan fail closed across all configured sources. Restore access or deliberately use a separate policy containing only required, healthy sources. |
+| Pending or unhealthy step | Inspect its working directory and provider health. Repair the underlying condition, then apply again. Completed resources remain live. There is no automatic rollback. |
+| Orphaned operation or publication lock | Read the PID in the lock file and verify that no writer is active. Back up state and remove only that stale file. Retry the interrupted command. |
+| Deployment review changed | Reopen the plan and inspect changes to state or resolved packages. |
+| Adapter digest mismatch | Compare the installed file to the reviewed release. Restore the original or review and explicitly pin the replacement. |
+
+`destroy --yes` calls providers in reverse recorded order, persisting progress after each success. Providers decide which files and services they own. Empty directories can remain. Retries after interrupted updates may encounter mixed resource versions. Do not put live deployment state on a share with concurrent writers.
+
+## Remaining trust limits
+
+Index entries are individually signed. The set has no expiry, monotonic generation, threshold signatures, built-in key rotation or transparency log. Deletion or replay of signed releases remains possible. An accepted lock detects missing or different selected content, while a first encounter with a stale registry can select an older version. The [TUF threat model](https://theupdateframework.io/docs/security/) describes the stronger guarantees a production registry would need. Maintain snapshots of approved artifacts, revoke a key by removing its policy binding, and re-establish trust explicitly after compromise.

@@ -1,0 +1,75 @@
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
+import { ensure, parse, MAX_BYTES } from './io.js'
+import { conform } from './schema.js'
+
+function database(directory) {
+  const db = new DatabaseSync(resolve(directory, 'events.sqlite'))
+  db.exec(
+    'PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, envelope TEXT NOT NULL); CREATE TABLE IF NOT EXISTS stream(id TEXT PRIMARY KEY);',
+  )
+  return db
+}
+
+// Each batch is checked as a whole before being appended. Providers cannot
+// choose the event source, timestamp, contract, subject or transport metadata.
+export function emit(directory, catalog, resource, batch) {
+  ensure(Array.isArray(batch) && batch.length <= 100, 'Expected at most 100 events')
+  const rows = batch.map(({ port, event, data }) => {
+    const ref = resource.provides[port]
+    const record = catalog.packages.get(ref)
+    const cap = record?.manifest
+    ensure(
+      record &&
+        record.sha256 === resource.contracts[ref] &&
+        typeof event === 'string' &&
+        Object.hasOwn(cap.events || {}, event),
+      'Undeclared event or changed contract',
+    )
+    conform(cap.events[event], data, 'Event ' + event)
+    return {
+      specversion: '1.0',
+      time: new Date().toISOString(),
+      id: randomUUID(),
+      type: 'orgkit.' + cap.name.replace('/', '.') + '.' + event + '.v' + cap.version.split('.')[0],
+      datacontenttype: 'application/json',
+      dataschema: 'urn:orgkit:capability:' + encodeURIComponent(ref) + ':' + event,
+      subject: resource.id + '.' + port,
+      data,
+    }
+  })
+  const db = database(directory)
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    let stream = db.prepare('SELECT id FROM stream LIMIT 1').get()?.id
+    if (!stream) {
+      stream = randomUUID()
+      db.prepare('INSERT INTO stream VALUES (?)').run(stream)
+    }
+    const add = db.prepare('INSERT INTO events(envelope) VALUES (?)')
+    for (const row of rows)
+      add.run(JSON.stringify({ ...row, source: 'urn:orgkit:deployment:' + stream }))
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
+}
+export function events(directory, after = 0) {
+  ensure(Number.isSafeInteger(after) && after >= 0, 'Invalid event cursor')
+  const db = database(directory)
+  try {
+    const rows = db.prepare('SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT 100').iterate(after)
+    const result = { cursor: after, items: [] }
+    let bytes = 0
+    for (const row of rows) {
+      bytes += Buffer.byteLength(row.envelope)
+      if (bytes > 2 * MAX_BYTES && result.items.length) break
+      result.items.push(parse(row.envelope))
+      result.cursor = row.seq
+    }
+    return result
+  } finally {
+    db.close()
+  }
+}

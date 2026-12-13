@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!LICENSE
+!bin/**
+!core/**
+!sdk/**
+!scripts/**
+!spec/**
+!studio/**
+!examples/**
+**/*.key
+**/.env*
+**/*.pem
+**/node_modules/**
+**/.orgkit/**

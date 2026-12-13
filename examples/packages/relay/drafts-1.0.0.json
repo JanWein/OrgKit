@@ -1,0 +1,38 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "relay/drafts",
+  "version": "1.0.0",
+  "title": "Message drafts",
+  "description": "Reviewable messages that have not been sent.",
+  "icon": "mail",
+  "schema": {
+    "type": "array",
+    "maxItems": 100,
+    "items": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,79 @@
+# OrgKit v1 specification
+
+Status is **experimental, implemented**. This document and the [manifest](../spec/manifest.schema.json) and [policy](../spec/policy.schema.json) schemas define the current profile. If they disagree, report a conformance bug. Package data is UTF-8 JSON. Producers must emit unique object keys. The JavaScript reader uses the last occurrence for duplicates, so review parsed data. Avoid numbers outside the interoperable IEEE 754 range. The reader rejects non-finite numbers, nesting over 40 levels and keys named `constructor`, `prototype` or `__proto__`.
+
+## Envelope and identity
+
+All packages have `apiVersion: "orgkit/v1"`, `kind`, `name`, `version` and a human-readable `title`. Optional `description`, `icon` and `metadata` carry documentation, a presentation hint and vendor extensions. Use namespaced metadata keys. Unknown icons get a generic tile. Extensions cannot grant permissions or change execution.
+
+A package is named `publisher/slug`. Each part and each node, port and action identifier starts with a lowercase ASCII letter and contains up to 48 lowercase letters, digits or hyphens. Names are scoped by the consumer's publisher-key mapping. Avoid reserved identifiers. Packages share one namespace across kinds.
+
+Use stable [Semantic Versioning](https://semver.org/) triples, up to nine digits per part. Pins are exact. Requests support exact versions, `^` and `~` followed by a full triple using [node-semver ranges](https://github.com/npm/node-semver#ranges). Prereleases, tags and implicit latest are excluded. Never reuse a release ID. A change to a contract's meaning or a narrowing that invalidates consumers requires a major version. A component release and its contract release are separate.
+
+## Capability
+
+A capability defines a port value with `schema`. It can declare named `actions` with `description`, `input` and `output` schemas and `events` with payload schemas. A capability is data and cannot appear as a node. Actions are invokable by permission. The runtime validates event batches against the exact port release and stores [CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md) envelopes in a deployment log. Consumers pull pages by cursor. See the [provider protocol](providers.md).
+
+The value schema vocabulary is a structural subset of [JSON Schema 2020-12](https://json-schema.org/draft/2020-12). Every schema has one explicit `type`. Allowed keywords are `type`, `title`, `description`, `default`, scalar `enum`, `properties`, `required`, boolean `additionalProperties`, `items`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems` and `maxItems`. The schema reader limits depth to 10, with at most 100 fields, required names or enumeration choices per schema. It validates keyword applicability with Ajv strict mode. References, regular expressions, combinators and executable extensions are excluded. A settings schema must have type `object` and `additionalProperties: false`. Defaults are applied only for absent top-level settings. No string-to-number coercion occurs in the engine.
+
+Model business objects and relationships inside the relevant capability. For example [atlas/contacts](../examples/packages/atlas/contacts-1.0.0.json) defines a typed list with stable IDs, stage and region. Other industries can publish unrelated vocabularies. Nominal matching prevents two similarly shaped objects from being silently treated as equivalent. Converters are ordinary components.
+
+## Component and blueprint
+
+Both can declare `inputs`, a map of `requires` containing contract requests, and a map of `provides` containing exact contract pins. A component names one `provider` such as `atlas/directory`. Only operator policy resolves that ID to executable code.
+
+A blueprint contains one or more `nodes`, keyed by stable local IDs. Each node has a package request `use` and may specify `inputs`, `bindings` and an editor `position` with numeric `x` and `y`. A direct input value of the form `{"$input":"region"}` copies an already configured parent input. Other values are literal. A binding maps a required port to `sibling.output` or `$parent.required-port`. A blueprint's `exports` maps each provided port to one such link and must match its exact declared contract. One output can feed many consumers. Each required input has exactly one source.
+
+```json
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "example/directory",
+  "title": "Regional directory",
+  "version": "1.0.0",
+  "inputs": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"region": {"type": "string", "default": "Europe"}}
+  },
+  "nodes": {
+    "source": {"use": "north/sales-hub@^1.0.0", "inputs": {"region": {"$input": "region"}}},
+    "filter": {"use": "relay/segment@^1.0.0", "bindings": {"source": "source.contacts"}}
+  },
+  "provides": {"customers": "atlas/contacts@1.0.0"},
+  "exports": {"customers": "filter.contacts"}
+}
+```
+
+The root is a locally selected blueprint, with optional `--input file.json`. It has no parent and must satisfy all requirements internally. To execute a published blueprint, use a local wrapper containing a node that requests its signed release. A wrapper is also the v1 extension and inheritance mechanism. There is no implicit field merge.
+
+## Resolution and locking
+
+1. Read the local policy and verify all configured releases. A broken source fails the catalog. No source precedence or automatic fallback exists.
+2. Select the greatest compatible release for each distinct request unless locked. Identical request strings resolve identically. Different ranges can run side by side. There is no global singleton constraint or backtracking. Pin a working release if the newest compatible package declares incompatible transitive ports.
+3. Starting with sorted node IDs, recursively visit explicit dependencies first. Validate input defaults, bindings, provider permissions, provider hashes and exact capability definitions. Check each concrete offer against its consumer's namespace, name and range. Export references are forwarded to their underlying leaf. Reject active dependency cycles or repeated package versions on the current ancestry chain. Limit to 256 expansions including the root and a maximum of 24 ancestors.
+4. Emit ordered leaf steps, output references and a lock. A leaf retains a slash-delimited path such as `outreach/welcome`. Moving a card changes its presentation only. Renaming a node changes its resource identity.
+5. The `orgkit/lock-v1` document includes a SHA-256 over compact ECMAScript JSON of `{root,inputs}` in that property order, a `selections` map keyed by the original requests with `version` and `sha256`, and a `providers` map of adapter ID to entry-file hash. For a remote worker the provider value is the SHA-256 of compact ECMAScript JSON `[endpoint,sha256]`, binding both destination and reviewed code. Root key order, positions and inputs affect the lock. A lock records integrity information. Preserve it in a trusted review history. Registry contents must still be available and verify. Updating requires generating and reviewing a fresh lock.
+
+## Static distribution protocol
+
+Each source serves one namespace. Retrieve `index.json` via a directory read or HTTP GET against a configured base directory. The index is an object containing `"apiVersion":"orgkit/v1"` and an array `packages`. Each entry has string fields `name`, `version`, `sha256` and `signature`. Reject duplicates, scope violations, missing pins, bad signatures or label mismatches.
+
+The blob path is the lowercase 64-digit SHA-256 of the exact manifest bytes followed by `.json`. The reference publisher uses two-space indentation and a trailing LF. Other producers can use different whitespace as long as they sign the hash of the bytes actually served. Preserve bytes during upload and avoid line-ending conversion. Signature input is UTF-8 with exactly four LF terminators.
+
+```text
+orgkit/v1
+<publisher>/<slug>
+<version>
+<sha256>
+```
+
+Use plain [Ed25519](https://www.rfc-editor.org/rfc/rfc8032) and standard padded base64. Operator keys are SPKI public PEM. The CLI generates PKCS#8 private PEM files. The index as a set has no freshness signature. An attacker controlling storage can omit or replay valid releases. See the [trust limits](operations.md).
+
+A registry supports up to 512 entries. Index and blob reads are limited to 1 MiB per file. Remote requests have an eight-second timeout, reject redirects and require HTTPS except loopback. `tokenEnv` supplies the name of a bearer-token environment variable. Avoid credentials in URLs. Publication writes the blob before replacing the index under an exclusive local lock. External static hosts need their own write authorization and atomic publishing procedure.
+
+## Adapter distribution and registry writes
+
+An `Adapter` release has the common envelope plus `runner` (`node`, `python` or `wasm`), `content` (base64 entry-file bytes) and `sha256` of those decoded bytes. The entire signed manifest must fit the file limit. Use a distinct package name for this artifact. Operator policy maps a component's symbolic provider ID to the reviewed code. Installing a verified artifact confers no execution rights.
+
+The optional [registry server](../spec/registry.schema.json) exposes GET `/{namespace}/index.json` and `/{namespace}/{digest}.json`. Choose `public: true` or `readTokenEnv` per namespace. Without `writeTokenEnv` writes are disabled. Use separate read and write credentials. POST `/{namespace}/releases` with a writer bearer token and a JSON object containing `entry` and `manifest`. Here the digest covers UTF-8 `JSON.stringify(manifest, null, 2)` followed by LF. The server verifies namespace, Ed25519 signature, digest, manifest labels, profile and uniqueness before accepting a release. It returns HTTP 201 and the signed index entry. A private key stays with the publisher.

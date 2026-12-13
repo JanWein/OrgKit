@@ -1,0 +1,44 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "north/sales-hub",
+  "version": "1.0.0",
+  "title": "Sales hub",
+  "description": "A reusable sales workspace backed by SQLite CRM.",
+  "icon": "layers",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Sales region",
+        "enum": [
+          "All",
+          "Europe",
+          "Americas"
+        ],
+        "default": "All"
+      }
+    },
+    "required": [
+      "region"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  },
+  "nodes": {
+    "crm": {
+      "use": "atlas/sqlite-crm@^1.0.0",
+      "inputs": {
+        "region": {
+          "$input": "region"
+        }
+      }
+    }
+  },
+  "exports": {
+    "contacts": "crm.contacts"
+  }
+}

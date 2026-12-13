@@ -1,0 +1,123 @@
+import semver from 'semver'
+
+let connection
+export async function connectAccount(token) {
+  const res = await fetch('/v1/projects', {
+    headers: { authorization: 'Bearer ' + token },
+    redirect: 'error',
+  })
+  if (!res.ok) throw new Error('Access denied. Check your workspace token.')
+  const data = await res.json()
+  connection = { token, account: data }
+  return data
+}
+export function selectProject(project) {
+  connection.project = project
+}
+export async function api(route, body) {
+  const headers = connection ? { authorization: 'Bearer ' + connection.token } : {}
+  const res = await fetch(
+    connection ? '/v1/projects/' + connection.project + '/' + route : '/api/' + route,
+    body
+      ? {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          redirect: 'error',
+        }
+      : { headers, redirect: 'error' },
+  )
+  const data = await res.json()
+  if (res.status === 401 && connection) location.reload()
+  if (!res.ok) throw new Error(data.error || 'Request failed')
+  return data
+}
+export function lookup(catalog, ref) {
+  const [name, range] = ref.split('@')
+  return catalog.find((m) => m.name === name && semver.satisfies(m.version, range))
+}
+export function optionsFor(catalog, root, key, ref) {
+  const [name, range] = ref.split('@')
+  const options = []
+  for (const [id, n] of Object.entries(root.nodes)) {
+    if (id === key) continue
+    const m = lookup(catalog, n.use)
+    for (const [port, offer] of Object.entries(m?.provides || {})) {
+      const [type, version] = offer.split('@')
+      if (name === type && semver.satisfies(version, range))
+        options.push({ value: id + '.' + port, label: m.title + ' · ' + id + '.' + port })
+    }
+  }
+  return options
+}
+
+export function layout(root) {
+  const layers = new Map()
+  function depth(id, ancestors = []) {
+    if (layers.has(id)) return layers.get(id)
+    if (ancestors.includes(id) || !Object.hasOwn(root.nodes, id)) return -1
+    const links = Object.values(root.nodes[id].bindings || {})
+    const d = Math.max(0, ...links.map((link) => depth(link.split('.')[0], [...ancestors, id]) + 1))
+    layers.set(id, d)
+    return d
+  }
+  const columns = []
+  for (const id of Object.keys(root.nodes)) (columns[depth(id)] ??= []).push(id)
+  columns.forEach((column, x) =>
+    column.forEach((id, y) => {
+      root.nodes[id].position = { x: x * 285, y: (y - (column.length - 1) / 2) * 220 }
+    }),
+  )
+  return root
+}
+export function remove(root, key) {
+  delete root.nodes[key]
+  for (const n of Object.values(root.nodes))
+    for (const [slot, link] of Object.entries(n.bindings || {})) {
+      if (link.startsWith(key + '.')) delete n.bindings[slot]
+    }
+  for (const [port, link] of Object.entries(root.exports || {})) {
+    if (link.startsWith(key + '.')) {
+      delete root.exports[port]
+      delete root.provides[port]
+    }
+  }
+}
+export function makeGraph(root, catalog, selected) {
+  const nodes = [],
+    edges = []
+  const automatic = Object.values(root.nodes).some((n) => !n.position) && layout(structuredClone(root))
+  for (const [id, n] of Object.entries(root.nodes)) {
+    const m = lookup(catalog, n.use)
+    nodes.push({
+      id,
+      type: 'card',
+      position: n.position || automatic.nodes[id].position,
+      selected: id === selected,
+      data: { m, n },
+    })
+    for (const [slot, link] of Object.entries(n.bindings || {})) {
+      const [source, port] = link.split('.')
+      if (!Object.hasOwn(root.nodes, source)) continue
+      edges.push({
+        id: id + '.' + slot,
+        source,
+        sourceHandle: 'out-' + port,
+        target: id,
+        targetHandle: 'in-' + slot,
+        type: 'wire',
+        data: { slot },
+      })
+    }
+  }
+  return { nodes, edges }
+}
+export function download(data, filename) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }),
+  )
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

@@ -1,0 +1,13 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "branch/directory",
+  "title": "Existing directory",
+  "description": "Read an operator-approved contacts feed and search the last successful snapshot.",
+  "version": "1.0.0",
+  "icon": "users",
+  "provider": "branch/feed",
+  "provides": {
+    "contacts": "atlas/contacts@1.0.0"
+  }
+}

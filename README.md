@@ -1,0 +1,96 @@
+# OrgKit
+
+OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects versioned components through named capability contracts. The same blueprint can be published and used inside another one. Contributors host signed packages in their own directories or web registries. Operators decide which publishers and executable adapters to trust.
+
+**0.2.0 · Public preview · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
+
+The onboarding example reads contacts from SQLite, segments them, prepares welcome drafts and writes a CSV. You can [swap in an existing service](docs/providers.md#connect-an-existing-system), [publish a new capability](CONTRIBUTING.md) or [connect an agent with project permissions](docs/hub.md#agent-access).
+
+![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
+
+## Run Studio
+
+Use Node.js 22.13 or later with npm. The example uses [Node's SQLite module](https://nodejs.org/api/sqlite.html). Some Node releases print an experimental feature warning.
+
+```sh
+git clone https://github.com/JanWein/OrgKit.git
+cd OrgKit
+npm ci
+npm start
+```
+
+Open [127.0.0.1:4317](http://127.0.0.1:4317). The first start initializes the local example under `.orgkit/`. The three demo publishers are simulated locally with separate signing keys. No public service is contacted during deployment.
+
+1. Select **Audience filter**. Set **Lifecycle stage** to **Lead**.
+2. Select **Deploy**, inspect the four expanded resources and confirm deployment. The SQLite database contains five fictitious contacts. You should see two drafts and a two-row CSV summary. Returning the filter to **Customer** selects three. Nothing sends email.
+3. Use **Deployment status** in the header to probe the live resources. **Save report** includes local resource directories. The export directory contains `contacts.csv`. The welcome directory contains `result.json`.
+4. Add **Contact list** from the library. Select the filter and change **Source** to the new list. Or drag a connection between compatible ports. Double-click a wire to disconnect it. **Interface** shows the contracts and lets you expose outputs to a parent blueprint.
+5. Choose **Code** to edit or download the JSON. The title menu opens an existing file, starts a new graph or restores the starting graph. Studio saves one draft per starting blueprint in browser storage. Download separate copies before switching projects.
+
+Studio and the CLI share the default local deployment. Studio previews replacements and removals. **Deploy and remove** calls the old adapters' destroy operations, which can delete data. Use a separate state directory for each organization.
+
+## Try a team deployment
+
+After `npm ci`, run `npm run team` and open [127.0.0.1:4320](http://127.0.0.1:4320). The launcher prints temporary demo tokens in your local terminal. Keep them private. Sign in as the planner to propose a change, then use a separate tab as the operator to review the exact configuration, approve the deployment and inspect the resulting event. This uses separate state from standalone Studio.
+
+The [Hub guide](docs/hub.md) covers running each service independently, OAuth access tokens, two-person approval, drift repair, API access, revision history and MCP. The demo runs all three listeners in one process on loopback.
+
+## Run the same workflow from a shell
+
+Run these commands from the repository root. `demo` is idempotent and keeps existing trust settings. On a fresh checkout, install dependencies first.
+
+```sh
+node bin/orgkit.js demo
+node bin/orgkit.js catalog contacts
+node bin/orgkit.js plan examples/onboarding.json
+node bin/orgkit.js lock examples/onboarding.json onboarding.lock.json
+node bin/orgkit.js apply examples/onboarding.json --locked onboarding.lock.json
+node bin/orgkit.js status
+node bin/orgkit.js actions
+node bin/orgkit.js invoke sales/crm contacts search examples/search.json
+```
+
+The checked-in blueprint selects three customers and the search returns Emilia Chen. The CLI emits JSON on stdout and diagnostics on stderr. A failing command exits with 1. An unhealthy status exits with 2. Run `node bin/orgkit.js --help` for all commands.
+
+To try two nested blueprints, use a different deployment directory.
+
+```sh
+node bin/orgkit.js apply examples/enterprise.json --state .orgkit/europe
+node bin/orgkit.js status --state .orgkit/europe
+```
+
+The sales hub passes European contacts to the outreach kit through a single port. To decommission only that second demo, run `node bin/orgkit.js destroy --state .orgkit/europe --yes`. To decommission the default deployment, omit `--state .orgkit/europe`. Destroy removes provider-managed data.
+
+## Publish something new
+
+```sh
+node bin/orgkit.js create acme/notice ../my-publisher
+node bin/orgkit.js plan ../my-publisher/blueprint.json --policy ../my-publisher/policy.json
+node bin/orgkit.js apply ../my-publisher/blueprint.json --policy ../my-publisher/policy.json
+```
+
+This creates a local adapter and three signed releases in a fresh directory. The run writes `message.txt` and exports `"Hello from acme"`. The [contributor tutorial](CONTRIBUTING.md) covers packaging the adapter, issuing an update and publishing to a second installation.
+
+| For | Read |
+| --- | --- |
+| Package authors | [Manifest, contract, version and registry specification](docs/spec.md) · [Manifest JSON Schema](spec/manifest.schema.json) |
+| Adapter authors | [Provider protocol and conformance](docs/providers.md) |
+| Operators | [Trust, governance, update and recovery guide](docs/operations.md) · [Policy JSON Schema](spec/policy.schema.json) |
+| Teams and agents | [Hub, worker, registry and API](docs/hub.md) · [Security](SECURITY.md) |
+| Contributors | [Start a publisher](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) |
+| Architects | [Research, design decisions and open questions](docs/architecture.md) |
+| Reviewers | [Milestone evidence and test map](docs/acceptance.md) |
+
+## Verify
+
+```sh
+npm run check:schemas
+npm test
+npm run test:ui
+```
+
+The integration suite uses a Python 3.9+ interpreter on `PATH` as `python` for the independent adapter test. The browser test uses a local Chrome, Chromium or Edge executable. Set `CHROME_PATH` if it is in a nonstandard location. Both suites create fresh local fixtures and use loopback networking.
+
+For a local CLI package, run `npm pack` and install the resulting tarball into your project. This repository distributes source directly. The package is marked private to prevent accidental registry publication.
+
+**Trust boundary.** Standalone Studio is unauthenticated and for trusted single-user machines. Native adapters inherit their execution account's OS rights. Use test data and isolate workers. Keep signing keys, real secrets, deployment state and customer data outside source control and synced folders. Review the [operator guide](docs/operations.md) and [validation limits](docs/acceptance.md) before adding publishers.
