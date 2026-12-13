@@ -35,5 +35,11 @@
   "exports": {
     "report": "access.report",
     "exceptions": "access.findings"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Workflows",
+      "Governance"
+    ]
   }
 }

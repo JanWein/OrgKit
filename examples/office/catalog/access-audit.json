@@ -13,5 +13,11 @@
   "provides": {
     "report": "office/brief@1.0.0",
     "findings": "office/exceptions@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Identity and access",
+      "Governance"
+    ]
   }
 }

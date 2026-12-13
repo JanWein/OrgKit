@@ -1,7 +1,7 @@
 {
   "name": "orgkit",
   "description": "Compose and run versioned organization blueprints from independent publishers",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "private": true,
   "repository": "github:JanWein/OrgKit",
@@ -37,6 +37,8 @@
     "demo": "node bin/orgkit.js demo",
     "team": "npm run build && node bin/orgkit.js team .orgkit/team",
     "office": "npm run build && node examples/office/setup.mjs --demo",
+    "office:studio": "npm run build && node examples/office/setup.mjs --studio",
+    "projects": "npm run build && node examples/projects/setup.mjs --demo",
     "test": "node --test tests/*.test.js",
     "benchmark": "node scripts/benchmark.js",
     "test:ui": "npm run build && node tests/browser.js",

@@ -13,20 +13,40 @@ import {
   ArrowUpRight,
   Copy,
   Box,
+  Layers,
   Settings2,
 } from 'lucide-react'
 import { Tile, Button } from './canvas'
 import { optionsFor, lookup } from './model'
 
+function layerNames(m) {
+  const names = m.metadata?.['orgkit.layers']
+  return Array.isArray(names)
+    ? names.filter((v) => typeof v === 'string' && v.trim() && v.length <= 48).slice(0, 8)
+    : []
+}
+
 export function Library({ catalog, add, onSources, sources, close }) {
   const [query, search] = useState('')
+  const [layer, setLayer] = useState('')
   const ref = useRef()
   const [closed, setClosed] = useState({})
-  const found = catalog.filter(
+  const items = catalog.filter(
     (m, i) =>
-      ['Blueprint', 'Component'].includes(m.kind) &&
-      catalog.findIndex((v) => m.name === v.name) === i &&
-      [m.name, m.title, m.description, ...Object.values(m.provides || {})]
+      ['Blueprint', 'Component'].includes(m.kind) && catalog.findIndex((v) => m.name === v.name) === i,
+  )
+  const layers = [...new Set(items.flatMap(layerNames))].sort()
+  const found = items.filter(
+    (m) =>
+      (!layer || layerNames(m).includes(layer)) &&
+      [
+        m.name,
+        m.title,
+        m.description,
+        ...layerNames(m),
+        ...Object.values(m.provides || {}),
+        ...Object.values(m.requires || {}),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -61,6 +81,26 @@ export function Library({ catalog, add, onSources, sources, close }) {
         />
         {!query && <kbd>/</kbd>}
       </div>
+      {layers.length > 0 && (
+        <div className="layer-select">
+          <Layers size={15} />
+          <select
+            aria-label="Component layer"
+            value={layer}
+            onChange={(event) => {
+              setLayer(event.target.value)
+              setClosed({})
+            }}
+          >
+            <option value="">All layers ({items.length})</option>
+            {layers.map((name) => (
+              <option key={name} value={name}>
+                {name} ({items.filter((m) => layerNames(m).includes(name)).length})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="l-scroll">
         {['Component', 'Blueprint'].map((kind) => {
           const group = found
@@ -172,6 +212,67 @@ export function Field({ spec, name, value, change }) {
   )
 }
 
+function BlueprintContents({ item, catalog, details, trail = [] }) {
+  const [open, setOpen] = useState(false)
+  if (trail.includes(item.name) || trail.length >= 24) return null
+  const entries = Object.entries(item.nodes)
+  return (
+    <div className="contents">
+      <button className="contents-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown /> : <ChevronRight />}
+        {trail.length ? item.title : 'Inside this blueprint'} <em>{entries.length}</em>
+      </button>
+      {open && (
+        <div className="constituents">
+          {entries.map(([key, node]) => {
+            const child = lookup(catalog, node.use)
+            if (!child) return <small key={key}>{node.use} unavailable</small>
+            if (child.kind === 'Blueprint')
+              return (
+                <BlueprintContents
+                  key={key}
+                  item={child}
+                  catalog={catalog}
+                  details={details}
+                  trail={[...trail, item.name]}
+                />
+              )
+            return (
+              <button className="constituent" key={key} title={node.use} onClick={() => details(child)}>
+                <Tile item={child} />
+                <span className="short">
+                  <strong>{child.title}</strong>
+                  <small>
+                    {key} · v{child.version}
+                  </small>
+                </span>
+                <ArrowUpRight />
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function OutputMetrics({ value }) {
+  if (!value || Array.isArray(value) || typeof value !== 'object') return null
+  const values = Object.entries(value)
+  if (values.length < 2 || values.length > 12 || !values.every(([, v]) => typeof v === 'number'))
+    return null
+  return (
+    <dl className="output-metrics">
+      {values.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function Inspector({ root, catalog, id, close, edit, remove, duplicate, details }) {
   const [tab, setTab] = useState('Configure')
   const n = root.nodes[id],
@@ -211,6 +312,9 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
             </span>
           </div>
           {m.description && <p>{m.description}</p>}
+          {m.kind === 'Blueprint' && (
+            <BlueprintContents key={m.name + m.version} item={m} catalog={catalog} details={details} />
+          )}
         </div>
         <div className="tabs">
           <button className={tab === 'Configure' ? 'current' : ''} onClick={() => setTab('Configure')}>

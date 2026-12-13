@@ -1,0 +1,22 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/channel-log",
+  "version": "1.0.0",
+  "title": "Team log",
+  "description": "Record issue notices in a local channel without network access.",
+  "icon": "mail",
+  "provider": "forge/channel-log",
+  "requires": {
+    "queue": "forge/queue@1.0.0"
+  },
+  "provides": {
+    "channel": "forge/channel@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Team communication",
+      "Local tools"
+    ]
+  }
+}

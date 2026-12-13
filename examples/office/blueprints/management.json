@@ -1,0 +1,51 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/management",
+  "version": "1.0.0",
+  "title": "Company overview",
+  "description": "Review sales activity and privileged accounts using aggregate metrics from two departments.",
+  "icon": "layers",
+  "nodes": {
+    "crm": {
+      "use": "atlas/sqlite-crm@1.1.0"
+    },
+    "sales": {
+      "use": "office/sales@1.0.0",
+      "bindings": {
+        "source": "crm.contacts"
+      },
+      "inputs": {
+        "stage": "Lead"
+      }
+    },
+    "directory": {
+      "use": "office/roster@1.0.0"
+    },
+    "access": {
+      "use": "office/access@1.0.0",
+      "bindings": {
+        "accounts": "directory.accounts"
+      }
+    },
+    "board": {
+      "use": "office/board@1.0.0",
+      "bindings": {
+        "sales": "sales.report",
+        "access": "access.report"
+      }
+    }
+  },
+  "provides": {
+    "overview": "office/overview@1.0.0"
+  },
+  "exports": {
+    "overview": "board.overview"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Enterprise",
+      "Analytics"
+    ]
+  }
+}

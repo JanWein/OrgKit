@@ -3,7 +3,7 @@
   "kind": "Blueprint",
   "name": "office/access",
   "version": "1.0.0",
-  "title": "Identity governance",
+  "title": "Access control",
   "description": "Find suspended privileged accounts and track changes in aggregate metrics.",
   "icon": "layers",
   "requires": {
@@ -32,5 +32,11 @@
     "report": "audit.report",
     "history": "history.history",
     "findings": "audit.findings"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Departments",
+      "Governance"
+    ]
   }
 }

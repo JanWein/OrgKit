@@ -185,12 +185,15 @@ export function Canvas({
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [requestFit])
-  const { nodes, edges } = makeGraph(narrow ? layout(structuredClone(root)) : root, catalog, selected)
+  const { nodes, edges } = makeGraph(
+    narrow ? layout(structuredClone(root), catalog, true) : root,
+    catalog,
+    selected,
+  )
   for (const node of nodes) if (sizes.has(node.id)) node.measured = sizes.get(node.id)
   if (narrow)
     for (const n of nodes) {
       n.data.narrow = true
-      n.position = { x: n.position.y * 1.1, y: n.position.x * 0.8 }
     }
   if (drag) for (const n of nodes) if (n.id === drag.id) n.position = drag.position
   useEffect(() => {
@@ -247,7 +250,7 @@ export function Canvas({
               <Button
                 title="Auto arrange"
                 onClick={() => {
-                  edit(layout)
+                  edit((r) => layout(r, catalog))
                   requestFit()
                 }}
               >

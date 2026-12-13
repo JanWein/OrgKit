@@ -1,0 +1,22 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/matrix",
+  "version": "1.0.0",
+  "title": "Matrix room",
+  "description": "Send reviewed text notices to a pinned, unencrypted Matrix room.",
+  "icon": "mail",
+  "provider": "forge/matrix",
+  "requires": {
+    "queue": "forge/queue@1.0.0"
+  },
+  "provides": {
+    "channel": "forge/channel@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Team communication",
+      "Integration"
+    ]
+  }
+}

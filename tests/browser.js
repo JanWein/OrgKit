@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { serve } from '../core/studio.js'
 import { examples, demo } from '../core/setup.js'
 import { launch } from './team.js'
+import { officeStudio } from '../examples/office/setup.mjs'
 import { profile } from '../core/ecosystem.js'
 import { write } from '../core/io.js'
 
@@ -234,6 +235,43 @@ try {
     console.log('Hub passed sign-in, paired review, deployment, event, action and audit workflows')
   } finally {
     await team.close()
+  }
+  const office = await officeStudio(resolve(base, 'company'), 0)
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('http://127.0.0.1:' + office.address().port)
+    await page.getByText('Blueprint valid').waitFor()
+    await page.getByLabel('Component layer').selectOption('Departments')
+    await button('Add Sales operations').waitFor()
+    await button('Add Access control').waitFor()
+    assert.equal(await button('Add Team roster').count(), 0)
+    await page.getByRole('button', { name: /Inside this blueprint/ }).click()
+    await page.locator('.constituent').filter({ hasText: 'SQLite history' }).waitFor()
+    const salesCard = await page.locator('[data-id="sales"] .node-card').boundingBox()
+    const accessCard = await page.locator('[data-id="access"] .node-card').boundingBox()
+    assert(salesCard.y + salesCard.height < accessCard.y)
+    await shots('office')
+    await click('Deploy')
+    await click('Confirm deployment')
+    await page.getByText('Deployment complete').waitFor()
+    const values = await page.locator('.output-metrics dd').allTextContents()
+    assert.deepEqual(values, ['3', '2', '3', '2', '1'])
+    await shots('overview')
+    await click('Done')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.reload()
+    await page.getByText('Blueprint valid').waitFor()
+    await click('Component library')
+    await page.getByLabel('Component layer').selectOption('Storage')
+    await button('Add SQLite history').waitFor()
+    assert(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth))
+    assert.deepEqual(errors, [])
+    assert.equal(rejected.length, 2)
+    console.log(
+      'Office passed layer selection, blueprint inspection and company deployment on local data',
+    )
+  } finally {
+    await new Promise((ok) => office.close(ok))
   }
 } finally {
   await browser?.close()

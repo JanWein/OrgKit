@@ -1,0 +1,50 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "forge/engineering",
+  "version": "1.0.0",
+  "title": "Engineering",
+  "description": "Connect a Git repository with a reusable issue and communication desk.",
+  "icon": "layers",
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0"
+    },
+    "desk": {
+      "use": "forge/triage@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "desk.queue",
+    "channel": "desk.channel"
+  },
+  "workflows": {
+    "review": {
+      "on": "repo.head.changed",
+      "invoke": "desk.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify": {
+      "on": "desk.queue.created",
+      "invoke": "desk.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Enterprise",
+      "IT projects"
+    ]
+  }
+}

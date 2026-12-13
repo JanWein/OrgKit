@@ -3,7 +3,7 @@
   "kind": "Component",
   "name": "office/board",
   "version": "1.0.0",
-  "title": "Management dashboard",
+  "title": "Company metrics",
   "description": "Combine the latest sales and identity metrics into a read-only overview.",
   "icon": "table",
   "provider": "office/board",
@@ -13,5 +13,11 @@
   },
   "provides": {
     "overview": "office/overview@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Analytics",
+      "Agent tools"
+    ]
   }
 }

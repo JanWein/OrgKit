@@ -32,7 +32,7 @@ import './responsive.css'
 import './team.css'
 import { SignIn, BlueprintSettings, Operations } from './team'
 import { Canvas, Button, Tile } from './canvas'
-import { Inspector, Library } from './panels'
+import { Inspector, Library, OutputMetrics } from './panels'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
 function Modal({ title, children, close, busy }) {
@@ -461,7 +461,7 @@ function App({ data }) {
         if (!copy && chosen) (n.bindings ??= {})[slot] = chosen.value
       }
       r.nodes[key] = n
-      layout(r)
+      layout(r, catalog)
     })
     select(key)
     requestFit()
@@ -912,6 +912,9 @@ function App({ data }) {
             {busy && !results && <p>Checking resources…</p>}
             {failure && <p className="error">{failure}</p>}
             {results?.resources.length === 0 && <p>No resources deployed yet.</p>}
+            {Object.entries(results?.outputs || {}).map(([port, value]) => (
+              <OutputMetrics key={port} value={value} />
+            ))}
             {results?.resources.map((r, i) => (
               <div className="row" key={i}>
                 {r.healthy === false ? (

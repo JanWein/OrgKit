@@ -9,5 +9,11 @@
   "provider": "office/webdav",
   "provides": {
     "store": "office/archive@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Documents",
+      "Integration"
+    ]
   }
 }

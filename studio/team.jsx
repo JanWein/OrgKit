@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { api, connectAccount, selectProject } from './model'
 import { Button } from './canvas'
-import { Field } from './panels'
+import { Field, OutputMetrics } from './panels'
 
 export function SignIn({ load }) {
   const [account, setAccount] = useState(null),
@@ -333,6 +333,10 @@ export function Operations({ data, busy, setBusy, refresh }) {
         {receipt ? (
           <>
             <h3 className="valid">Request completed</h3>
+            <OutputMetrics value={receipt.output} />
+            {Object.entries(receipt.outputs || {}).map(([port, value]) => (
+              <OutputMetrics key={port} value={value} />
+            ))}
             <Json data={receipt} />
           </>
         ) : detail ? (

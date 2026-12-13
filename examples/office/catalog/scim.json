@@ -24,5 +24,11 @@
   },
   "provides": {
     "accounts": "office/accounts@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Identity and access",
+      "Integration"
+    ]
   }
 }

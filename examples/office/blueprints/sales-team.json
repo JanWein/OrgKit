@@ -44,5 +44,11 @@
   "exports": {
     "file": "sales.file",
     "report": "sales.report"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Workflows",
+      "Customer data"
+    ]
   }
 }

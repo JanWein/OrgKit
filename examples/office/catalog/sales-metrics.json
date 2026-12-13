@@ -12,5 +12,11 @@
   },
   "provides": {
     "report": "office/brief@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Analytics",
+      "Customer data"
+    ]
   }
 }

@@ -7,8 +7,8 @@ import { hub } from '../core/hub.js'
 import { client } from '../core/client.js'
 import { office } from '../examples/office/setup.mjs'
 
-export async function launchOffice(dir, file) {
-  const { variables } = await office(dir, file)
+export async function launchOffice(dir, file, setup = office) {
+  const { variables } = await setup(dir, file)
   const servers = []
   const original = new Map(variables.map((v) => [v, process.env[v]]))
   const close = async () => {

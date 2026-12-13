@@ -117,6 +117,7 @@ export async function office(dir, file, port = 4340) {
   for (const name of (await readdir(asset('catalog'))).sort())
     if (name.endsWith('.json')) await release(await read(asset('catalog/' + name)))
   if (sources.caldav) await release(await read(asset('../external/calendar.json')))
+  await release(await read(asset('blueprints/management.json')))
   const permissions = hub.identities.operator.projects.sales.permissions.filter((p) => p !== 'write')
   hub.projects = {}
   for (const account of Object.values(hub.identities)) account.projects = {}
@@ -156,9 +157,37 @@ export async function office(dir, file, port = 4340) {
   return stack
 }
 
+export async function officeStudio(dir, port = 4343) {
+  const { serve } = await import('../../core/studio.js')
+  const installed = await optional(resolve(dir, 'office.json'), null)
+  if (!installed) await office(dir)
+  else
+    ensure(
+      installed.version === 1 && installed.connections?.length === 0,
+      'Use a separate local demo directory',
+    )
+  const policy = resolve(dir, 'publisher/policy.json')
+  const grants = validatePolicy(await read(policy)).providers
+  ensure(
+    !Object.values(grants).some(
+      (g) => g.destination || g.secrets || g.secretFiles || g.runner !== 'node',
+    ),
+    'Only local demo grants are allowed in Studio',
+  )
+  return serve({
+    policy,
+    state: resolve(dir, 'standalone'),
+    root: asset('blueprints/management.json'),
+    port,
+  })
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const [folder, config, port] = process.argv.slice(2)
-  if (folder === '--demo') {
+  if (folder === '--studio') {
+    const server = await officeStudio(resolve(config || '.orgkit/office-studio'), Number(port || 4343))
+    console.log('OrgKit Office Studio is running at http://127.0.0.1:' + server.address().port)
+  } else if (folder === '--demo') {
     const dir = resolve('.orgkit/office')
     const installed = await optional(resolve(dir, 'office.json'), null)
     if (!installed) await office(dir)

@@ -9,5 +9,11 @@
   "provider": "office/local-archive",
   "provides": {
     "store": "office/archive@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Storage",
+      "Documents"
+    ]
   }
 }

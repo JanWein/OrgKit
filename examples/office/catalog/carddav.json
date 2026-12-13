@@ -37,5 +37,11 @@
   },
   "provides": {
     "contacts": "atlas/contacts@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Integration",
+      "Customer data"
+    ]
   }
 }

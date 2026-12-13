@@ -55,7 +55,7 @@ export function optionsFor(catalog, root, key, ref) {
   return options
 }
 
-export function layout(root) {
+export function layout(root, catalog = [], narrow = false) {
   const layers = new Map()
   function depth(id, ancestors = []) {
     if (layers.has(id)) return layers.get(id)
@@ -67,11 +67,29 @@ export function layout(root) {
   }
   const columns = []
   for (const id of Object.keys(root.nodes)) (columns[depth(id)] ??= []).push(id)
-  columns.forEach((column, x) =>
-    column.forEach((id, y) => {
-      root.nodes[id].position = { x: x * 285, y: (y - (column.length - 1) / 2) * 220 }
-    }),
-  )
+  // Each additional port row makes a card taller. Reserve that space even
+  // before React Flow measures it, including when a phone stacks the columns.
+  const heights = new Map()
+  for (const [id, node] of Object.entries(root.nodes)) {
+    const item = lookup(catalog, node.use)
+    const rows = Math.max(
+      1,
+      Object.keys(item?.requires || {}).length,
+      Object.keys(item?.provides || {}).length,
+    )
+    heights.set(id, 76 + 39 * rows)
+  }
+  let distance = 0
+  for (const column of columns) {
+    if (!column) continue
+    const tallest = Math.max(...column.map((id) => heights.get(id)))
+    const stride = narrow ? 260 : Math.max(220, tallest + 64)
+    column.forEach((id, index) => {
+      const offset = (index - (column.length - 1) / 2) * stride
+      root.nodes[id].position = narrow ? { x: offset, y: distance } : { x: distance, y: offset }
+    })
+    distance += narrow ? tallest + 82 : 285
+  }
   return root
 }
 export function remove(root, key) {
@@ -92,7 +110,8 @@ export function remove(root, key) {
 export function makeGraph(root, catalog, selected) {
   const nodes = [],
     edges = []
-  const automatic = Object.values(root.nodes).some((n) => !n.position) && layout(structuredClone(root))
+  const automatic =
+    Object.values(root.nodes).some((n) => !n.position) && layout(structuredClone(root), catalog)
   for (const [id, n] of Object.entries(root.nodes)) {
     const m = lookup(catalog, n.use)
     nodes.push({

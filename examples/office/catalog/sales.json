@@ -77,5 +77,11 @@
     "report": "metrics.report",
     "history": "history.history",
     "drafts": "welcome.drafts"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Departments",
+      "Customer data"
+    ]
   }
 }

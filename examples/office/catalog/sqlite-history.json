@@ -12,5 +12,11 @@
   },
   "provides": {
     "history": "office/history@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Storage",
+      "Agent tools"
+    ]
   }
 }
