@@ -24,7 +24,7 @@ import {
   Plus,
   Minus,
   Maximize,
-  Map,
+  Map as MapIcon,
   Undo2,
   Redo2,
   Network,
@@ -154,6 +154,28 @@ export function Canvas({
   const { zoom } = useViewport()
   const [map, setMap] = useState(false)
   const [drag, setDrag] = useState(null)
+  // React Flow expects controlled nodes to retain their measurements when
+  // history, validation or zoom rebuilds the graph. Keep them out of manifests.
+  const [sizes, setSizes] = useState(() => new Map())
+  function rememberSizes(changes) {
+    const measured = changes.filter((c) => c.type === 'dimensions' && c.dimensions)
+    if (!measured.length) return
+    setSizes((previous) => {
+      const next = new Map()
+      for (const id of Object.keys(root.nodes)) {
+        if (previous.has(id)) next.set(id, previous.get(id))
+      }
+      let changed = next.size !== previous.size
+      for (const { id, dimensions } of measured) {
+        if (!Object.hasOwn(root.nodes, id)) continue
+        const old = next.get(id)
+        if (old?.width === dimensions.width && old?.height === dimensions.height) continue
+        next.set(id, dimensions)
+        changed = true
+      }
+      return changed ? next : previous
+    })
+  }
   const [narrow, setNarrow] = useState(window.innerWidth <= 620)
   useEffect(() => {
     function resize() {
@@ -164,6 +186,7 @@ export function Canvas({
     return () => window.removeEventListener('resize', resize)
   }, [requestFit])
   const { nodes, edges } = makeGraph(narrow ? layout(structuredClone(root)) : root, catalog, selected)
+  for (const node of nodes) if (sizes.has(node.id)) node.measured = sizes.get(node.id)
   if (narrow)
     for (const n of nodes) {
       n.data.narrow = true
@@ -178,6 +201,7 @@ export function Canvas({
     <main>
       <ReactFlow
         nodes={nodes}
+        onNodesChange={rememberSizes}
         edges={edges}
         fitView
         fitViewOptions={fitOpts}
@@ -254,7 +278,7 @@ export function Canvas({
             <Maximize />
           </Button>
           <Button title="Toggle minimap" aria-pressed={map} onClick={() => setMap((m) => !m)}>
-            <Map />
+            <MapIcon />
           </Button>
         </Panel>
         {map && (
