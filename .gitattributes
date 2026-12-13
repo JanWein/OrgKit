@@ -3,3 +3,4 @@
 *.wasm binary
 *.png binary
 examples/public-catalog/sample/** -text
+examples/project-transfer/sample/** -text

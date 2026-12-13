@@ -1,0 +1,15 @@
+{
+  "sources": {
+    "forge": {
+      "publicKey": "forge.pub",
+      "fingerprint": "13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b",
+      "location": "unavailable/forge"
+    },
+    "lab": {
+      "publicKey": "lab.pub",
+      "fingerprint": "d1a6db13069651779b89fbf9a04d7651efd109f06ed8708b3af1af2d257d2666",
+      "location": "unavailable/lab"
+    }
+  },
+  "providers": {}
+}

@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign, verify, createPublicKey } from 'node:crypto'
+import { isUtf8 } from 'node:buffer'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -252,6 +253,27 @@ export function reviewSource(base, namespace, source, current, previous) {
   return readMirror(base, namespace, source, { keys, exactIndex: false })
 }
 
+// A portable blueprint is a subset of several registries. With supplied
+// records the only external reads allowed here are local operator keys.
+export async function transferCatalog(base, policy, requested, records) {
+  const refs = new Set(requested)
+  const publishers = new Map()
+  for (const namespace of new Set([...refs].map((ref) => ref.split('/')[0]))) {
+    const source = policy.sources[namespace]
+    ensure(source, 'Unknown publisher ' + namespace)
+    const bytes = await bounded(createReadStream(resolve(base, source.publicKey)), 4096)
+    const pin = publicFingerprint(bytes)
+    ensure(
+      !source.fingerprint || pin === source.fingerprint,
+      'Publisher key differs from approved fingerprint',
+    )
+    publishers.set(namespace, createPublicKey(bytes))
+  }
+  const catalog = await readCatalog(base, policy, undefined, undefined, { refs, records, publishers })
+  for (const ref of refs) ensure(catalog.packages.has(ref), 'Missing transfer release ' + ref)
+  return { ...catalog, publishers }
+}
+
 async function readCatalog(base, policy, lock, cacheDir, mirror) {
   let mirrorBytes = 0
   for (const [provider, pin] of Object.entries(lock?.providers || {})) {
@@ -271,20 +293,23 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
       wanted.set(ref, pin.sha256)
     }
   for (const [namespace, source] of Object.entries(policy.sources)) {
+    if (mirror?.publishers && !mirror.publishers.has(namespace)) continue
     const selected = [...wanted.keys()].filter((ref) => ref.startsWith(namespace + '/'))
     if (lock && !selected.length) continue
     ensure(
       !source.expires || Date.parse(source.expires) > Date.now(),
       'Expired publisher trust: ' + namespace,
     )
-    const keys = mirror ? mirror.keys || [mirror.key] : await publisherKeys(base, source)
+    const keys = mirror
+      ? mirror.keys || [mirror.publishers?.get(namespace) ?? mirror.key]
+      : await publisherKeys(base, source)
     function check(entry, expected) {
       const key = verifyAny(entry, namespace, keys)
       const ref = refOf(entry)
       ensure(!expected || expected === ref, 'Cache label mismatch')
       ensure(!packages.has(ref), 'Duplicate ' + ref)
       if (source.revoked?.includes(entry.sha256)) {
-        ensure(!lock, 'Revoked release ' + ref)
+        ensure(!lock && !mirror?.refs, 'Revoked release ' + ref)
         return null
       }
       ensure(
@@ -298,6 +323,7 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
     }
     function accept({ ref, entry, signer }, bytes) {
       ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)
+      if (mirror?.refs) ensure(isUtf8(bytes), 'Expected UTF-8 transfer manifest ' + ref)
       if (mirror) {
         mirrorBytes += bytes.length
         ensure(mirrorBytes <= 32 * MAX_BYTES, 'Mirror exceeds 32 MiB')
@@ -313,6 +339,13 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
         if (cached) accept(check(cached.entry, ref), Buffer.from(cached.bytes, 'base64'))
       }
       if (selected.every((ref) => packages.has(ref))) continue
+    }
+    if (mirror?.records) {
+      for (const [ref, record] of mirror.records) {
+        if (!ref.startsWith(namespace + '/')) continue
+        accept(check(record.entry, ref), Buffer.from(record.bytes, 'base64'))
+      }
+      continue
     }
     const get = (file) => retrieve(base, source, file)
     const index = parse(await get('index.json'), namespace)
@@ -331,6 +364,7 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
     for (const entry of index.packages) {
       const ref = refOf(entry)
       if (lock && !wanted.has(ref)) continue
+      if (mirror?.refs && !mirror.refs.has(ref)) continue
       if (source.snapshot && !Object.hasOwn(source.snapshot, ref)) continue
       ensure(!seen.has(ref), 'Duplicate ' + ref)
       seen.add(ref)
@@ -349,7 +383,7 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
         accept(batch[j], file.value)
       }
     }
-    if (!lock && source.snapshot)
+    if (!lock && !mirror?.refs && source.snapshot)
       for (const [ref, hash] of Object.entries(source.snapshot))
         ensure(
           source.revoked?.includes(hash) || packages.get(ref)?.sha256 === hash,

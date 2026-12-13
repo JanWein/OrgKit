@@ -48,6 +48,8 @@ const help = `OrgKit • Enterprise as Code
   orgkit market <config.json>              serve a curated marketplace index
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
+  orgkit pack-blueprint <blueprint@version> <new-file> --policy <file> [--adapter <name@version>]... [--review <digest>]
+  orgkit unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--review <digest>]
   orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot] [--mirror]
   orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>] [--mirror]
   orgkit resign-snapshot <listing.json> <new-directory> --policy <approved> --key <new.private> [--review <digest>]
@@ -113,9 +115,11 @@ async function main() {
           'listing',
           'save',
           'offset',
+          'sha256',
         ].map((k) => [k, { type: 'string' }]),
       ),
       yes: { type: 'boolean' },
+      adapter: { type: 'string', multiple: true },
       detailed: { type: 'boolean' },
       snapshot: { type: 'boolean' },
       mirror: { type: 'boolean' },
@@ -141,7 +145,25 @@ async function main() {
   )
   ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
   ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter')
+  ensure(v.adapter === undefined || cmd === 'pack-blueprint', 'Use --adapter with pack-blueprint')
+  ensure(v.sha256 === undefined || cmd === 'unpack-blueprint', 'Use --sha256 with unpack-blueprint')
   switch (cmd) {
+    case 'pack-blueprint': {
+      ensure(
+        a && b && !c && v.policy,
+        'Use pack-blueprint <blueprint@version> <new-file> --policy <file>',
+      )
+      const { packBlueprint } = await import('../core/transfer.js')
+      return packBlueprint(v.policy, a, b, v.adapter, v.review)
+    }
+    case 'unpack-blueprint': {
+      ensure(
+        a && b && !c && v.policy && v.sha256,
+        'Use unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest>',
+      )
+      const { unpackBlueprint } = await import('../core/transfer.js')
+      return unpackBlueprint(v.policy, a, b, v.sha256, v.review)
+    }
     case 'pin': {
       const grant = validatePolicy(await read(v.policy)).providers[a]
       ensure(grant && grant.runner !== 'remote', 'Choose a local worker provider')

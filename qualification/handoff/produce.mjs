@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { appendFile, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { projects } from '../../examples/projects/setup.mjs'
 import { launchOffice } from '../../tests/office-stack.js'
-import { keygen, openCatalog, publish } from '../../core/registry.js'
+import { keygen, publish } from '../../core/registry.js'
 import { profile } from '../../core/ecosystem.js'
 import { checkReview } from '../../core/pins.js'
-import { MAX_BYTES, pretty, read, sha, write } from '../../core/io.js'
+import { MAX_BYTES, parse, pretty, read, sha, write } from '../../core/io.js'
 
 assert.equal(process.argv.length, 3, 'Usage: node qualification/handoff/produce.mjs NEW_FILE')
 const target = resolve(process.argv[2])
@@ -17,6 +20,46 @@ const boot =
     ? sha(await readFile('/proc/sys/kernel/random/boot_id'))
     : 'local'
 const file = (name) => resolve(dir, name)
+const cli = fileURLToPath(new URL('../../bin/orgkit.js', import.meta.url))
+const run = promisify(execFile)
+const privateData = /PRIVATE KEY|127\.0\.0\.1|workerPin|secretFiles|tokenEnv/
+
+async function pack(version, policy, snapshot) {
+  const ref = 'workshop/engineering@' + version
+  const output = file(version + '.json')
+  const command = [cli, 'pack-blueprint', ref, output, '--policy', policy]
+  const options = {
+    cwd: dir,
+    windowsHide: true,
+    timeout: 30000,
+    maxBuffer: MAX_BYTES,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: dir, TMPDIR: dir },
+  }
+  const preview = parse((await run(process.execPath, command, options)).stdout)
+  assert.equal(preview.root, ref)
+  assert.match(preview.review, /^[a-f0-9]{64}$/)
+  await assert.rejects(lstat(output), { code: 'ENOENT' })
+  await run(process.execPath, [...command, '--review', preview.review], options)
+  const archive = await readFile(output, 'utf8')
+  assert.equal(sha(archive), preview.sha256)
+  const transfer = parse(archive)
+  assert.equal(transfer.apiVersion, 'orgkit/transfer-v1')
+  assert.equal(transfer.root, ref)
+  assert.deepEqual(transfer.adapters, [])
+  assert.equal(transfer.records.length, 8)
+  const names = []
+  for (const { entry, bytes } of transfer.records) {
+    const raw = Buffer.from(bytes, 'base64')
+    assert.doesNotMatch(raw.toString(), privateData)
+    assert.equal(sha(raw), entry.sha256)
+    assert.ok(['Capability', 'Component', 'Blueprint'].includes(parse(raw).kind))
+    const name = entry.name + '@' + entry.version
+    names.push(name)
+    if (name !== ref) assert.equal(entry.sha256, snapshot[name])
+  }
+  assert.deepEqual(names.sort(), [...Object.keys(snapshot), ref].sort())
+  return { sha256: preview.sha256, archive }
+}
 
 async function produce({ api, apply }) {
   const author = api('planner', 'engineering')
@@ -72,16 +115,11 @@ async function produce({ api, apply }) {
   root.nodes.repo.inputs = { project: { $input: 'project' } }
   const update = await release(await author('prepare', { root }))
   const contracts = await listing('forge', file(forge + '/keys/forge.key'))
-  const catalog = await openCatalog(policy)
-  const records = []
-  for (const [ref, { manifest }] of catalog.packages) {
-    assert.ok(['Capability', 'Component', 'Blueprint'].includes(manifest.kind))
-    records.push({ entry: catalog.proofs.get(ref).entry, manifest })
-  }
-  assert.equal(records.length, 9)
-  // Only the two public namespaces leave this producer. No operator data or
-  // executable adapter is needed to reproduce the blueprint on another host.
-  return { boot, contracts, initial, update, records }
+  // Both versions are available when packing. Each archive must carry only
+  // its selected root and seven dependencies, with no executable adapters.
+  const firstPack = await pack('1.0.0', policy, snapshot)
+  const nextPack = await pack('1.1.0', policy, snapshot)
+  return { boot, contracts, initial, update, firstPack, nextPack }
 }
 
 try {
@@ -94,11 +132,11 @@ try {
   }
   const bytes = Buffer.from(pretty(handoff))
   assert.ok(bytes.length <= MAX_BYTES)
-  assert.doesNotMatch(bytes.toString(), /PRIVATE KEY|127\.0\.0\.1|workerPin|secretFiles|tokenEnv/)
+  assert.doesNotMatch(bytes.toString(), privateData)
   const anchor = sha(bytes)
   await writeFile(target, bytes, { flag: 'wx' })
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, 'anchor=' + anchor + '\n')
-  console.log(JSON.stringify({ anchor, records: handoff.records.length, producerResources: 3 }))
+  console.log(JSON.stringify({ anchor, archives: 2, recordsPerArchive: 8, producerResources: 3 }))
 } finally {
   await rm(dir, { recursive: true, force: true, maxRetries: 5 })
 }

@@ -30,6 +30,8 @@ The digest covers the exact serialized manifest bytes used for publication, incl
 
 ## Reuse in another deployment
 
+For recipients without access to the original registries, [pack the exact signed releases](transfer.md) after publication. The recipient can reuse the resulting local registries under a separate policy.
+
 The receiving organization must independently enroll the blueprint publisher and the underlying publishers. The original signed packages must remain available, including the same public keys. Generating new demo keys on the receiving side will fail. Review the required providers and grant the necessary permissions in the receiving policy. A blueprint can request dependencies but cannot change that policy. For a local trial copy the original demo policy to another file in the same folder and add the following source under `sources`. Supply absolute paths to the registry and public key created above.
 
 ```json

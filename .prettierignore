@@ -1,5 +1,6 @@
 node_modules
 examples/public-catalog/sample
+examples/project-transfer/sample
 dist
 .orgkit
 package-lock.json
@@ -17,3 +18,4 @@ spec/behavior.schema.json
 spec/statement.schema.json
 spec/mapping.schema.json
 spec/dependencies.schema.json
+spec/transfer.schema.json

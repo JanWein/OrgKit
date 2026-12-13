@@ -109,6 +109,23 @@ export function compatible(expected, actual) {
   return name === cap && semver.satisfies(version, range)
 }
 
+// Both the static transfer check and an authorized plan validate these contracts.
+export function validateWorkflowMapping(rule, source, target) {
+  if (rule.map) {
+    ensure(source.type === 'object' && target.type === 'object', 'Workflow mapping requires objects')
+    for (const [to, from] of Object.entries(rule.map)) {
+      ensure(
+        source.properties?.[from] && target.properties?.[to]?.type === source.properties[from].type,
+        'Incompatible workflow mapping',
+      )
+    }
+    for (const key of target.required || [])
+      ensure(Object.hasOwn(rule.map, key), 'Missing workflow field ' + key)
+  } else ensure(source.type === target.type, 'Workflow event and action types differ')
+  for (const field of Object.keys(rule.when || {}))
+    ensure(source.properties?.[field], 'Unknown workflow condition ' + field)
+}
+
 // Locally authored roots and registry blueprints go through the same expansion.
 // An exported port is a reference to a leaf, so nesting adds no runtime proxy.
 export async function compose(catalog, root, inputs = {}, locked, preferred) {
@@ -242,19 +259,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
       }
       const source = select(endpoints[0].contract).events[rule.on.split('.')[2]]
       const target = select(endpoints[1].contract).actions[rule.invoke.split('.')[2]].input
-      if (rule.map) {
-        ensure(source.type === 'object' && target.type === 'object', 'Workflow mapping requires objects')
-        for (const [to, from] of Object.entries(rule.map)) {
-          ensure(
-            source.properties?.[from] && target.properties?.[to]?.type === source.properties[from].type,
-            'Incompatible workflow mapping',
-          )
-        }
-        for (const key of target.required || [])
-          ensure(Object.hasOwn(rule.map, key), 'Missing workflow field ' + key)
-      } else ensure(source.type === target.type, 'Workflow event and action types differ')
-      for (const field of Object.keys(rule.when || {}))
-        ensure(source.properties?.[field], 'Unknown workflow condition ' + field)
+      validateWorkflowMapping(rule, source, target)
       workflows.push({
         ...rule,
         name: prefix + name,

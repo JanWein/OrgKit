@@ -1,0 +1,32 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/beispiel",
+  "version": "1.0.0",
+  "title": "Beispielbetrieb",
+  "description": "Der Betrieb bindet den technischen Bereich als signierten Blueprint ein.",
+  "icon": "layers",
+  "nodes": {
+    "technik": {
+      "use": "lab/review@1.0.0"
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "result": "forge/commit-status@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "technik.head",
+    "result": "technik.result",
+    "queue": "technik.queue",
+    "channel": "technik.channel"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Enterprise",
+      "IT projects"
+    ]
+  }
+}

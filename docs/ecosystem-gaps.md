@@ -112,7 +112,13 @@ The [project lab](../examples/project-lab/README.md) runs its own local read ada
 
 The [during-write drill](deliveries.md#reproduce-the-interruption) interrupted the Hub after a local receiver committed the POST and before sending a response. On Windows the restored copy sent a second POST with the original key, then a GET. The receiver kept one effect. The exercise reuses the same host, policy, account mappings and receiver database.
 
-## Next evidence after 1.5
+## Iteration 16 · Transfer exactly one multi-publisher project
+
+The earlier two-host trial reconstructed packages from parsed objects. This could change a publisher's signed bytes and required custom code in the receiving organization. A registry mirror also included unrelated releases. [Decision 0007](decisions/0007-blueprint-transfer.md) describes the new selection and transport boundaries.
+
+On Windows, the [portable exercise](../qualification/portable/transfer.mjs) used three Git repositories and public CLI commands, removed the publishers' directories, rejected planning before approval and then deployed two instances. The [project receiver](../examples/project-transfer/README.md) imported twelve releases, verified both programs against the local runtime and required separate approval for a ticket and a team notice. The Python reader verified the same file. A fresh export from the receiving side reproduced the exact bytes. Static checks now share the planner's workflow mapping validation after a mismatched field and an unknown condition passed the first implementation. Real inputs, grants and service behavior still require a local plan and execution tests.
+
+## Next evidence after 1.6
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure how long a withdrawal takes to reach operators and how a restored site detects superseded policy. Seek independent security review before using untrusted native code.

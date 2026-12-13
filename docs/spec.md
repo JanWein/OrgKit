@@ -86,6 +86,8 @@ The optional [registry server](../spec/registry.schema.json) exposes GET `/{name
 
 ## Optional v1 features
 
+The [offline transfer profile](transfer.md#wire-profile) preserves the registry's original proof and manifest bytes across multiple publishers. The [wrapper schema](../spec/transfer.schema.json) is optional. No new signature scheme or execution authority is introduced.
+
 ### Publisher policy extensions
 
 The [policy schema](../spec/policy.schema.json) supports optional operator-side controls after 1.3.0. The v1 publisher index and signed bytes are unchanged. Readers that do not support these policy fields must reject the policy.

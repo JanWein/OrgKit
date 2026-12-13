@@ -1,5 +1,7 @@
 # Verification and release scope
 
+For the [multi-publisher transfer](transfer.md), run `node --test tests/transfer.test.js tests/closure.test.js`. The [portable exercise](../qualification/portable/transfer.mjs) uses the public CLI and removes the sending directories before consumption. The [Git receiver](../examples/project-transfer/README.md) stages both adapters and compares their source with the trusted runtime. The [cross-host exercise](../qualification/handoff/README.md) uses the same commands to transfer two versions and preserve the receiving organization's records.
+
 Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisites and example commands](../README.md) include the interpreter and browser requirements. The test runner creates temporary deployment directories. Network fixtures bind to loopback. No external publication, cloud credentials or live customer records are required.
 
 The [signed catalog trial](../qualification/catalog/README.md) exercises two registries near their per-namespace limits, remote discovery, reviewed updates, invalid signatures and revocation during an outage. Run `node qualification/catalog/verify.mjs` separately from the unit tests.

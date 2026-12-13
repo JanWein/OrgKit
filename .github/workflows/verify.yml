@@ -228,6 +228,13 @@ jobs:
         run: node qualification/catalog/verify.mjs
       - run: "python -m pip install --only-binary=:all: -r examples/interop/requirements.txt"
       - run: python -B examples/interop/test_verify.py
+      - run: python -B examples/interop/test_transfer.py
+      - name: Verify the shipped project and a freshly signed transfer in Python
+        run: |
+          node examples/project-transfer/build.mjs "$RUNNER_TEMP/new-project"
+          for project in examples/project-transfer/sample "$RUNNER_TEMP/new-project"; do
+            python -B examples/interop/transfer.py "$project/review.json" "$(cat "$project/SHA256.txt")" "$project/keys.json"
+          done
       - run: python -B examples/interop/roundtrip.py
       - run: python -B examples/interop/trial.py . --mirror
       - name: Install optional TUF client for the revocation exercise
@@ -344,6 +351,8 @@ jobs:
           test "$("./$RUNTIME/orgkit" --version)" = "${RUNTIME#orgkit-runtime-}"
           chmod -R a-w "$RUNTIME"
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
+          node "$RUNTIME/examples/project-transfer/try.mjs" --check
           node "$RUNTIME/examples/it-kit/studio.mjs" --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -374,6 +383,10 @@ jobs:
           $version = & "$runtime\orgkit.cmd" --version
           if ($LASTEXITCODE -or "orgkit-runtime-$version" -ne $zip.BaseName) { throw 'Incorrect runtime' }
           node "$runtime/qualification/portable/verify.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/transfer.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/examples/project-transfer/try.mjs" --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/examples/it-kit/studio.mjs" --check
 

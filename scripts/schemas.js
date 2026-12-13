@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { mappingSchema } from '../core/openapi.js'
 import { dependencySchema } from '../core/pins.js'
+import { transferSchema } from '../core/transfer.js'
 import { behaviorSchema, statementSchema } from '../core/behavior.js'
 import { requirementsSchema } from '../core/recommend.js'
 import { hubSchema } from '../core/identity.js'
@@ -18,6 +19,7 @@ for (const [name, schema] of Object.entries({
   requirements: requirementsSchema,
   mapping: mappingSchema,
   dependencies: dependencySchema,
+  transfer: transferSchema,
   behavior: behaviorSchema,
   statement: statementSchema,
   registry: registrySchema,

@@ -35,3 +35,16 @@ From the root of a source checkout, `python -B examples/interop/pack.py orgkit-i
 This example accepts one nonempty listing, one key, stable three-part versions with at most nine digits per part, canonical SPKI PEM with LF and padded base64 signatures. It requires a timestamp with UTC offset or `Z` and an ASCII registry address. It checks up to 512 releases, 1 MiB per file and 32 MiB of manifest bytes. Listing field order is reconstructed according to the schema. Manifest hashes cover the exact bytes. Directory contents unrelated to the index are ignored.
 
 A verified snapshot establishes signature and digest agreement plus selected manifest metadata, including port summaries. Full manifest validation, executable safety, publisher identity checks, rotation, revocation and behavioral conformance require separate review. An unexpired signed listing can be replayed. A listing ID fixes what you reviewed without proving it is the latest version. Protect local files against concurrent changes and untrusted parent paths. The controlled trials provide no evidence of adoption by separate organizations.
+
+## Check a blueprint transfer offline
+
+Obtain the reviewed whole-file SHA-256 digest and each publisher's Ed25519 public key over trusted channels. Create your own `trust.json` mapping each namespace to a relative SPKI PEM path, for example `{"org":"keys/org.pub","tools":"keys/tools.pub"}`. Keep this directory under your control. Never let the sender choose your trusted keys.
+
+```sh
+python -B test_transfer.py
+python -B transfer.py transfer.json SHA256 trust.json
+```
+
+Replace `SHA256` with the lowercase digest. The file from `pack-blueprint` must retain its compact UTF-8 encoding and final LF. The checker verifies release signatures, manifest bytes, signed dependency pins, node and capability references, and the exact inventory including explicitly selected adapters. It reports publisher fingerprints and release hashes without extracting or executing code.
+
+This example accepts one key per publisher, PEM with LF or CRLF and manifests without a byte order mark. It checks up to 512 records, 32 explicit adapters, 1 MiB per manifest and 32 MiB for the transfer. The whole-file digest binds the adapter list. The checker leaves revocation, key expiry, full schemas, bindings, workflow semantics and execution approval to the receiving operator.
