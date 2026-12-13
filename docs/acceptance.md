@@ -32,6 +32,18 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 | Isolation | [Container test](../tests/container.js) runs a provider as a non-root user and checks interfaces and mounts on Linux in CI. |
 | Distribution quality | [CI](../.github/workflows/verify.yml) checks generated schemas, tests the release on Linux, packs the CLI and runs a deployment inside a read-only container. |
 
+## 1.1 project and company packs
+
+The [1.1 checks](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.1.0) extend the 1.0 suite.
+
+| Area | Evidence |
+| --- | --- |
+| [IT and project delivery](projects.md) | [Local Git and service tests](../tests/projects.test.js) create a second commit, verify ticket and channel approvals, simulate a lost response and refuse a changed notice or an encrypted room. The integrated enterprise test expands 13 resources under five publishers. |
+| Server interoperability | [Disposable Gitea and Synapse](../qualification/projects.py) use a private repository and room, test independent readback after teardown and remove the test services. |
+| [Company components](office.md) | [Office tests](../tests/office.test.js) verify project separation, reviewer permissions, reporting history, two archives and a scoped MCP client. [Adapter checks](../tests/office-adapters.test.js) cover synthetic SCIM pagination, duplicate identities and conflicting writes. |
+| DAV services | [Office trial](../qualification/office.py) reads real address books and confirms retained tasks on Radicale and Nextcloud. The Nextcloud job also verifies both stored WebDAV documents. |
+| Visual builder | [Browser tests](../tests/browser.js) filter by layer, open a department to view its components, check card spacing and aggregate outputs, approve a ticket and a notice separately and read the channel. |
+
 ## 1.0 qualification
 
 The [Verify workflow](../.github/workflows/verify.yml) runs separate jobs for the steps below. See the [tagged runs](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.0.0) for logs, timings and release evidence. No customer accounts or credentials are needed. The scripts provision synthetic data. Installing dependencies and downloading the pinned Nextcloud image require network access.

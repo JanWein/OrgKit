@@ -1,0 +1,26 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "forge/enterprise",
+  "version": "1.0.0",
+  "title": "Enterprise",
+  "description": "Operate engineering, sales and access reviews together. Each department retains its own contracts.",
+  "icon": "layers",
+  "nodes": {
+    "engineering": { "use": "forge/engineering@1.0.0" },
+    "office": { "use": "office/management@1.0.0" }
+  },
+  "provides": {
+    "overview": "office/overview@1.0.0",
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "overview": "office.overview",
+    "head": "engineering.head",
+    "queue": "engineering.queue",
+    "channel": "engineering.channel"
+  },
+  "metadata": { "orgkit.layers": ["Enterprise", "IT projects"] }
+}

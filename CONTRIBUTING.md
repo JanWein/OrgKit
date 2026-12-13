@@ -122,3 +122,7 @@ Keep package-specific logic under `examples/` or in your own repository. For a p
 ## Exchange with another publisher
 
 Follow the [profile and bundle tutorial](docs/preview.md#compare-publishers) to describe an offer, verify an independent key and stage code for review. Include expected action results, supported versions and migration limits. The [independent trial](docs/preview.md#independent-trial) describes how to record interoperability without sharing keys or customer records.
+
+## Describe a component layer
+
+Studio reads an optional `metadata` entry such as `{"orgkit.layers":["Storage","Agent tools"]}` on components and blueprints. Choose short labels relevant to your users. It shows up to eight nonempty strings of up to 48 characters each. Labels are searchable presentation hints. They grant no authority and do not participate in port matching. The [project pack](docs/projects.md) and [company pack](docs/office.md) show how to implement a source, operation, workflow, department and enterprise in independent packages.

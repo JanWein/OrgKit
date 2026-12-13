@@ -3,6 +3,7 @@ import { copyFile, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { initStack, team } from '../../core/stack.js'
+import { office } from '../office/setup.mjs'
 import { ensure, optional, read, write, sha } from '../../core/io.js'
 import { serviceURL } from '../../core/http.js'
 import { keygen, publish, executionPin } from '../../core/registry.js'
@@ -82,26 +83,30 @@ function exampleRepo(dir) {
 }
 export async function projects(dir, file, port = 4344) {
   const options = await config(file)
-  const stack = await initStack(dir, Number(port))
+  // Only the synthetic demo combines publishers. A configured installation
+  // grants access solely to the selected project services.
+  const stack = file ? await initStack(dir, Number(port)) : await office(dir, undefined, Number(port))
   const path = (name) => resolve(stack.base, name)
   const { privateKey } = await keygen(path('publisher/keys/forge'))
   const registry = await read(path('registry.json'))
   const operator = await read(path('policy.json'))
   const { endpoint, tokenEnv } = operator.providers['north/tasks']
   const publicKey = 'publisher/keys/forge.pub'
-  registry.namespaces = { forge: { publicKey, readTokenEnv: 'ORGKIT_READER' } }
+  registry.namespaces = {
+    ...(!file && registry.namespaces),
+    forge: { publicKey, readTokenEnv: 'ORGKIT_READER' },
+  }
   operator.sources = {
+    ...(!file && operator.sources),
     forge: {
       location: 'http://127.0.0.1:' + (stack.port + 2) + '/forge',
       publicKey,
       tokenEnv: 'ORGKIT_READER',
     },
   }
-  operator.providers = {}
-  const worker = {
-    sources: { forge: { location: 'registries/forge', publicKey: 'keys/forge.pub' } },
-    providers: {},
-  }
+  if (file) operator.providers = {}
+  const worker = file ? { sources: {}, providers: {} } : await read(path('publisher/policy.json'))
+  worker.sources.forge = { location: 'registries/forge', publicKey: 'keys/forge.pub' }
   const repo = options.gitea ? 'gitea' : 'git'
   const tracker = options.gitea ? 'gitea-issues' : 'tickets'
   const channel = options.matrix ? 'matrix' : 'channel-log'
@@ -160,7 +165,10 @@ export async function projects(dir, file, port = 4344) {
   for (const [id, pkg] of Object.entries({ repo, tracker, team: channel }))
     root.nodes[id].use = 'forge/' + pkg + '@1.0.0'
   const hub = await read(path('hub.json'))
-  const grants = hub.identities.operator.projects.sales.permissions.filter((p) => p !== 'write')
+  const grants = hub.identities.operator.projects[file ? 'sales' : 'company'].permissions.filter(
+    (p) => p !== 'write',
+  )
+  const prior = structuredClone(hub)
   for (const auth of Object.values(hub.identities)) auth.projects = {}
   hub.projects = {}
   async function add(id, blueprint) {
@@ -181,6 +189,35 @@ export async function projects(dir, file, port = 4344) {
   }
   await add('project', root)
   if (local) await add('engineering', await read(asset('blueprints/engineering.json')))
+  if (!file) {
+    const company = await read(asset('blueprints/enterprise.json'))
+    await release(company)
+    await write(path('enterprise.json'), company)
+    hub.projects.enterprise = {
+      root: 'enterprise.json',
+      policy: 'policy.json',
+      dualControl: true,
+      routes: {
+        'engineering/repo.head.changed->engineering/desk.queue.open': 'review',
+        'engineering/desk.queue.created->engineering/desk.channel.post': 'review',
+      },
+    }
+    const reads = [
+      'engineering.head.current',
+      'engineering.queue.recent',
+      'engineering.channel.recent',
+      'office.overview.read',
+    ]
+    hub.identities.operator.projects.enterprise = {
+      permissions: grants,
+      actions: [...reads, 'engineering/desk.queue.open', 'engineering/desk.channel.post'],
+    }
+    hub.identities.agent.projects.enterprise = { permissions: [], actions: reads }
+    hub.identities.planner.projects.enterprise = hub.identities.planner.projects.project
+    Object.assign(hub.projects, prior.projects)
+    for (const [id, account] of Object.entries(hub.identities))
+      Object.assign(account.projects, prior.identities[id].projects)
+  }
   await write(path('registry.json'), registry)
   await write(path('policy.json'), validatePolicy(operator))
   await write(path('publisher/policy.json'), validatePolicy(worker))
