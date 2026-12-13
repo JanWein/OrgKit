@@ -7,7 +7,7 @@ import { ensure, exclusive, MAX_BYTES, optional, parse, pretty, read, sha, write
 import { validateManifest, validatePolicy } from './schema.js'
 import { bounded, request, secret as registrySecret } from './http.js'
 
-const signatureData = ({ name, version, sha256 }) =>
+export const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
 const refOf = (m) => m.name + '@' + m.version
 export const fingerprint = (key) => sha(key.export({ type: 'spki', format: 'der' }))
@@ -34,12 +34,31 @@ export function publicFingerprint(bytes) {
   return fingerprint(key)
 }
 export async function publisherKeys(base, source) {
-  return Promise.all(
-    [source.publicKey, ...(source.previousKeys || [])].map(async (path) => {
-      const key = createPublicKey(await readFile(resolve(base, path)))
-      ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
-      return key
-    }),
+  const load = async (path, pin) => {
+    const bytes = await readFile(resolve(base, path))
+    if (pin) ensure(publicFingerprint(bytes) === pin, 'Publisher key differs from approved fingerprint')
+    const key = createPublicKey(bytes)
+    ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
+    return key
+  }
+  const keys = [load(source.publicKey, source.fingerprint)]
+  for (const path of source.previousKeys || []) keys.push(load(path))
+  const old = source.transition
+  if (old && Date.parse(old.until) > Date.now()) keys.push(load(old.publicKey, old.fingerprint))
+  return Promise.all(keys)
+}
+
+// Only legacy sources accept previousKeys without per-release constraints.
+// Grants carry the immutable adapter digest but no package reference.
+export function checkPublisher(source, signer, hash, ref) {
+  if (!source.fingerprint || signer === source.fingerprint) return
+  const old = source.transition
+  ensure(
+    old &&
+      old.fingerprint === signer &&
+      Date.parse(old.until) > Date.now() &&
+      (ref ? old.releases[ref] === hash : Object.values(old.releases).includes(hash)),
+    'Release outside publisher transition',
   )
 }
 // Preserve the entry-only v1 pin for adapters without optional bindings.
@@ -201,6 +220,9 @@ export async function mirrorSource(policyPath, namespace, snapshot, signer) {
     ensure(!source.revoked?.includes(hash), 'Revoked release ' + ref)
   }
   const selected = { ...source, snapshot }
+  // An export is always verified against the current key alone. Historical
+  // allowances can refer to packages outside the chosen subset.
+  delete selected.transition
   return readMirror(base, namespace, selected, { key, exactIndex: false })
 }
 
@@ -213,6 +235,21 @@ export async function localMirror(base, namespace, source, key) {
 function readMirror(base, namespace, source, options) {
   const policy = validatePolicy({ sources: { [namespace]: source }, providers: {} })
   return readCatalog(base, policy, undefined, undefined, options)
+}
+
+// The replacement key has been checked against an operator-supplied pin. Its
+// public file must not be written before the operator confirms the review.
+export function reviewSource(base, namespace, source, current, previous) {
+  ensure(fingerprint(current) === source.fingerprint, 'Wrong replacement publisher key')
+  const keys = [current]
+  if (source.transition) {
+    ensure(
+      previous && fingerprint(previous) === source.transition.fingerprint,
+      'Wrong previous publisher key',
+    )
+    keys.push(previous)
+  }
+  return readMirror(base, namespace, source, { keys, exactIndex: false })
 }
 
 async function readCatalog(base, policy, lock, cacheDir, mirror) {
@@ -240,7 +277,7 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
       !source.expires || Date.parse(source.expires) > Date.now(),
       'Expired publisher trust: ' + namespace,
     )
-    const keys = mirror ? [mirror.key] : await publisherKeys(base, source)
+    const keys = mirror ? mirror.keys || [mirror.key] : await publisherKeys(base, source)
     function check(entry, expected) {
       const key = verifyAny(entry, namespace, keys)
       const ref = refOf(entry)
@@ -255,7 +292,9 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
         'Release outside snapshot ' + ref,
       )
       if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
-      return { ref, entry, signer: fingerprint(key) }
+      const signer = fingerprint(key)
+      checkPublisher(source, signer, entry.sha256, ref)
+      return { ref, entry, signer }
     }
     function accept({ ref, entry, signer }, bytes) {
       ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)

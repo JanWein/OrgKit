@@ -86,6 +86,19 @@ The optional [registry server](../spec/registry.schema.json) exposes GET `/{name
 
 ## Optional v1 features
 
+### Publisher policy extensions
+
+The [policy schema](../spec/policy.schema.json) supports optional operator-side controls after 1.3.0. The v1 publisher index and signed bytes are unchanged. Readers that do not support these policy fields must reject the policy.
+
+- A source with `fingerprint` must verify that the current Ed25519 public key's SHA-256 over SPKI DER matches this lowercase hex digest. It cannot also carry unrestricted `previousKeys`.
+- A `transition` requires `fingerprint` and `snapshot` on the source. It contains a separate public key path, the outgoing key fingerprint, a UTC `until` timestamp and an exact `releases` map. Each entry must already occur with the same digest in the snapshot. Check the key fingerprint, allow the outgoing signature only before the deadline and only for that exact release. Newly approved versions cannot extend this set.
+- The same restrictions apply to cached proofs. A grant with a recorded adapter origin in a fingerprint-bound source must name an approved signer. For the outgoing signer its manifest digest must occur in the transition map and the transition must still be active. Deny a revoked or expired origin even for status and teardown. Manual provider bindings without an origin remain operator responsibilities.
+- The optional `revoked` list holds up to 512 unique manifest SHA-256 values per source. Readers through 1.3.0 support at most 256. A local [revocation request](revocation.md) is a UTF-8 JSON object containing exactly `namespace`, `fingerprint` and `revoked`. The digest list must be nonempty. The operator verifies the source identity and merges additional denials after review. The request cannot remove earlier denials.
+
+See the [rotation procedure](rotation.md) and [controlled tests](../tests/rotation.test.js).
+
+### Other extensions
+
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.
 
 The [independent indexes profile](market.md#wire-contract-and-limits) adds signed discovery summaries and optional local snapshot policies. The [requirements profile](requirements.md#requirements-profile) accepts capability requests and returns ordinary v1 blueprints and locks. Neither feature changes how a standalone manifest is interpreted. Earlier readers may reject new operator policy fields. Keep the matching client and policy together during rollback.

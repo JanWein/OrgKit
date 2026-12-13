@@ -86,8 +86,14 @@ After 1.3.0, [a Git checkout test](../tests/checkout.test.js) reproduced two fai
 
 The [catalog trial](../qualification/catalog/README.md) traversed 21 pages of 1,022 small synthetic releases from two loopback registries. A previous read fetched 511 manifests before discovering a bad signature at the end of the first index. The new reader validates selected index signatures first. That rejection now costs zero manifest requests. A Windows run with Node 25.2.1 read all 1,022 in 4,056 ms, then 1,023 after recovery in 3,582 ms. Two locked releases needed 50 ms online and 12 ms from the verified offline cache. Revocation still blocked a cached release. These observations cover one client on one machine.
 
+## Iteration 12 · Changing keys and withdrawing installed code
+
+A publisher can [prepare signatures](resign.md) over existing verified bytes. A consumer can [change keys](rotation.md) with a deadline for specific historical releases. The [live policy exercise](../tests/live-policy.test.js) withdrew the same adapter separately at a running Hub and worker. The affected deployments retained their data and a third project stayed healthy. Earlier proofs failed after key retirement. New proofs and an independently reviewed replacement grant worked.
+
+The [optional TUF client](../examples/revocations/README.md) handled a root transition, expiry, altered downloads and replay under two local caches. After confirmation the new policy blocked the same cached selection that the original still allowed with the registry offline. A client that has never seen an update can still accept older, unexpired metadata. The 95 Node tests and four TUF tests passed on Windows. The separate Studio exercise checked the project ticket and related notice in desktop and mobile layouts. All test operators remain under common control.
+
 ## Next evidence after 1.3
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
-2. Validate real key rotation, revocation delivery, workload identities and isolation across administrative domains. Seek independent security review before using untrusted native code.
+2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure how long a withdrawal takes to reach operators and how a restored site detects superseded policy. Seek independent security review before using untrusted native code.
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.

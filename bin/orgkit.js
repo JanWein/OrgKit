@@ -46,6 +46,9 @@ const help = `OrgKit • Enterprise as Code
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
   orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot] [--mirror]
   orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>] [--mirror]
+  orgkit resign-snapshot <listing.json> <new-directory> --policy <approved> --key <new.private> [--review <digest>]
+  orgkit rotate-publisher <listing.json> <fingerprint> <new-policy> --policy <existing> [--until <utc>] [--mirror] [--review <digest>]
+  orgkit revoke <file.json> <new-policy> --policy <existing> [--review <digest>]
   orgkit bundle <name> <version> <build-dir> <registry> --key <private.key> --provenance <file>
   orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>] [--replace]
   orgkit backup <stores.json> <new-directory>
@@ -95,6 +98,7 @@ async function main() {
           'input',
           'locked',
           'review',
+          'until',
           'provenance',
           'token-env',
           'url',
@@ -121,9 +125,10 @@ async function main() {
     return
   }
   ensure(
-    !v.mirror || ['trust', 'update-snapshot'].includes(cmd),
-    'Use --mirror with trust or update-snapshot',
+    !v.mirror || ['trust', 'update-snapshot', 'rotate-publisher'].includes(cmd),
+    'Use --mirror with trust or update-snapshot or rotate-publisher',
   )
+  ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
   switch (cmd) {
     case 'pin': {
       const grant = validatePolicy(await read(v.policy)).providers[a]
@@ -154,6 +159,27 @@ async function main() {
       return trust(a, b, c, v.policy, v['token-env'], v.snapshot, v.mirror)
     case 'update-snapshot':
       return updateSnapshot(v.policy, a, b, v.review, v.mirror)
+    case 'resign-snapshot': {
+      ensure(
+        a && b && v.policy && v.key && !c,
+        'Use resign-snapshot <listing.json> <new-directory> --policy <approved> --key <new.private>',
+      )
+      const { resign } = await import('../core/resign.js')
+      return resign(v.policy, a, b, v.key, v.review)
+    }
+    case 'rotate-publisher': {
+      ensure(
+        a && b && c && v.policy && !d,
+        'Use rotate-publisher <listing.json> <fingerprint> <new-policy> --policy <existing>',
+      )
+      const { rotatePublisher } = await import('../core/rotation.js')
+      return rotatePublisher(v.policy, a, b, c, { until: v.until, mirror: v.mirror, review: v.review })
+    }
+    case 'revoke': {
+      ensure(a && b && v.policy && !c, 'Use revoke <file.json> <new-policy> --policy <existing>')
+      const { revoke } = await import('../core/revocation.js')
+      return revoke(v.policy, a, b, v.review)
+    }
     case 'bundle':
       return bundle(a, b, c, d, v.key, v['token-env'], v.provenance)
     case 'install':

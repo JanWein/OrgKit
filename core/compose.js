@@ -5,7 +5,7 @@ import { treeDigest } from './artifacts.js'
 import { readFile, open } from 'node:fs/promises'
 import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
-import { resolver, executionPin, publisherKeys, fingerprint } from './registry.js'
+import { resolver, executionPin, publisherKeys, fingerprint, checkPublisher } from './registry.js'
 import { serviceURL, secret } from './http.js'
 import { dependencies, scopedSelection } from './pins.js'
 
@@ -51,11 +51,14 @@ export async function authorize(catalog, provider, name) {
     ensure(!source.revoked?.includes(grant.origin.release), 'Revoked adapter release')
     if (source.snapshot)
       ensure(Object.values(source.snapshot).includes(grant.origin.release), 'Adapter outside snapshot')
-    if (grant.origin.signer)
+    if (source.fingerprint) ensure(grant.origin.signer, 'Reinstall adapter with a pinned signer')
+    if (grant.origin.signer) {
       ensure(
         (await publisherKeys(catalog.base, source)).some((k) => fingerprint(k) === grant.origin.signer),
         'Retired adapter signer',
       )
+      checkPublisher(source, grant.origin.signer, grant.origin.release)
+    }
   }
   if (grant.runner === 'remote') {
     serviceURL(grant.endpoint)

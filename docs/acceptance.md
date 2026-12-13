@@ -28,6 +28,8 @@ The [signed catalog trial](../qualification/catalog/README.md) exercises two reg
 | Event consumption | [Event tests](../tests/events.test.js) reject malformed batches and exercise cursor pagination and source identity. |
 | Agent integration | [MCP test](../tests/mcp.test.js) connects the official client over stdio, discovers tools, plans, proposes and exercises the allowed action. |
 | Deployment evolution | [Evolution tests](../tests/evolution.test.js) check edits after nested renames, reversal, implementation swaps, protected storage, version selection, offline pins, key rotation and a schema-valid incorrect search. |
+| Publisher transitions | [Publisher re-signing](../tests/resign.test.js) and [consumer rotation](../tests/rotation.test.js) exercise mixed signatures, deadlines, cache replacement, reviewed grants and direct offline cutover. |
+| Withdrawal delivery and enforcement | [Optional TUF delivery](../examples/revocations/README.md), [offline denial](../tests/revocation.test.js) and [running Hub and worker](../tests/live-policy.test.js) check each operator decision separately. |
 | Independent offers | [Federation test](../tests/federation.test.js) stages and runs two signed bundles from distinct loopback services. A third policy controls trust, release pins and revocation. |
 | Delivery | [Workflow tests](../tests/workflows.test.js) exercise nested subscriptions, mapping, action denial, retries, rotation and duplicate suppression after a lost response. |
 | Recovery | [Stack test](../tests/stack.test.js) restores two stores and checks live queries. The Hub test also promotes a standby on the same host. |

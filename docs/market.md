@@ -90,6 +90,8 @@ A snapshot policy restricts registry reads and offline cache reads to approved r
 
 New installations record the adapter signing fingerprint. Removing it from the namespace's current and previous keys blocks use, including offline operations. For older grants revoke explicit digests or stage the reviewed release again.
 
+Use the [planned key transition](rotation.md) to limit an outgoing signer to previously approved releases and a deadline. See [re-signing a snapshot](resign.md) for the publisher procedure and [revoking packages offline](revocation.md) for selective denial.
+
 ## Wire contract and limits
 
 The [detailed listing](../spec/listing.schema.json) follows the [profile signing procedure](spec.md#optional-v1-features) with `orgkit/listing-v1` as the signature domain. Order the properties of each object as in the generated schema. Use compact ECMAScript JSON and UTF-8. A listing identifier is SHA-256 of compact JSON of `{data,publicKey,signature}` in that order. Use SPKI PEM with LF and final LF and a padded base64 signature. Each package digest authenticates the same manifest bytes as the registry's release entry. Keep the original release signatures for verification. A stored consumer snapshot is an explicit operator pin map keyed by exact release reference.

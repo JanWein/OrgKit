@@ -13,6 +13,7 @@ import {
   publisherKeys,
   localMirror,
   mirrorSource,
+  reviewSource,
 } from './registry.js'
 import { inventory, treeDigest } from './artifacts.js'
 import { validatePolicy } from './schema.js'
@@ -71,7 +72,7 @@ function validate(profile) {
   }
   return p
 }
-const signed = (p) => Buffer.from(p.apiVersion + '\n' + digest(p))
+export const signed = (p) => Buffer.from(p.apiVersion + '\n' + digest(p))
 function describe({ manifest: m, sha256 }, detailed) {
   return {
     name: m.name,
@@ -155,19 +156,23 @@ export function publicCatalog(catalog) {
 async function create(file, data) {
   await writeFile(file, data, { flag: 'wx', mode: 0o600 })
 }
-function snapshot(p) {
+export function snapshot(p) {
   ensure(p.apiVersion === 'orgkit/listing-v1' && p.packages.length, 'Use a nonempty detailed listing')
   return Object.fromEntries(p.packages.map((m) => [m.name + '@' + m.version, m.sha256]))
 }
-const readListing = async (file) => parse(await bounded(createReadStream(file)), 'Listing')
+export const readListing = async (file) => parse(await bounded(createReadStream(file)), 'Listing')
 
-function checkMirror(catalog, p) {
+export function checkMirror(catalog, p, permittedHistory) {
   ensure(Date.parse(p.expires) > Date.now(), 'Expired profile')
   for (const offer of p.packages) {
     const ref = offer.name + '@' + offer.version
     const record = catalog.packages.get(ref)
     ensure(
-      record?.signer === p.fingerprint && isDeepStrictEqual(describe(record, true), offer),
+      record &&
+        (record.signer === p.fingerprint ||
+          (permittedHistory?.fingerprint === record.signer &&
+            permittedHistory.releases[ref] === record.sha256)) &&
+        isDeepStrictEqual(describe(record, true), offer),
       'Listing does not match the reviewed release ' + ref,
     )
   }
@@ -220,11 +225,14 @@ export async function mirror(policy, file, directory, approval) {
   const review = digest(summary)
   if (approval === undefined) return { ...summary, review }
   ensure(review === approval, 'Mirror review changed')
+  await writeMirror(destination, files, index, listing)
+  return { ...summary, review, exported: true }
+}
+export async function writeMirror(destination, files, index, listing) {
   await mkdir(destination, { mode: 0o700 })
   for (const [name, bytes] of files) await create(resolve(destination, name), bytes)
   await create(resolve(destination, 'index.json'), index)
   await create(resolve(destination, 'listing.json'), listing)
-  return { ...summary, review, exported: true }
 }
 
 export async function trust(
@@ -260,8 +268,13 @@ export async function trust(
       p,
     )
   }
-  const keyFile = resolve(folder, publicKey)
-  const pem = createPublicKey(item.publicKey).export({ format: 'pem', type: 'spki' })
+  await savePublisherKey(destination, publicKey, createPublicKey(item.publicKey))
+  await create(destination, pretty(current))
+  return { namespace: p.namespace, destination, providerGrantsAdded: 0 }
+}
+export async function savePublisherKey(destination, publicKey, key) {
+  const keyFile = resolve(dirname(resolve(destination)), publicKey)
+  const pem = key.export({ format: 'pem', type: 'spki' })
   ensure(keyFile !== resolve(destination), 'Choose a separate policy file')
   try {
     await create(keyFile, pem)
@@ -274,8 +287,6 @@ export async function trust(
       'Conflicting publisher key file',
     )
   }
-  await create(destination, pretty(current))
-  return { namespace: p.namespace, destination, providerGrantsAdded: 0 }
 }
 
 // Only the current key can expand a reviewed snapshot. A new endpoint, removed
@@ -309,6 +320,13 @@ export async function updateSnapshot(policy, file, destination, approval, offlin
       await localMirror(location, p.namespace, { ...source, snapshot: next, expires: p.expires }, key),
       p,
     )
+  } else if (source.fingerprint) {
+    // A current listing can describe mixed historical signatures. Only the
+    // current key may sign releases newly added to a rotated snapshot.
+    const added = { ...p, packages: additions }
+    const subset = { ...source, snapshot: snapshot(added), expires: p.expires }
+    delete subset.transition
+    checkMirror(await reviewSource(base, p.namespace, subset, key), added)
   }
   const summary = {
     namespace: p.namespace,

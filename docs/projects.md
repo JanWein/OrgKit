@@ -23,6 +23,8 @@ Open [127.0.0.1:4344](http://127.0.0.1:4344). Keep the temporary tokens printed 
 
 ![Operator checking the issue number, Git revision and team message before approval](team-notice.png)
 
+On the main branch after 1.3.0, **Actions** shows the project, commit and issue number together in the [ticket result](ticket-result.png). Use **Back to actions** to read the [team message on mobile](team-result-mobile.png). Compare the commit IDs. The preview shows up to five records with eight fields each. Expand **Full JSON** to inspect all returned data.
+
 The **enterprise** project combines [Engineering and Company overview](../examples/projects/blueprints/enterprise.json) under a single root. Expand **Inside this blueprint** on each card to inspect the two branches. The 13 leaf components include a real Git checkout, issue and team records, sales and account reviews and their databases. The engineering rules run under the `engineering/` path. Only the two engineering deliveries are enabled here. The agent can also read `office.overview.read`. The remaining three projects are described in [Company components](office.md). Supplying your own connections creates a dedicated project installation without the synthetic Office projects.
 
 The independent **engineering** project shows the same steps with tickets and messages behind one reusable node, `desk`. Open **Inside this blueprint** to inspect the implementation. Each project has separate data. The local demo uses a single operating system account for the three services. For independent operators, separate service accounts, credentials and stores as described in the [Hub guide](hub.md).

@@ -20,6 +20,7 @@ import {
 import { api, connectAccount, selectProject } from './model'
 import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
+import { ActionResult } from './action-result'
 
 export function SignIn({ load }) {
   const [account, setAccount] = useState(null),
@@ -330,7 +331,16 @@ export function Operations({ data, busy, setBusy, refresh }) {
             Back
           </button>
         )}
-        {receipt ? (
+        {receipt && tab === 'actions' && detail ? (
+          <ActionResult
+            op={detail}
+            receipt={receipt}
+            back={() => {
+              setReceipt(null)
+              setDetail(null)
+            }}
+          />
+        ) : receipt ? (
           <>
             <h3 className="valid">Request completed</h3>
             <OutputMetrics value={receipt.output} />

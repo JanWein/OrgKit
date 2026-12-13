@@ -16,6 +16,8 @@ In Studio choose **Design from requirements** in the project menu to [compare ex
 
 Contributors can [generate a read adapter from OpenAPI](docs/openapi.md) and [exercise a shared contract](docs/behavior.md) against different implementations.
 
+On the main branch after 1.3.0, publishers can [re-sign a reviewed snapshot](docs/resign.md). Operators can [schedule a key change](docs/rotation.md), [deny releases offline](docs/revocation.md) and optionally [receive withdrawal notices using TUF](examples/revocations/README.md). Each organization keeps its own activation decision.
+
 Open **Operating model** in Studio to [inspect responsibilities, workflows and data flows](docs/semantics.md) or export the design as JSON-LD. Use **Prepare release** to [share the blueprint with reviewed dependencies](docs/sharing.md).
 
 **New in 1.3** · After `npm ci`, run `npm run catalog:try` to consume [six signed releases](docs/mirrors.md), rebuild both adapters and run a nested blueprint from a verified local mirror. Add `-- --online` to download the same offers from the public sample. All sample keys are controlled by one operator.

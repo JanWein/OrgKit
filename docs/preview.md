@@ -102,6 +102,8 @@ Inspect every staged file and the required inputs, outputs, builder, exact relea
 
 ### Rotate or revoke access
 
+After 1.3.0, use [rotate-publisher](rotation.md) for a reviewed change with a deadline and [revoke](revocation.md) for additive denials, including when the registry is offline. For installations using the earlier manual policy settings, observe the following limits.
+
 1. Verify the replacement key independently. Update `publicKey` in the registry and each consumer. Keep a former key in `previousKeys` only during a trusted transition. The authenticated registry requires the current key for new uploads. Readers accept any configured key, including older ones. A compromised key must leave every list immediately.
 2. Add compromised manifest digests to the affected source's `revoked` list, including adapter releases. Remove unsafe manual provider grants too. Set `expires` as a UTC timestamp. A cache entry cannot override current policy. Registry index omission and replay remain possible. Keep reviewed locks independently.
 3. Rotate a mounted `secretFiles` value by replacing the file. The adapter reads it on its next invocation. Restart services after changing static credentials or service configuration. Reconcile only after reviewing outstanding work and testing the new identity.

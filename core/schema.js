@@ -22,11 +22,27 @@ function validate(check, value, label) {
 
 export function validatePolicy(value) {
   const parsed = validate(policy, inspect(value), 'Operator policy')
-  for (const [ns, s] of Object.entries(parsed.sources))
+  for (const [ns, s] of Object.entries(parsed.sources)) {
     ensure(
       Object.keys(s.snapshot || {}).every((ref) => ref.startsWith(ns + '/')),
       'Snapshot namespace mismatch',
     )
+    if (s.transition) {
+      const { publicKey, fingerprint, until, releases } = s.transition
+      ensure(
+        publicKey !== s.publicKey && fingerprint !== s.fingerprint,
+        'Expected distinct publisher keys',
+      )
+      const time = Date.parse(until)
+      ensure(
+        Number.isFinite(time) &&
+          new Date(time).toISOString() === (until.includes('.') ? until : until.slice(0, -1) + '.000Z'),
+        'Invalid publisher transition deadline',
+      )
+      for (const [ref, hash] of Object.entries(releases))
+        ensure(s.snapshot[ref] === hash, 'Transition release outside snapshot ' + ref)
+    }
+  }
   return parsed
 }
 

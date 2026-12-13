@@ -256,11 +256,12 @@ function BlueprintContents({ item, catalog, details, trail = [] }) {
   )
 }
 
-export function OutputMetrics({ value }) {
-  if (!value || Array.isArray(value) || typeof value !== 'object') return null
+export function OutputMetrics({ value, children = null }) {
+  if (!value || Array.isArray(value) || typeof value !== 'object') return children
   const values = Object.entries(value)
   if (values.length < 2 || values.length > 12 || !values.every(([, v]) => typeof v === 'number'))
-    return null
+    return children
+  if (children && values.some(([key]) => key.length > 60)) return children
   return (
     <dl className="output-metrics">
       {values.map(([k, v]) => (

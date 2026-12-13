@@ -397,6 +397,12 @@ try {
     await click('planner · 3 resources')
     await click('Approve deployment')
     await page.getByText('Request completed').waitFor()
+    const actionResult = page.getByRole('region', { name: 'Action result' })
+    await click('Actions')
+    await click('tracker · queue.recent')
+    await click('Invoke action')
+    await actionResult.getByText('No items returned.').waitFor()
+    assert.equal(await actionResult.getByRole('listitem').count(), 0)
     for (const name of ['review', 'notify']) {
       await click('Deliveries')
       await page.getByText(name + ' · waiting').waitFor()
@@ -414,10 +420,33 @@ try {
       }
     }
     await click('Actions')
+    await click('tracker · queue.recent')
+    await click('Invoke action')
+    await actionResult.getByText('Request completed').waitFor()
+    assert.equal(await actionResult.getByRole('listitem').count(), 1)
+    const ticket = JSON.parse(await actionResult.locator('pre').textContent()).output[0]
+    assert.equal(ticket.number, 1)
+    assert.match(ticket.commit, /^[a-f0-9]{40,64}$/)
+    await actionResult.getByText(ticket.commit, { exact: true }).waitFor()
+    await shots('ticket-result')
+    await click('Back to actions')
     await click('team · channel.recent')
     await click('Invoke action')
-    await page.getByText('Request completed').waitFor()
-    assert.match(await page.locator('dialog pre').textContent(), /Review ticket #1 opened for commit/)
+    await actionResult.getByText('Request completed').waitFor()
+    const message = 'Review ticket #1 opened for commit ' + ticket.commit
+    await actionResult.getByRole('listitem').getByText(message).waitFor()
+    assert.equal(await actionResult.locator('pre').isVisible(), false)
+    await shots('team-result')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await shots('team-result-mobile')
+    await actionResult.getByText('Full JSON').click()
+    await actionResult.locator('pre').waitFor()
+    assert.ok(
+      JSON.parse(await actionResult.locator('pre').textContent()).output[0].text.includes(message),
+    )
+    for (const element of [dialog, page.locator('.ops'), actionResult]) {
+      assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
     assert.deepEqual(errors, [])
     assert.equal(rejected.length, 2)
     console.log('Git review, ticket approval and team notice verified in Studio')
