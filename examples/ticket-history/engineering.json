@@ -1,0 +1,52 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/engineering",
+  "title": "Engineering",
+  "version": "1.0.0",
+  "description": "Review Git changes, open numbered tickets and approve notices for the project team. The tracker supports reviewed history transfers.",
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "engineering"
+      }
+    },
+    "tracker": {
+      "use": "forge/tickets@1.1.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    },
+    "team": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "tracker.queue",
+    "channel": "team.channel"
+  },
+  "workflows": {
+    "review": {
+      "on": "repo.head.changed",
+      "invoke": "tracker.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify": {
+      "on": "tracker.queue.created",
+      "invoke": "team.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  }
+}

@@ -1,0 +1,176 @@
+import React, { useState } from 'react'
+import { ArrowRightLeft, BadgeCheck, Database } from 'lucide-react'
+import './transfer.css'
+
+const release = (m) => m.name + '@' + m.version
+const verified = (r) => /^[a-f0-9]{64}$/.test(r.sha256) && /^[a-f0-9]{64}$/.test(r.signer)
+
+function samePorts(left = {}, right = {}) {
+  return (
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.entries(left).every(([port, ref]) => Object.hasOwn(right, port) && right[port] === ref)
+  )
+}
+
+export function TransferControl({ node, item, change, records, open, clear }) {
+  if (item.kind !== 'Component' || !records.some((r) => r.manifest === item && verified(r))) return null
+  const active = change?.package === item.name && change.operation === 'check'
+  if (node.transfer)
+    return (
+      <section className="transfer-marker">
+        <h4>
+          <Database />
+          {active ? 'Transfer complete' : 'Transfer staged'}
+        </h4>
+        <code>
+          {node.transfer} · {item.provides?.[node.transfer]}
+        </code>
+        {active ? (
+          <>
+            <p>Remove the one-time marker from this draft before preparing a release.</p>
+            <button className="link" onClick={clear}>
+              Remove transfer marker
+            </button>
+          </>
+        ) : (
+          <p>Review the plan before deployment. Undo to restore the previous draft.</p>
+        )}
+      </section>
+    )
+  if (!Object.keys(item.provides || {}).length || !['check', 'update'].includes(change?.operation))
+    return null
+  return (
+    <button className="secondary" onClick={open}>
+      <ArrowRightLeft /> Replace component
+    </button>
+  )
+}
+
+export function TransferEditor({ id, source, records, stage, close }) {
+  const [target, setTarget] = useState('')
+  const [port, setPort] = useState('')
+  const local = records.filter(verified).map((r) => r.manifest)
+  const candidates = local
+    .filter(
+      (m) =>
+        m.kind === 'Component' &&
+        m.name !== source.name &&
+        samePorts(source.provides, m.provides) &&
+        samePorts(source.requires, m.requires),
+    )
+    .sort((a, b) => release(a).localeCompare(release(b)))
+  const selected = candidates.find((m) => release(m) === target)
+  const contract = local.find((m) => m.kind === 'Capability' && release(m) === source.provides[port])
+  const snapshot = contract?.metadata?.['orgkit.snapshot']
+  return (
+    <form
+      className="transfer-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (selected && contract) stage(release(selected), port)
+      }}
+    >
+      <div className="body">
+        <div className="transfer-source">
+          <BadgeCheck aria-hidden="true" />
+          <div>
+            <strong>{id}</strong>
+            <code>{release(source)}</code>
+          </div>
+        </div>
+        {candidates.length ? (
+          <>
+            <label>
+              Replacement component
+              <select required value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Choose a verified release</option>
+                {candidates.map((m) => (
+                  <option key={release(m)} value={release(m)}>
+                    {release(m)} · {m.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              Matching ports keep your bindings and workflows in place. The plan checks your existing
+              inputs.
+            </p>
+            <label>
+              Transfer port
+              <select required value={port} onChange={(e) => setPort(e.target.value)}>
+                <option value="">Choose the data to transfer</option>
+                {Object.entries(source.provides).map(([name, ref]) => (
+                  <option key={name} value={name}>
+                    {name} · {ref}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {contract ? (
+              <details className="transfer-schema">
+                <summary>
+                  {snapshot ? 'Separate snapshot schema' : 'Port value schema'} · {release(contract)}
+                </summary>
+                <pre>{JSON.stringify(snapshot?.schema || contract.schema, null, 2)}</pre>
+              </details>
+            ) : (
+              port && (
+                <p className="invalid" role="alert">
+                  This contract is unavailable in the verified catalog.
+                </p>
+              )
+            )}
+            <section className="transfer-note">
+              <h4>
+                <Database />
+                One-time data transfer
+              </h4>
+              <p>
+                Both providers need migration grants for the selected contract. Resolve outstanding
+                deliveries on routes that change. Review the plan before deploying.
+              </p>
+            </section>
+            <p>Staging updates the draft only. Deployment copies the data.</p>
+          </>
+        ) : (
+          <p>
+            No other verified component matches all provided and required ports and their exact
+            contracts.
+          </p>
+        )}
+      </div>
+      <footer>
+        <button type="button" className="secondary" onClick={close}>
+          Cancel
+        </button>
+        <button className="primary" type="submit" disabled={!selected || !contract}>
+          <ArrowRightLeft /> Stage replacement
+        </button>
+      </footer>
+    </form>
+  )
+}
+
+export function TransferReview({ change }) {
+  const { id, operation, from, port, contract, retained, separateSnapshot } = change
+  return (
+    <div className="row transfer-review">
+      <strong>{id}</strong>
+      <em className={operation}>{operation}</em>
+      <dl>
+        <dt>From</dt>
+        <dd>{from}</dd>
+        <dt>To</dt>
+        <dd>
+          {change.package}@{change.version}
+        </dd>
+        <dt>Port {port}</dt>
+        <dd>{contract}</dd>
+      </dl>
+      <small>
+        {separateSnapshot ? 'Separate snapshot schema' : 'Port value schema'} ·{' '}
+        {retained ? 'Source data retained' : 'Source data not retained'}
+      </small>
+    </div>
+  )
+}

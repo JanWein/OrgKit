@@ -26,8 +26,37 @@ With the same installation, catalog and selections the two entry points produce 
 - Review `component.json`. Set the title, documentation and version before publishing. The generator copies no provider grant or source implementation. Configuration defaults can contain sensitive values. Inspect them before sharing.
 - Read `contracts.json` for the selected schemas, action examples, effect classifications, events, publisher fingerprints and manifest digests. Review licensing and redistribution rights for these definitions. Keep credentials and operator files outside this directory.
 - Edit `adapter/handlers.py` or `adapter/handlers.mjs`. The supplied entry point restricts dispatch to the declared package, actions and events. Unimplemented operations fail and health starts false. The [provider protocol](providers.md) specifies how to handle failures, delivery IDs, delayed completion, snapshots and replay. Each operation runs in a fresh process. Only apply receives configuration and dependency values. Keep the minimum needed state in the resource directory.
-- For a transfer, implement export and readback with `snapshot` and import via `migration` on apply. Confirm that the contract describes all state needed by the recipient. The ticket counter alone cannot reconstruct ticket history. The [Python ticket adapter](../examples/adapter-author/tickets.py) deliberately retains its database and offers no such transfer.
+- For a transfer, implement `snapshot(request)` for export and readback and handle `request.migration` in `apply`. The ticket counter alone cannot reconstruct ticket history. The [ticket adapters](#optional-ticket-history-in-python-and-javascript) use a separate snapshot schema.
 - Keep the SDK and license with your bundle. The only other files in `adapter/` are the entry point, routing table and handler. Git settings protect their exact bytes. Put your own tests, build details and documentation outside that directory.
+
+## Optional ticket history in Python and JavaScript
+
+The `1.0.0` walkthrough above keeps tickets in the original SQLite store. To try switching implementations, run the [local round trip](#run-the-complete-example). It creates its own signed catalog and needs no existing policy.
+
+For your own drafts, replace `CONTRACT_POLICY` below with the path to an author policy that trusts [`records/reference@1.0.0`](../examples/ticket-history/reference.json) and its three signed contracts, `forge/revision@1.0.0`, `forge/queue@1.0.0` and [`records/ticket-history@1.0.0`](../examples/ticket-history/history.json). The offline sample above lacks the `records` releases and already contains `forge/tickets`. The starter requires unused component names in the selected catalog and fresh directories.
+
+```sh
+node bin/orgkit.js starter adapter partner/tickets ../history-python --policy CONTRACT_POLICY --from records/reference@1.0.0 --language python
+node bin/orgkit.js starter adapter forge/tickets ../history-node --policy CONTRACT_POLICY --from records/reference@1.0.0 --language node
+```
+
+Set `version` in both generated `component.json` files to `1.1.0`. Keep the contract versions at `1.0.0`. Replace only the handler in each fresh draft.
+
+| Component | Copy the reviewed implementation | Destination |
+| --- | --- | --- |
+| `partner/tickets@1.1.0` | [Python](../examples/adapter-author/tickets.py) | `../history-python/adapter/handlers.py` |
+| `forge/tickets@1.1.0` | [JavaScript](../examples/ticket-history/handlers.mjs) | `../history-node/adapter/handlers.mjs` |
+
+```sh
+node bin/orgkit.js review-adapter ../history-python --policy CONTRACT_POLICY
+node bin/orgkit.js review-adapter ../history-node --policy CONTRACT_POLICY
+```
+
+Check that each review lists `head` under `requires`, both `queue` and `history` under `provides`, and the intended component version. Use `1.1.0` for the adapter bundle in place of the generated README's example version.
+
+Both handlers return `queue.opened` and `history.pending` on apply. The latter counts tickets still awaiting a `queue.created` event. Only `snapshot` returns the observations and receipts described by `metadata["orgkit.snapshot"].schema`.
+
+For a round trip, both providers need `migrate` for `records/ticket-history@1.0.0` and `durableApply` for their respective component names. Each import requires a fresh target and a Git head already observed by the source. It emits no events. The next ordinary apply resumes pending announcements. Check the [ticket transfer requirements](ticket-history.md) before switching.
 
 ## Review and publish
 
@@ -42,3 +71,12 @@ The consumer checks the [installation preview](preview.md#review-a-bundle) again
 ## Run the complete example
 
 With Git, Node.js 24 and Python 3.12 available as `python`, run `node qualification/portable/adapter.mjs .` inside the runtime or prepared checkout. The [exercise](../qualification/portable/adapter.mjs) creates a disposable publisher, inserts the supplied SQLite handlers, commits the reviewed project, signs a reusable desk blueprint and installs it under a separate consumer policy. Each Git commit requires a ticket decision and a separate team notice decision. It also checks denied access and a modified installed handler. All keys and test roles are local fixtures. It uses its own files and never reads your edited project.
+
+With the same tools and local loopback access, run `node qualification/portable/history.mjs .` for the [1.1.0 round trip](../qualification/portable/history.mjs). It uses the supplied handlers to switch from Node.js to Python and back while preserving an unannounced ticket. Both exercises use temporary directories.
+
+From a prepared source checkout, run the [Python handler tests](../examples/adapter-author/test_history.py) and the cross-language provider tests independently of the Hub. These cover upgrades from existing stores, replay after a lost response and rejection of oversized transfers.
+
+```sh
+python -B -m unittest discover -s examples/adapter-author
+node --test tests/ticket-history.test.js
+```

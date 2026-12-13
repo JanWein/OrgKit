@@ -21,6 +21,7 @@ import { api, connectAccount, selectProject } from './model'
 import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
+import { TransferReview } from './transfer'
 
 export function SignIn({ load }) {
   const [account, setAccount] = useState(null),
@@ -465,12 +466,16 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     Submitted by {detail.actor}. Expires {when(detail.expires)}.
                   </p>
                 )}
-                {detail.changes.map((c, i) => (
-                  <div className="row" key={i}>
-                    <strong>{c.id}</strong>
-                    <em className={c.operation}>{c.operation}</em>
-                  </div>
-                ))}
+                {detail.changes.map((c, i) =>
+                  c.operation === 'transfer' ? (
+                    <TransferReview key={i} change={c} />
+                  ) : (
+                    <div className="row" key={i}>
+                      <strong>{c.id}</strong>
+                      <em className={c.operation}>{c.operation}</em>
+                    </div>
+                  ),
+                )}
                 <details>
                   <summary>Configuration and release pins</summary>
                   <Json data={detail} />

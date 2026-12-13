@@ -1,0 +1,112 @@
+.transfer-form .body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.transfer-form .body p {
+  margin: 0;
+  color: #585e70;
+}
+.transfer-form .body label + p,
+.transfer-form .body .transfer-schema {
+  margin: -9px 0 0;
+}
+.transfer-form .body p.invalid {
+  color: #a83144;
+}
+.transfer-source,
+.transfer-note,
+.transfer-marker {
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafafd;
+}
+.transfer-source {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #f3faf7;
+  color: #12634e;
+  border-color: #d5ede4;
+}
+.transfer-source svg {
+  width: 21px;
+  height: 21px;
+}
+.transfer-source code,
+.transfer-marker code,
+.transfer-review dd {
+  display: block;
+  color: #333847;
+  font:
+    12px/1.6 Consolas,
+    monospace;
+}
+.transfer-schema summary {
+  line-height: 1.5;
+}
+.transfer-marker,
+.transfer-note {
+  display: grid;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.transfer-marker .link {
+  justify-self: start;
+  white-space: normal;
+  text-align: left;
+}
+.transfer-marker p {
+  font-size: 12px;
+}
+.transfer-note svg,
+.transfer-marker svg {
+  color: var(--purple);
+}
+.row.transfer-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}
+.transfer-review em {
+  background: var(--pale);
+  color: var(--purple);
+}
+.transfer-review dl,
+.transfer-review small {
+  grid-column: 1 / -1;
+}
+.transfer-review dl {
+  display: grid;
+  grid-template-columns: fit-content(34%) minmax(0, 1fr);
+  gap: 5px 16px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #f7f7fb;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.transfer-review dt {
+  font-weight: 550;
+  color: #545768;
+}
+.transfer-review dd {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .transfer-form footer,
+  .transfer-form .body {
+    padding: 14px;
+  }
+  .transfer-form .body {
+    gap: 12px;
+    max-height: min(72dvh, 92dvh - 140px);
+  }
+  .transfer-form footer button {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}

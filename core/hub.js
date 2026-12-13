@@ -14,7 +14,7 @@ import { compose } from './compose.js'
 import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
 import { asset } from './studio.js'
-import { jobs, allowRoutes, activateRoutes } from './workflows.js'
+import { jobs, allowRoutes, activateRoutes, checkTransferRoutes } from './workflows.js'
 import { routeBindings } from './delivery.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
 import { browse } from './market.js'
@@ -134,6 +134,10 @@ function projectService(project, options, base, storage, log, principal) {
   function expire() {
     for (const [id, ticket] of tickets) if (ticket.expires <= Date.now()) tickets.delete(id)
   }
+  function checkTransfer(preview, catalog) {
+    if (preview.changes.some((change) => change.operation === 'transfer'))
+      checkTransferRoutes(state, current()?.body?.workflows || [], routeBindings(preview, catalog))
+  }
   async function review(actor, scope, data) {
     expire()
     const previous = current()
@@ -172,6 +176,7 @@ function projectService(project, options, base, storage, log, principal) {
       )
       allowRoutes(plan.workflows, options.routes)
       preview = await engine.plan(plan)
+      checkTransfer(preview, catalog)
       preview.upgrades = Object.entries(plan.lock.selections).flatMap(([request, pin]) => {
         const old = previous?.body?.lock.selections[request]
         return old && old.version !== pin.version
@@ -236,9 +241,13 @@ function projectService(project, options, base, storage, log, principal) {
       } else if (ticket.changes.some((c) => c.operation === 'remove'))
         ensure(prune && allowed(scope, 'prune'), 'Prune permission and explicit approval required')
       const plan = destroy ? null : await compose(catalog, desired.root, desired.inputs, desired.lock)
-      if (plan)
-        ensure((await engine.plan(plan)).review === ticket.review, 'Deployment changed. Review again.')
-      if (plan) await cacheSelections(catalog, plan.lock, cache)
+      if (plan) {
+        const preview = await engine.plan(plan)
+        ensure(preview.review === ticket.review, 'Deployment changed. Review again.')
+        // A reconciliation can queue work without changing the deployment revision or review.
+        checkTransfer(preview, catalog)
+        await cacheSelections(catalog, plan.lock, cache)
+      }
       ensure(
         tickets.get(data.review) === ticket && ticket.expires > Date.now(),
         'Proposal expired or was rejected',

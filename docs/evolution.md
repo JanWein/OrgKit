@@ -38,7 +38,16 @@ The check considers an **existing consumer using a provider of the proposed cont
 | Action input | Every previously accepted request should still be valid. | A previously optional project code becomes required. |
 | Port value, action output and existing event | Every new value should fit the previous reader's schema. | A new optional field appears in responses to a reader that rejects unknown fields. |
 | Operations | Previously available actions and events should remain available. | A read action starts writing, or the provider drops an event. |
+| [Resource snapshot](spec.md#resource-snapshot-profile) | Both implementations must export, import and reproduce the same representation. | A change to the receipt format prevents a reverse transfer even though the live count still matches. |
 
 The [implementation](../core/evolution.js) checks types, integer bounds, lengths, arrays, required fields, open and closed records, and finite enumeration choices in the [structural profile](spec.md#capability). It flags potential incompatibilities conservatively. Some constraints may prevent a flagged value from ever occurring. Changes to descriptions, defaults, examples and metadata require review. The checker inspects behavior case identifiers, declared read actions, events and literal expectations. Values containing fixture placeholders require the executable suite.
 
 Static results cannot establish business equivalence, physical data ownership, replay behavior, external side effects or migration safety. Re-run the old expectations against the proposed implementation and also run its own suite. Use isolated data and separately reviewed grants. Preserve old signed releases and locks until consumers have tested a replacement and rollback. See the [regression tests](../tests/capability-evolution.test.js) for specific cases and limits.
+
+## Evolve a snapshot contract
+
+Adding, removing or changing `metadata["orgkit.snapshot"]` produces a `breaking` finding at `/metadata/orgkit.snapshot`, even when the ordinary schema stays identical. For a stable capability publish a new major version. Treat changes to the meaning of identifiers, ordering or replay rules as breaking even if the schemas compare equal.
+
+Without this profile the ordinary value doubles as the transfer format. A compatible change for a reader can still prevent an older writer from importing data. Inspect both directions even when the report says `additive`.
+
+A direct transfer requires one exact contract on both sides. To introduce history without changing an existing queue, publish a companion capability and first upgrade the source in place to provide the new port. Test export, import and reverse transfer against that same release before switching implementations. The [ticket history example](ticket-history.md) follows this sequence. Check that old delivery IDs still return the same receipts and that previously announced tickets stay silent.

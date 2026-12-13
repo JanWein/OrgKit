@@ -146,6 +146,7 @@ export function Canvas({
   plan,
   error,
   review,
+  operations,
   toggleLibrary,
   toggleInspector,
   hasInspector,
@@ -305,15 +306,21 @@ export function Canvas({
         </div>
       )}
       <div className="statusbar">
-        <button
-          onClick={review}
-          className={error ? 'invalid' : 'valid'}
-          title={error || 'Inspect the resolved plan'}
-        >
-          {error ? <AlertTriangle /> : plan ? <CircleCheck /> : <LoaderCircle className="spin" />}
-          {error ? 'Review issue' : plan ? 'Blueprint valid' : 'Checking'}
-          <ChevronUp />
-        </button>
+        {!review ? (
+          <button onClick={operations} title="Open project operations">
+            <SlidersHorizontal /> Project operations <ChevronUp />
+          </button>
+        ) : (
+          <button
+            onClick={review}
+            className={error ? 'invalid' : 'valid'}
+            title={error || 'Inspect the resolved plan'}
+          >
+            {error ? <AlertTriangle /> : plan ? <CircleCheck /> : <LoaderCircle className="spin" />}
+            {error ? 'Review issue' : plan ? 'Blueprint valid' : 'Checking'}
+            <ChevronUp />
+          </button>
+        )}
         <span>
           {nodes.length} {nodes.length === 1 ? 'node' : 'nodes'} <b>·</b> {edges.length}{' '}
           {edges.length === 1 ? 'connection' : 'connections'}

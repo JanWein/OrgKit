@@ -88,7 +88,8 @@ test('interchangeable contact implementations, nested imports and exports, expli
 test('root parameters and the published specification example work without custom code', async (t) => {
   const { catalog, engine } = await fixture(t)
   const spec = await readFile(resolve('docs/spec.md'), 'utf8')
-  const root = JSON.parse(spec.split('```json')[1].split('```')[0])
+  const section = spec.split('## Component and blueprint')[1]
+  const root = JSON.parse(section.split('```json')[1].split('```')[0])
   const plan = await compose(catalog, root)
   assert.equal(plan.steps[0].inputs.region, 'Europe')
   const changed = await compose(catalog, root, { region: 'Americas' })

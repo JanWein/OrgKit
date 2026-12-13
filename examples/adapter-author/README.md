@@ -1,6 +1,6 @@
 # Einen eigenen Ticketadapter in Python bauen
 
-Du übernimmst die Schnittstelle von `forge/tickets@1.0.0` aus einem signierten IT-Projekt und implementierst sie als `partner/tickets@1.0.0` mit SQLite. Der Git-Leser liefert eine Revision. Nach der Freigabe entsteht ein Ticket. Beim nächsten Abgleich liefert der Adapter die Ticketnummer und einen Nachrichtentext. Die Nachricht ans Team braucht eine eigene Freigabe.
+Du übernimmst die Schnittstelle von `forge/tickets@1.0.0` aus einem signierten IT-Projekt und implementierst sie als `partner/tickets@1.0.0` mit SQLite. Der Git-Leser liefert eine Revision. Nach der Freigabe entsteht ein Ticket. Beim nächsten Abgleich liefert der Adapter die Ticketnummer und einen Nachrichtentext. Die Nachricht ans Team braucht eine eigene Freigabe. Wenn du direkt den Wechsel zwischen JavaScript und Python ausprobieren möchtest, starte mit dem [optionalen Test für Version 1.1.0](#optional-die-tickethistorie-mit-version-110-übertragen).
 
 Starte im Stammverzeichnis einer vertrauenswürdigen OrgKit-Laufzeit mit `starter adapter` und `review-adapter` oder in einem vorbereiteten Quellprojekt mit installierten Abhängigkeiten. Die Befehle funktionieren in PowerShell und einer POSIX-Shell. Verwende Node.js 24 und Python 3.12 mit SQLite unter dem Befehlsnamen `python`. Der Gesamttest benötigt zusätzlich Git und eine lokale HTTP-Verbindung auf `127.0.0.1`. Alle Daten bleiben lokal.
 
@@ -71,6 +71,24 @@ Erwarte zwei Tickets und zwei Einträge im lokalen Teamprotokoll für zwei versc
 
 ```json
 {"passed":true,"runner":"python","commits":2,"tickets":2,"notices":2,"approvals":4,"unauthorizedDenied":true,"changedHandlerDenied":true,"remaining":0}
+```
+
+## Optional die Tickethistorie mit Version 1.1.0 übertragen
+
+Der folgende [Test](../../qualification/portable/history.mjs) läuft unabhängig von den Schritten 1 bis 4. Er erzeugt einen eigenen signierten Katalog und beide Adapter in einem temporären Verzeichnis. Verwende dieselben Werkzeuge wie für den Gesamttest.
+
+```sh
+node qualification/portable/history.mjs .
+```
+
+Der Test wechselt von [JavaScript](../ticket-history/handlers.mjs) zu [Python](tickets.py) und zurück. Beim ersten Wechsel ist das zweite Ticket bereits angelegt. Seine Meldung `queue.created` steht noch aus. Der Import übernimmt diesen Zustand ohne Meldung. Erst der nächste Abgleich erzeugt das Ereignis. Am Ende erwartest du vier Tickets, vier Teamnachrichten und acht Freigaben.
+
+Für eigene Entwürfe folge der [Anleitung für beide Sprachen](../../docs/adapter-starter.md#optional-ticket-history-in-python-and-javascript). Die Vorlage `records/reference@1.0.0` ergänzt `queue` um den Anschluss `history`. Der Katalog aus Schritt 1 enthält diese Vorlage nicht. Die Python-Datei aktiviert den zusätzlichen Ausgang `history.pending` und den Export erst für die Komponentenversion `1.1.0`. Der Ausgang zählt noch ausstehende Ticketereignisse. Die [Anleitung zum Transfer](../../docs/ticket-history.md) beschreibt die erforderlichen Berechtigungen und die Prüfung des Zielsystems.
+
+Die [Python-Tests zur Übertragung](test_history.py) laufen auch ohne Hub. Sie prüfen unter anderem, dass ein fehlgeschlagener Import keine Teilbestände hinterlässt und ein erneuter Import keine bestehenden Tickets überschreibt.
+
+```sh
+python -B -m unittest discover -s examples/adapter-author -p test_history.py
 ```
 
 ## Grenzen im Betrieb

@@ -18,6 +18,32 @@ The value schema vocabulary is a structural subset of [JSON Schema 2020-12](http
 
 Model business objects and relationships inside the relevant capability. For example [atlas/contacts](../examples/packages/atlas/contacts-1.0.0.json) defines a typed list with stable IDs, stage and region. Other industries can publish unrelated vocabularies. Nominal matching prevents two similarly shaped objects from being silently treated as equivalent. Converters are ordinary components.
 
+### Resource snapshot profile
+
+Starting in 1.9, a Capability may define `metadata["orgkit.snapshot"]`. The object has exactly two required members, `apiVersion` equal to `orgkit/snapshot-v1` and `schema` using the value schema vocabulary and bounds above. The capability signature covers this declaration. The following fragment defines a live count and a transfer representation containing record IDs.
+
+```json
+{
+  "schema": { "type": "integer", "minimum": 0 },
+  "metadata": {
+    "orgkit.snapshot": {
+      "apiVersion": "orgkit/snapshot-v1",
+      "schema": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1 },
+        "maxItems": 100
+      }
+    }
+  }
+}
+```
+
+For a reviewed node `transfer`, validate the source's `snapshot`, the target's `migration.snapshot` and the target's readback against the profile schema. If the key is absent, use the capability's ordinary `schema` for all three. An invalid profile fails manifest validation. Ordinary outputs and bound dependencies always use the ordinary schema. Action and event schemas remain independent.
+
+Both components must provide the same port name, exact capability release and manifest digest. Compare the parsed source and readback values using [H](#execution-pins). The input is UTF-8 compact ECMAScript `JSON.stringify(value)` without a trailing newline. Preserve array order and ECMAScript object key order, including nested records. Reordering keys can change the digest even when both objects satisfy the schema. Whitespace in the provider's JSON response does not affect the comparison.
+
+The [provider protocol](providers.md#resource-transfer) defines permissions and recovery. This profile concerns live resource data. The [offline blueprint format](transfer.md#wire-profile) carries signed packages, and a publisher policy's `snapshot` pins allowed releases.
+
 ## Component and blueprint
 
 Both can declare `inputs`, a map of `requires` containing contract requests, and a map of `provides` containing exact contract pins. A component names one `provider` such as `atlas/directory`. Only operator policy resolves that ID to executable code.

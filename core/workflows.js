@@ -26,6 +26,48 @@ function schema(db) {
      baseline INTEGER DEFAULT 0, started INTEGER DEFAULT 0);`)
 }
 
+const epochSignature = (rule, route) => digest([rule, route.epoch])
+
+function storedRoutes(db) {
+  return new Map(
+    db
+      .prepare('SELECT * FROM workflow_routes')
+      .all()
+      .map((r) => [r.name, r]),
+  )
+}
+
+// Inspect the deployed rules, including those absent or renamed in the proposal.
+// Only their current epochs can lose deliveries when the new bindings take effect.
+export function checkTransferRoutes(dir, rules, bindings) {
+  if (!rules.length) return
+  const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
+  try {
+    schema(db)
+    const existing = storedRoutes(db)
+    const retiring = []
+    for (const rule of rules) {
+      const route = existing.get(rule.name)
+      if (route && route.binding !== bindings.get(rule.name)) retiring.push(epochSignature(rule, route))
+      // An upgraded project may still have pre-epoch jobs awaiting reconciliation.
+      if (!existing.size) retiring.push(digest(rule))
+    }
+    if (!retiring.length) return
+    const unresolved = db
+      .prepare(
+        `SELECT 1 FROM jobs WHERE status NOT IN ('done','rejected')
+         AND signature IN (SELECT value FROM json_each(?)) LIMIT 1`,
+      )
+      .get(JSON.stringify(retiring))
+    ensure(
+      !unresolved,
+      'Resolve or reject outstanding deliveries on changing workflow routes before transfer',
+    )
+  } finally {
+    db.close()
+  }
+}
+
 // Issue a new epoch when a route disappears or its concrete bindings change.
 // This runs under the paused project writer before apply can emit any events.
 export function activateRoutes(dir, bindings, { verify = false, firstRevision = [] } = {}) {
@@ -33,12 +75,7 @@ export function activateRoutes(dir, bindings, { verify = false, firstRevision = 
   try {
     schema(db)
     db.exec('BEGIN IMMEDIATE')
-    const existing = new Map(
-      db
-        .prepare('SELECT * FROM workflow_routes')
-        .all()
-        .map((r) => [r.name, r]),
-    )
+    const existing = storedRoutes(db)
     // Before the first new event in a v1.4 deployment there is no route table.
     // Once initialized only an explicit apply may replace a binding.
     if (verify && existing.size) {
@@ -80,7 +117,7 @@ export function activateRoutes(dir, bindings, { verify = false, firstRevision = 
 // Old deliveries without an epoch cannot prove which resource they targeted.
 function signature(db, rule) {
   const route = db.prepare('SELECT epoch FROM workflow_routes WHERE name=?').get(rule.name)
-  return route && digest([rule, route.epoch])
+  return route && epochSignature(rule, route)
 }
 
 // Called inside the same transaction that stores the CloudEvent.

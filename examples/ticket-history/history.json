@@ -1,0 +1,88 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "records/ticket-history",
+  "version": "1.0.0",
+  "title": "Review ticket history",
+  "description": "The live port reports the number of unannounced tickets. A reviewed migration carries the observed revisions, ticket numbers, delivery receipts and announcement state for one project.",
+  "icon": "history",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "pending": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "required": ["pending"],
+    "additionalProperties": false
+  },
+  "metadata": {
+    "orgkit.snapshot": {
+      "apiVersion": "orgkit/snapshot-v1",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "observed": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1024,
+            "items": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "commit": {
+                  "type": "string",
+                  "minLength": 40,
+                  "maxLength": 64
+                }
+              },
+              "required": ["project", "commit"],
+              "additionalProperties": false
+            }
+          },
+          "tickets": {
+            "type": "array",
+            "maxItems": 1024,
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "project": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                },
+                "commit": {
+                  "type": "string",
+                  "minLength": 40,
+                  "maxLength": 64
+                },
+                "delivery": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64
+                },
+                "emitted": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["number", "project", "commit", "delivery", "emitted"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["observed", "tickets"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

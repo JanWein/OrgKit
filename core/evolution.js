@@ -198,8 +198,15 @@ function compareMetadata(before, after, note) {
       }
     }
   }
+  const snapshot = 'orgkit.snapshot'
+  if (!equal(old[snapshot], current[snapshot]))
+    note(
+      'breaking',
+      '/metadata/' + snapshot,
+      'Transfer representation changed. Review export, import and readback on both implementations',
+    )
   for (const field of union(old, current))
-    if (field !== key && !equal(old[field], current[field]))
+    if (field !== key && field !== snapshot && !equal(old[field], current[field]))
       note(
         'review',
         '/metadata/' + pointer(field),

@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { digest, ensure, exclusive, optional, write } from './io.js'
 import { authorize, checkComponent, workerCredential } from './compose.js'
-import { conform } from './schema.js'
+import { conform, conformSnapshot } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
 
 const remoteAddress = (grant) =>
@@ -130,7 +130,15 @@ async function preview(catalog, plan, resources) {
       package: s.package,
       version: s.version,
       ...(source
-        ? { from: source.package, retained: true }
+        ? {
+            from: source.package,
+            retained: true,
+            port: s.transfer,
+            contract: s.provides[s.transfer],
+            separateSnapshot: !!catalog.packages.get(s.provides[s.transfer]).manifest.metadata?.[
+              'orgkit.snapshot'
+            ],
+          }
         : before && before.id !== s.id
           ? { from: before.id }
           : {}),
@@ -314,9 +322,17 @@ export function runtime(catalog, directory, subscriptions) {
             const port = s.transfer,
               contract = s.provides[port]
             const { snapshot } = await run(source, 'snapshot', { port, contract })
-            conform(catalog.packages.get(contract).manifest.schema, snapshot, 'Migration snapshot')
+            conformSnapshot(catalog.packages.get(contract).manifest, snapshot)
             migration = { port, contract, snapshot }
           }
+          // A retry must import the same source data. Keep only a fingerprint
+          // in the deployment journal, never the private snapshot itself.
+          const transferDigest = migration && digest([source.key, migration])
+          if (existing?.transferDigest)
+            ensure(
+              existing.transferDigest === transferDigest,
+              'Migration source changed during recovery. Restore the reviewed source before retrying.',
+            )
           const deps = Object.fromEntries(
             Object.entries(s.bindings).map(([k, b]) => [k, outputs.get(b.id)[b.port]]),
           )
@@ -342,6 +358,7 @@ export function runtime(catalog, directory, subscriptions) {
             ),
           }
           const address = remoteAddress(catalog.policy.providers[s.provider])
+          if (transferDigest) r.transferDigest = transferDigest
           if (s.durableApply) {
             r.operationId = existing?.operationId || randomUUID()
             r.workflowDigest = digest(plan.workflows)
@@ -386,6 +403,18 @@ export function runtime(catalog, directory, subscriptions) {
             ensure(Object.hasOwn(values, port), s.id + ': missing output ' + port)
             conform(catalog.packages.get(contract).manifest.schema, values[port], s.id + '.' + port)
           }
+          // Do not publish an event or queue work from an unverified copy.
+          if (source) {
+            const copied = await run(r, 'snapshot', {
+              port: migration.port,
+              contract: migration.contract,
+            })
+            conformSnapshot(catalog.packages.get(migration.contract).manifest, copied.snapshot)
+            ensure(
+              digest(copied.snapshot) === digest(migration.snapshot),
+              'Migration verification failed',
+            )
+          }
           if (result.events !== undefined || r.operationId)
             (await import('./events.js')).emit(
               directory,
@@ -396,14 +425,6 @@ export function runtime(catalog, directory, subscriptions) {
               r.operationId,
             )
           if (source) {
-            const copied = await run(r, 'snapshot', {
-              port: migration.port,
-              contract: migration.contract,
-            })
-            ensure(
-              digest(copied.snapshot) === digest(migration.snapshot),
-              'Migration verification failed',
-            )
             await retain(source)
             resources.splice(resources.indexOf(source), 1)
           }
@@ -412,6 +433,7 @@ export function runtime(catalog, directory, subscriptions) {
           delete r.operationId
           delete r.workflowDigest
           delete r.routeDigest
+          delete r.transferDigest
           await save(resources)
           ordered.push(r)
           outputs.set(s.id, values)

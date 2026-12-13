@@ -16,10 +16,10 @@ Every request has `apiVersion` equal to `orgkit/provider-v1`, `op`, expanded nod
 
 | Operation | Additional request fields | Successful response fields beyond `ok: true` |
 | --- | --- | --- |
-| `apply` | `previousVersion` (string or null), validated `inputs` and resolved `dependencies` keyed by requirement | `outputs` object with every declared port and no additional ports, optional `summary` string |
+| `apply` | `previousVersion` (string or null), validated `inputs` and resolved `dependencies` keyed by requirement. Optional `operationId` for [durable apply](#durable-apply) and `migration` for [resource transfer](#resource-transfer). | `outputs` object with every declared port and no additional ports, optional `summary` string |
 | `status` | None | `healthy` boolean and optional `summary` string |
 | `invoke` | `port`, `action` and validated `input`. Workflow requests also have a stable `delivery` ID for deduplication. | `output` conforming to the action output schema or a [delivery wait](#delayed-workflow-actions) |
-| `snapshot` | `port` and exact `contract` for a permitted transfer | `snapshot` conforming to the capability schema. A receiving `apply` accepts `migration` containing the same port, contract and snapshot. |
+| `snapshot` | `port` and exact `contract` for a permitted transfer | `snapshot` conforming to the [resource snapshot profile](spec.md#resource-snapshot-profile) or the ordinary port schema when the profile is absent. |
 | `destroy` | None | No fields required |
 
 An example request for the inline contact implementation follows.
@@ -46,6 +46,32 @@ A valid empty directory can respond with `{"ok":true,"outputs":{"contacts":[]},"
 * Keep migrations compatible with retry after partial failure. The runtime supplies the last known successful version for that identity. Inspect actual stored schema versions as well. The SQLite example upgrades a database index in a transaction without reseeding edited contacts.
 * Use a safe response summary. Root exports, summaries and diagnostic messages can appear in the CLI and browser. Treat all configuration and dependencies as untrusted application input.
 * Accept repeated destroy requests for missing resources. Stop cleanly on unsupported operations. Prefer a new provider ID for incompatible executable protocols. Package releases using one ID share a single installed executable.
+
+## Resource transfer
+
+Use a node's `transfer` field to name a **concrete component port** when changing the package or provider at the same expanded path. A transfer needs one ready source with that port and the same exact contract and digest. A fresh deployment has no source to import. Check for `operation: "transfer"` in the reviewed plan. Inspect `from`, `port`, `contract` and `separateSnapshot`. Planning reads no snapshot, so the review covers the proposed operation before any records are selected.
+
+### Permissions and exposure
+
+Both source and target provider grants must list the exact contract in `migrate`, for example `"migrate": ["records/ticket-history@1.0.0"]`. For remote execution set this on the Hub and the corresponding worker grants. The worker checks the signed component, port, contract digest and migration permission independently. Keep the source releases, keys, grants and provider files available through verification and recovery.
+
+Treat `migrate` as permission to export and import the full representation. Ordinary action permissions and data flow rules do not limit fields inside it. The executing runtime, participating workers and both adapters can see the data. A trusted worker client with this grant can request a snapshot directly. Protect credentials, transport, stores and backups accordingly. Keep records out of summaries, errors and logs. A separate schema controls shape and provides no encryption or automatic redaction.
+
+Upgrade the runtime, Hub and participating workers to 1.9 or later before using the profile. Earlier runtimes and workers may ignore the metadata and validate transfers against the ordinary schema. Older workers can forward unchecked snapshot replies. The provider protocol stays at v1 and has no feature negotiation.
+
+### Implement the handoff
+
+1. Implement a read-only `snapshot` handler on each adapter. Check the requested port and exact release, read a consistent store and return an object with a `snapshot` field through the SDK. Define deterministic row and field order. Leave room for the complete request and response envelopes within the [transport limits](#transport). Reject oversized exports without truncation.
+2. On the receiving `apply`, read `migration` with exactly `port`, `contract` and `snapshot`. Validate domain constraints such as project identity and unique receipt IDs. Commit the import and replay record together where possible. Return all ordinary outputs. Handle interrupted calls idempotently and replay the recorded response when using [durable apply](#durable-apply).
+3. The runtime validates the source export and ordinary outputs, requests a fresh target snapshot and checks its schema and [digest](spec.md#resource-snapshot-profile). A remote worker validates incoming data before execution and returns only `ok` and the validated `snapshot` on successful export. The runtime publishes the target's events and queues deliveries only after readback matches. It then records the source in `retained.json` without calling its `destroy` handler.
+
+### Recover a transfer
+
+Pause external writers and take a coordinated checkpoint before starting. The Hub checks changing or retiring workflow routes during planning and again before apply. Finish or reject outstanding deliveries on those routes first, including failed or deferred work. Unchanged routes may retain their pending jobs.
+
+Before calling the target, the runtime saves `transferDigest` on its pending resource. It computes [H](spec.md#execution-pins) over `[source.key, {port, contract, snapshot}]` in that field order. The journal stores the digest in place of the snapshot payload. On retry the runtime exports the source again and requires the same digest. Restore the original source data and ordering if they have changed. Preserve both stores, inspect external effects, then review and apply the same design again. An interrupted Hub deployment stays paused until a successful deployment.
+
+Readback cannot roll back provider writes. If a safe retry is impossible, restore a coordinated checkpoint or perform a separately reviewed recovery. A retained instance may still incur costs. Verify its retirement independently. See the [ticket history walkthrough](ticket-history.md) and [operational recovery guide](operations.md#health-actions-and-recovery).
 
 ## Conformance loop
 

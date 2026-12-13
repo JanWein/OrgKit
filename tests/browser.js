@@ -12,6 +12,8 @@ import { launch } from './team.js'
 import { officeStudio } from '../examples/office/setup.mjs'
 import { projects } from '../examples/projects/setup.mjs'
 import { launchOffice } from './office-stack.js'
+import { browserTransfer } from './browser-transfer.js'
+import { browserHistory } from './browser-history.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
@@ -300,6 +302,10 @@ try {
     ['/api/plan', 400],
   ])
   console.log('Studio passed desktop and mobile workflows')
+  await browserTransfer(resolve(base, 'transfer'), page, click, shots)
+  await browserHistory(resolve(base, 'portable'), page, click, shots)
+  assert.deepEqual(errors, [])
+  assert.equal(rejected.length, 2)
   const team = await launch(resolve(base, 'team'), {
     dualControl: true,
     routes: { 'export.file.exported->inbox.queue.open': 'review' },

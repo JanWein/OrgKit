@@ -130,9 +130,15 @@ The value starter rejected a ticket queue with actions and events. Generating fr
 
 The [round trip](../tests/starter-migration.test.js) preserved text edits and both retained copies between generated Node and Python implementations. The queue's `opened` count cannot transfer the underlying history, receipts or pending messages. Moving a live queue still requires a separate data contract and a recovery rehearsal. Studio and CLI generate code under one maintainer's control. The local authors and consumers provide no evidence of external adoption.
 
-## Next evidence after 1.8
+## Iteration 19 · Preserve work across a component replacement
+
+A ticket could be durable before its event reached the Hub. Its original queue exported only a count. The [companion contract](decisions/0010-snapshot-contracts.md) separates the normal port value from reviewed migration data. The [engineering blueprint](../examples/ticket-history/engineering.json) uses the unchanged Git and team interfaces. The [portable trial](../qualification/portable/history.mjs) checks one pending announcement across a provider change, the opposite transfer after another ticket, four consecutive ticket numbers and two retained source stores. The [Studio guide](ticket-history.md) covers a manual transfer and recovery.
+
+The first replay experiment accepted a different project after a successful import. The [adapter tests](../tests/ticket-history.test.js) now require project membership on replay and verify the 1,024-record boundary. Two further checks cover a [new delivery after review](../tests/transfer-deliveries.test.js) and an [incorrect target readback](../tests/snapshot.test.js). A failed copy can leave pending state and earlier side effects. The trial keeps Git stable during each transfer. Other writers, services on different hosts and external organizations are outside this result.
+
+## Next evidence after 1.9
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.
-3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
+3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and a coordinated restore when a worker disappears between import and readback. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
 4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.

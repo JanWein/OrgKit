@@ -1,6 +1,6 @@
 # Design decisions and research
 
-Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md) and [adapter generation](decisions/0009-adapter-starter.md).
+Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md), [adapter generation](decisions/0009-adapter-starter.md) and [resource snapshot contracts](decisions/0010-snapshot-contracts.md).
 
 OrgKit tests one proposition. A consumer should be able to combine a new publisher's business capability with an existing application, without a platform release. To test that proposition, the resolver, execution policy, registry and editor have separate inputs.
 
@@ -54,7 +54,9 @@ A second decision binds a reviewed executable to particular packages. Unsigned l
 
 ### 4. Recovery depends on durable local state
 
-The state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry. Data handoff is an in-memory snapshot passed to the next adapter. This suits small interfaces and demonstration datasets. Use a typed handle for larger assets or streams. Hub persists approved revisions and can repair drift on a timer. It uses a single writer and has no transactional rollback or distributed locks.
+The state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry. Hub persists approved revisions and can repair drift on a timer. It uses a single writer and has no transactional rollback or distributed locks.
+
+During [resource transfer](providers.md#resource-transfer) the runtime passes a bounded snapshot between adapters in memory and journals a digest for recovery. A [separate schema](spec.md#resource-snapshot-profile) lets a ticket service expose a count to other components while preserving delivery receipts during replacement. The runtime verifies the target's readback before publishing its events or retiring the source. Provider writes, event storage and deployment state commit independently.
 
 ### 5. Open distribution is a protocol choice
 

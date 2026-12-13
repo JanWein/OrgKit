@@ -45,7 +45,18 @@
           "pattern": "^[a-z][a-z0-9-]{0,47}$"
         },
         "metadata": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "orgkit.snapshot": {
+              "type": "object",
+              "properties": {
+                "apiVersion": { "const": "orgkit/snapshot-v1" },
+                "schema": { "$ref": "#/$defs/valueSchema" }
+              },
+              "required": ["apiVersion", "schema"],
+              "additionalProperties": false
+            }
+          }
         },
         "kind": {
           "const": "Capability"

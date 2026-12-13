@@ -82,6 +82,14 @@ export function conform(schema, value, label) {
   return validate(compile(schema), value, label)
 }
 
+// A signed capability may describe a private transfer representation separately
+// from its ordinary port value. The latter remains the default for v1 providers.
+export function conformSnapshot(capability, snapshot) {
+  const profile = capability.metadata?.['orgkit.snapshot']
+  ensure(capability.kind === 'Capability', 'Expected a migration capability')
+  return conform(profile ? profile.schema : capability.schema, snapshot, 'Migration snapshot')
+}
+
 export function validateManifest(m) {
   inspect(m)
   const check = checks.get(m?.kind)
@@ -95,6 +103,7 @@ export function validateManifest(m) {
     )
   } else if (m.kind === 'Capability') {
     compile(m.schema)
+    if (m.metadata?.['orgkit.snapshot']) compile(m.metadata['orgkit.snapshot'].schema)
     for (const op of Object.values(m.actions || {})) {
       compile(op.input)
       compile(op.output)

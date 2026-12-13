@@ -37,6 +37,7 @@ import { DirectoryExplorer } from './market'
 import { SignIn, BlueprintSettings, Operations } from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
+import { TransferEditor, TransferReview } from './transfer'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
 const Requirements = React.lazy(() => import('./recommend'))
@@ -388,10 +389,7 @@ function App({ data }) {
       setError('Add at least one node to the blueprint.')
       return
     }
-    if (!can('plan')) {
-      setError('This identity can browse the catalog only.')
-      return
-    }
+    if (!can('plan')) return
     const timer = setTimeout(
       () =>
         api('plan', { root, inputs, upgrade })
@@ -438,6 +436,7 @@ function App({ data }) {
       key = m.name.split('/')[1].slice(0, 40) + '-' + i
     edit((r) => {
       const n = copy ? structuredClone(copy) : { use: m.name + '@' + m.version }
+      if (copy) delete n.transfer
       for (const [slot, ref] of Object.entries(m.requires || {})) {
         const options = optionsFor(catalog, r, key, ref)
         const chosen =
@@ -678,7 +677,8 @@ function App({ data }) {
             plan,
             error,
           }}
-          review={() => show('review')}
+          review={can('plan') ? () => show('review') : undefined}
+          operations={() => show('operations')}
           toggleLibrary={() => setLibrary(true)}
           toggleInspector={() => select(Object.keys(root.nodes)[0])}
           hasInspector={!!current}
@@ -689,6 +689,13 @@ function App({ data }) {
             {...{ root, catalog, id: current, edit }}
             close={() => select(null)}
             details={show}
+            transfer={
+              can('plan') && {
+                records,
+                change: plan?.changes.find((c) => c.id === current),
+                open: () => show('replace'),
+              }
+            }
             remove={() => {
               edit((r) => remove(r, current))
               select(null)
@@ -704,6 +711,20 @@ function App({ data }) {
         )}
       </div>
       {modal === 'code' && <Code root={root} close={close} update={(r) => replace(r, true)} />}
+      {modal === 'replace' && current && (
+        <Modal title="Replace component" close={close}>
+          <TransferEditor
+            id={current}
+            source={lookup(catalog, root.nodes[current].use)}
+            records={records}
+            close={close}
+            stage={(use, transfer) => {
+              edit((next) => Object.assign(next.nodes[current], { use, transfer }))
+              close()
+            }}
+          />
+        </Modal>
+      )}
       {modal === 'settings' && (
         <Modal title="Blueprint settings" close={close}>
           <BlueprintSettings
@@ -900,19 +921,23 @@ function App({ data }) {
                       '.'}{' '}
                   Nested blueprints are expanded below.
                 </p>
-                {plan.changes.map((c, i) => (
-                  <div className="row" key={i}>
-                    <span>
-                      <b>{c.id}</b>
-                      <small>
-                        {c.package} · v{c.version}
-                        {c.from && ' · from ' + c.from}
-                        {c.retained && ' · previous data retained'}
-                      </small>
-                    </span>
-                    <em className={c.operation}>{c.operation}</em>
-                  </div>
-                ))}
+                {plan.changes.map((c, i) =>
+                  c.operation === 'transfer' ? (
+                    <TransferReview key={i} change={c} />
+                  ) : (
+                    <div className="row" key={i}>
+                      <span>
+                        <b>{c.id}</b>
+                        <small>
+                          {c.package} · v{c.version}
+                          {c.from && ' · from ' + c.from}
+                          {c.retained && ' · previous data retained'}
+                        </small>
+                      </span>
+                      <em className={c.operation}>{c.operation}</em>
+                    </div>
+                  ),
+                )}
                 <details>
                   <summary>Inputs and resolved versions</summary>
                   <pre>{JSON.stringify(plan, null, 2)}</pre>

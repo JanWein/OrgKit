@@ -1,0 +1,16 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "records/reference",
+  "version": "1.0.0",
+  "title": "Portable ticket interface",
+  "description": "Interface for generating independent implementations. No executable provider is distributed for this reference.",
+  "provider": "records/reference",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0",
+    "history": "records/ticket-history@1.0.0"
+  }
+}

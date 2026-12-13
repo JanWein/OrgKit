@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { Tile, Button } from './canvas'
 import { optionsFor, lookup } from './model'
+import { TransferControl } from './transfer'
 
 function layerNames(m) {
   const names = m.metadata?.['orgkit.layers']
@@ -274,7 +275,7 @@ export function OutputMetrics({ value, children = null }) {
   )
 }
 
-export function Inspector({ root, catalog, id, close, edit, remove, duplicate, details }) {
+export function Inspector({ root, catalog, id, close, edit, remove, duplicate, details, transfer }) {
   const [tab, setTab] = useState('Configure')
   const n = root.nodes[id],
     m = n && lookup(catalog, n.use)
@@ -336,7 +337,7 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
               </h4>
               {Object.entries(m.inputs?.properties || {}).map(([field, s]) => (
                 <Field
-                  key={field + m.version}
+                  key={m.name + '@' + m.version + '/' + field}
                   spec={s}
                   name={field}
                   value={Object.hasOwn(n.inputs || {}, field) ? n.inputs[field] : s.default}
@@ -396,6 +397,7 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
                 Release
                 <select
                   value={n.use}
+                  disabled={!!n.transfer}
                   onChange={(e) =>
                     edit((r) => {
                       r.nodes[id].use = e.target.value
@@ -418,6 +420,18 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
               <button className="link" onClick={() => details(m)}>
                 Inspect manifest <ArrowUpRight />
               </button>
+              {transfer && (
+                <TransferControl
+                  {...transfer}
+                  node={n}
+                  item={m}
+                  clear={() =>
+                    edit((r) => {
+                      delete r.nodes[id].transfer
+                    })
+                  }
+                />
+              )}
             </div>
           </>
         ) : (

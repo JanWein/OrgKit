@@ -5,7 +5,7 @@ import { authorize, checkComponent, compatible } from './compose.js'
 import { digest, ensure, exclusive, optional, read, write, MAX_BYTES } from './io.js'
 import { listen, bearer, secret, matches, jsonBody } from './http.js'
 import { workerCatalog, executionPin } from './registry.js'
-import { configure, conform } from './schema.js'
+import { configure, conform, conformSnapshot } from './schema.js'
 import { loadPolicy, separateBaseline } from './baseline.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
@@ -35,14 +35,22 @@ async function checkRequest(base, policy, grant, message) {
     )
     return cap.manifest
   }
-  if (r.op === 'snapshot' || r.migration) {
+  if (r.op === 'snapshot' || Object.hasOwn(r, 'migration')) {
     const data = r.migration || r
     ensure(
-      m.provides?.[data.port] === data.contract && grant.migrate?.includes(data.contract),
+      typeof data.port === 'string' &&
+        typeof data.contract === 'string' &&
+        m.provides?.[data.port] === data.contract &&
+        grant.migrate?.includes(data.contract),
       'Worker migration denied',
     )
-    if (r.op === 'snapshot') return
-    conform(contract(data.contract).schema, data.snapshot, 'Migration snapshot')
+    const cap = contract(data.contract)
+    if (r.op === 'snapshot') return cap
+    ensure(
+      Object.keys(data).every((k) => ['port', 'contract', 'snapshot'].includes(k)),
+      'Unexpected migration field',
+    )
+    conformSnapshot(cap, data.snapshot)
   }
   if (r.op === 'invoke') {
     const cap = contract(m.provides?.[r.port])
@@ -176,7 +184,7 @@ export async function worker(file) {
       ensure(message.destination === grant.destination, 'Worker destination mismatch')
       if (grant.inventory || message.workerPin)
         ensure(message.workerPin === executionPin(grant), 'Worker execution pin mismatch')
-      await checkRequest(dirname(client.policy), policy, grant, message)
+      const snapshotContract = await checkRequest(dirname(client.policy), policy, grant, message)
       const key = digest([client.id, instance, provider, r.package, r.id])
       const dir = resolve(workspace, key)
       const file = resolve(workspace, '.orgkit-component-' + key + '.json')
@@ -185,6 +193,10 @@ export async function worker(file) {
         if (r.op === 'check-destroy') return { ok: true, checked: 'destroy' }
         return executeLocal(grant, r, dir)
       })
+      if (r.op === 'snapshot') {
+        conformSnapshot(snapshotContract, result.snapshot)
+        return send(200, { ok: true, snapshot: result.snapshot })
+      }
       return send(200, result)
     })
     server.once('close', () => lease.close())

@@ -26,6 +26,18 @@ Open **Deliveries** in Studio. Filter by state to find waiting reviews or failur
 
 A caller with `deliveries` and the target action can reject any unfinished job, even when the project is paused. Project operations are serialized. A rejection takes effect when the Hub processes it. **It cannot interrupt a running call or cancel work already accepted by another system.** The audit trail records the actor, job ID, decision and dispatch outcomes. The latest decision maker is shown in `approver`.
 
+## Resolve deliveries before a component transfer
+
+When the plan includes a `transfer` operation, the Hub checks the queue at planning time and again under the project lock at apply. Any `waiting`, `pending`, `running`, `checking` or `failed` delivery on a route the change would retire blocks the transfer. This includes renamed and removed rules. Unchanged routes keep their approvals. Already obsolete jobs do not block the transfer. For older projects without route bindings, [reconcile the original revision first](#upgrade-to-15).
+
+1. Stop new writes and scheduled runs. For a [ticket tracker replacement](ticket-history.md), reconcile the original project after opening the last ticket. A completed `review` can still have a `created` event stored only in the tracker. The Hub cannot see it until the adapter emits it.
+2. Check [all delivery pages](#automate-a-review-list) with access to each affected action. Verify uncertain effects at the receiver before retrying or rejecting. Finish or explicitly reject outstanding work, including any new `notify` request. Take a [coordinated backup](operations.md#consistent-backups).
+3. Plan and approve through the Hub. If an affected delivery arrives between those steps, the check stops apply before pausing the project or changing routes. Resolve the delivery and retry the proposal if it is still valid. Otherwise request a fresh review.
+
+If execution already began and failed, check **Revisions** or the `history` API for a pause. Inspect both stores, preserve any later edits and restore the original migration source if it changed. Review the same plan again. Reconcile external effects before resuming schedules.
+
+The check also applies to `orgkit api plan` and `orgkit api apply`. Standalone `orgkit plan` and `orgkit apply` skip the Hub queue check. Standalone apply rejects blueprints with workflows. Keep standalone commands away from Hub storage. Ordinary updates, prune and destroy without a transfer can still retire routes with unfinished work.
+
 ## Automate a review list
 
 The Hub advertises `deliveryPages: true` on `GET /v1/projects`. Save `{"status":"waiting"}` as `page.json` and supply a scoped access token via `ORGKIT_TOKEN`. In a local project trial run
