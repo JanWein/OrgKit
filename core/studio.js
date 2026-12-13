@@ -72,6 +72,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!indexes,
           canRecommend: true,
+          canSelectOutputs: true,
           canModel: true,
           canPrepare: true,
         })

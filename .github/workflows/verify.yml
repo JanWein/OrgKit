@@ -96,6 +96,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --no-fund --ignore-scripts
+      - run: node examples/it-kit/try.mjs
       - run: python3 qualification/projects.py
 
   checkpoint:

@@ -286,6 +286,7 @@ function projectService(project, options, base, storage, log) {
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!options.indexes,
           canRecommend: allowed(scope, 'plan'),
+          canSelectOutputs: allowed(scope, 'plan'),
           canModel: allowed(scope, 'plan'),
           canPrepare: allowed(scope, 'plan'),
           project,

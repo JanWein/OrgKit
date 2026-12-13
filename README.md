@@ -20,6 +20,8 @@ Open **Operating model** in Studio to [inspect responsibilities, workflows and d
 
 **Development after 1.2** · This branch adds [renewable worker identities](docs/workload-identity.md), a [retained-data upgrade trial](qualification/upgrade-v1.mjs) and [separate Hub memory measurements](docs/acceptance.md). The 1.2.0 downloads above predate these additions.
 
+Run `node examples/it-kit/try.mjs` on this branch after `npm ci` to [combine Git, tickets, a team log and two generated readers](examples/it-kit/README.md). [Choose distinct sources](docs/requirements.md#choose-output-sources) for outputs that share a contract.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

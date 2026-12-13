@@ -59,10 +59,16 @@ test('official MCP client discovers, plans, proposes and invokes only project-au
           apiVersion: 'orgkit/requirements-v1',
           title: 'Agent test',
           needs: { contacts: 'atlas/contacts@^1.0.0' },
+          outputSources: { contacts: { package: 'atlas/sqlite-crm', port: 'contacts' } },
         },
       },
     })
     assert.ok(suggested.structuredContent.solutions[0].lock)
+    assert.ok(
+      suggested.structuredContent.solutions.every((s) =>
+        s.root.nodes.n1.use.startsWith('atlas/sqlite-crm@'),
+      ),
+    )
     assert.equal(suggested.structuredContent.solutions[0].review, undefined)
     const model = await client.callTool({ name: 'orgkit_model', arguments: { root } })
     assert.equal(model.structuredContent['@type'], 'prov:Plan')

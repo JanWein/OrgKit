@@ -1,0 +1,14 @@
+{
+  "apiVersion": "orgkit/requirements-v1",
+  "title": "Project software inventory",
+  "needs": {
+    "gitea": "inventory/version@^1.0.0",
+    "nextcloud": "inventory/version@^1.0.0"
+  },
+  "outputSources": {
+    "gitea": { "package": "operations/tools", "port": "gitea" },
+    "nextcloud": { "package": "operations/tools", "port": "nextcloud" }
+  },
+  "allowedExecution": ["remote"],
+  "maxResources": 2
+}

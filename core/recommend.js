@@ -15,6 +15,7 @@ export const requirementsSchema = z.strictObject({
   apiVersion: z.literal('orgkit/requirements-v1'),
   title: z.string().min(1).max(80),
   needs: z.record(name, capability),
+  outputSources: z.record(name, z.strictObject({ package: pkg, port: name })).optional(),
   allowedPublishers: z.array(name).min(1).max(100).optional(),
   allowedExecution: z
     .array(z.enum(['native', 'container', 'wasm', 'remote']))
@@ -49,6 +50,8 @@ export async function recommend(catalog, requested, { preferred: existing, check
   const needs = Object.entries(r.needs).sort(([a], [b]) => cmp(a, b))
   ensure(needs.length >= 1 && needs.length <= 10, 'Choose one to ten capabilities')
   ensure(Buffer.byteLength(JSON.stringify(r)) <= 65536, 'Requirements exceed 64 KiB')
+  for (const label of Object.keys(r.outputSources || {}))
+    ensure(Object.hasOwn(r.needs, label), 'Unknown output in outputSources · ' + label)
   const problems = new Set(),
     reports = [],
     explored = new Set()
@@ -66,24 +69,30 @@ export async function recommend(catalog, requested, { preferred: existing, check
         priority(a) - priority(b) || cmp(a.name, b.name) || semver.rcompare(a.version, b.version),
     )
   const byContract = new Map()
+  const byOutput = new Map()
   for (const m of candidates) {
     for (const [port, contract] of Object.entries(m.provides || {})) {
       const key = contract.split('@')[0]
+      const source = m.name + '#' + port
+      const offer = { m, port, contract }
       if (!byContract.has(key)) byContract.set(key, [])
-      byContract.get(key).push({ m, port, contract })
+      if (!byOutput.has(source)) byOutput.set(source, [])
+      byContract.get(key).push(offer)
+      byOutput.get(source).push(offer)
     }
   }
-  function* satisfy(wanted, graph, path) {
+  function* satisfy(wanted, graph, path, source) {
     if (path.length > 20) {
       truncated = true
       note('Dependency depth limit reached')
       return
     }
-    const choices = byContract.get(wanted.split('@')[0]) || []
+    const choices = (source ? byOutput.get(source) : byContract.get(wanted.split('@')[0])) || []
     // Reuse a completed node before adding a new one. Pending ancestors never
     // enter the graph so an automatically created binding cannot form a cycle.
     for (const [id, m] of graph.done)
       for (const [port, contract] of Object.entries(m.provides || {})) {
+        if (source && source !== m.name + '#' + port) continue
         if (compatible(wanted, contract)) {
           if (--budget < 0) {
             truncated = true
@@ -138,7 +147,7 @@ export async function recommend(catalog, requested, { preferred: existing, check
       yield* bind(0, graph, {})
       if (truncated) return
     }
-    if (!eligible) note('No eligible implementation for ' + wanted)
+    if (!eligible) note('No eligible implementation for ' + wanted + (source ? ' from ' + source : ''))
   }
   function* fill(i, state, provides, exports) {
     if (i === needs.length) {
@@ -155,7 +164,9 @@ export async function recommend(catalog, requested, { preferred: existing, check
       return
     }
     const [label, wanted] = needs[i]
-    for (const selected of satisfy(wanted, state, [])) {
+    const pick = r.outputSources?.[label]
+    const source = pick && pick.package + '#' + pick.port
+    for (const selected of satisfy(wanted, state, [], source)) {
       yield* fill(
         i + 1,
         selected.graph,

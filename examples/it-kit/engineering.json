@@ -1,0 +1,28 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "local/engineering",
+  "version": "1.0.0",
+  "title": "Engineering and tool inventory",
+  "description": "Review Git changes with tickets and a team log. Inspect versions of two project services.",
+  "icon": "layers",
+  "nodes": {
+    "engineering": { "use": "forge/engineering@1.0.0" },
+    "inventory": { "use": "operations/tools@1.0.0" }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0",
+    "gitea": "inventory/version@1.0.0",
+    "nextcloud": "inventory/version@1.0.0"
+  },
+  "exports": {
+    "head": "engineering.head",
+    "queue": "engineering.queue",
+    "channel": "engineering.channel",
+    "gitea": "inventory.gitea",
+    "nextcloud": "inventory.nextcloud"
+  },
+  "metadata": { "orgkit.layers": ["Enterprise", "IT projects"] }
+}

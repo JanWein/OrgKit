@@ -68,6 +68,19 @@
 .brief details > label {
   margin: 12px 0 6px;
 }
+.brief .output-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: end;
+}
+.brief .output-choice label {
+  min-width: 0;
+  margin: 0;
+}
+.brief .output-choice button {
+  padding: 0 9px;
+}
 .brief section {
   border: 1px solid var(--line);
   border-radius: 10px;

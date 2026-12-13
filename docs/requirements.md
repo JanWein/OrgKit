@@ -27,6 +27,7 @@ The [JSON schema](../spec/requirements.schema.json) identifies the optional `org
 | Field | Interpretation |
 | --- | --- |
 | `title`, `needs` | A human title and one to ten named outputs. Each output specifies an exact, caret or tilde capability version request. |
+| `outputSources` | Optional per-output package and port requirements, available on the development branch after 1.2.0. |
 | `allowedPublishers` | Restrict namespaces of selected components, nested blueprints, contracts and recorded adapter origins. The execution policy remains authoritative for local grants. |
 | `allowedExecution` | Any subset of `native`, `container`, `wasm`, `remote`. A remote worker can execute native code. Review that worker separately. |
 | `exclude`, `prefer` | Exclusions are hard constraints across all selected dependencies. Preferences are optional package names. Unfulfilled preferences are reported per option. |
@@ -49,6 +50,26 @@ To require self-hosted, open-source software, obtain the release and execution p
 ```
 
 Repeat for every approved implementation. Set `requiredTraits` to `["self-hosted","open-source"]` in the request. Publisher metadata cannot supply these assertions. A changed release or execution pin requires a fresh review. Labels are manual selection criteria and are not runtime authorization. Reevaluate the labels whenever operational facts change, including dependencies, secret bindings and infrastructure outside the pin.
+
+## Choose output sources
+
+Two applications can implement one contract and still hold different data. Without explicit sources the planner may reuse one compatible port. For example, choose **Contact directory** under **Design from requirements**. Open **Choose output sources**, press the plus button and assign `atlas/contact-list#contacts` to the first directory and `atlas/sqlite-crm#contacts` to the second. **Compare options** shows the node used by each output. The downloaded requirements express this constraint directly.
+
+```json
+{
+  "apiVersion": "orgkit/requirements-v1",
+  "title": "Two contact directories",
+  "needs": { "archive": "atlas/contacts@^1.0.0", "directory": "atlas/contacts@^1.0.0" },
+  "outputSources": {
+    "archive": { "package": "atlas/contact-list", "port": "contacts" },
+    "directory": { "package": "atlas/sqlite-crm", "port": "contacts" }
+  }
+}
+```
+
+Each key must refer to an output in `needs`. A package and port constrain the immediate node exporting that output. The planner still checks capability versions, policy, workflow permissions and transitive dependencies. No eligible source means no matching solution. The selection lock records exact releases. An older planner rejects `outputSources`. Keep the explicit blueprint and lock for older deployments.
+
+The [IT example](../examples/it-kit/requirements.json) selects two ports on a single nested blueprint. Ports can still share internal systems. Check the expanded graph and operator bindings when you need independent data stores or organizational boundaries.
 
 ## Search and limits
 

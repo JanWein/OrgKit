@@ -702,6 +702,7 @@ function App({ data }) {
           >
             <Requirements
               catalog={catalog}
+              canSelectOutputs={data.canSelectOutputs}
               hub={!!data.project}
               accept={(blueprint) => {
                 setInputs({})

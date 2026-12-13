@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Download, Search, Layers } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Download, Search, Layers, Plus, Trash2 } from 'lucide-react'
 import { api, download } from './model'
 import './recommend.css'
 
 function needs(selected) {
   const outputs = {}
-  for (const name of selected) {
+  for (const { ref: name } of selected) {
     const base = name.split('/')[1].split('@')[0].slice(0, 40)
     let id = base
     for (let i = 2; Object.hasOwn(outputs, id); i++) id = base + '-' + i
@@ -13,7 +13,7 @@ function needs(selected) {
   }
   return outputs
 }
-export default function Requirements({ catalog, hub, accept }) {
+export default function Requirements({ catalog, hub, accept, canSelectOutputs }) {
   const [title, setTitle] = useState('Proposed organization')
   const [chosen, setChosen] = useState([])
   const [term, setTerm] = useState('')
@@ -33,6 +33,23 @@ export default function Requirements({ catalog, hub, accept }) {
   const choices = [
     ...new Set(catalog.filter((m) => ['Blueprint', 'Component'].includes(m.kind)).map((m) => m.name)),
   ].sort()
+  const outputs = needs(chosen)
+  const names = Object.keys(outputs)
+  const outputSources = {}
+  for (const [i, { source }] of chosen.entries()) {
+    if (!source) continue
+    const [pkg, port] = source.split('#')
+    outputSources[names[i]] = { package: pkg, port }
+  }
+  function sources(ref) {
+    const matches = new Set()
+    for (const m of catalog) {
+      if (!['Blueprint', 'Component'].includes(m.kind)) continue
+      for (const [port, contract] of Object.entries(m.provides || {}))
+        if (contract === ref) matches.add(m.name + '#' + port)
+    }
+    return [...matches].sort()
+  }
   const labels = traits
     .split(',')
     .map((t) => t.trim())
@@ -40,7 +57,8 @@ export default function Requirements({ catalog, hub, accept }) {
   const request = {
     apiVersion: 'orgkit/requirements-v1',
     title: title.trim(),
-    needs: needs(chosen),
+    needs: outputs,
+    ...(Object.keys(outputSources).length ? { outputSources } : {}),
     maxResources: Number(max),
     ...(mode ? { allowedExecution: [mode] } : {}),
     ...(prefer ? { prefer: [prefer] } : {}),
@@ -88,7 +106,7 @@ export default function Requirements({ catalog, hub, accept }) {
             {!options.length && <p>No matching standards in your verified catalog.</p>}
             {options.map((m) => {
               const ref = m.name + '@' + m.version
-              const checked = chosen.includes(ref)
+              const checked = chosen.some((r) => r.ref === ref)
               return (
                 <label key={ref}>
                   <input
@@ -97,7 +115,7 @@ export default function Requirements({ catalog, hub, accept }) {
                     aria-label={ref}
                     disabled={chosen.length >= 10 && !checked}
                     onChange={() =>
-                      setChosen(checked ? chosen.filter((r) => r !== ref) : [...chosen, ref])
+                      setChosen(checked ? chosen.filter((r) => r.ref !== ref) : [...chosen, { ref }])
                     }
                   />
                   <span>
@@ -108,6 +126,52 @@ export default function Requirements({ catalog, hub, accept }) {
               )
             })}
           </div>
+          {canSelectOutputs && chosen.length > 0 && (
+            <details open={Object.keys(outputSources).length > 0 || undefined}>
+              <summary>Choose output sources</summary>
+              <small>Add an output for each source you need. Compatible outputs may be reused.</small>
+              {chosen.map(({ ref, source }, i) => (
+                <div className="output-choice" key={names[i]}>
+                  <label>
+                    <span>
+                      {names[i]} · {ref}
+                    </span>
+                    <select
+                      aria-label={'Source for ' + names[i]}
+                      value={source || ''}
+                      onChange={(e) =>
+                        setChosen(
+                          chosen.map((item, k) => (k === i ? { ref, source: e.target.value } : item)),
+                        )
+                      }
+                    >
+                      <option value="">Any compatible source</option>
+                      {sources(ref).map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label={'Add another ' + names[i]}
+                    disabled={chosen.length >= 10}
+                    onClick={() => setChosen([...chosen, { ref }])}
+                  >
+                    <Plus />
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label={'Remove output ' + names[i]}
+                    onClick={() => setChosen(chosen.filter((_, k) => k !== i))}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              ))}
+            </details>
+          )}
           <div className="brief-pair">
             <label>
               Maximum resources
@@ -210,7 +274,14 @@ export default function Requirements({ catalog, hub, accept }) {
                 Selected packages
               </h4>
               {Object.entries(solution.root.nodes).map(([name, node]) => (
-                <div key={name}>{node.use}</div>
+                <div key={name}>
+                  {name} · {node.use}
+                </div>
+              ))}
+              {Object.entries(solution.root.exports).map(([label, port]) => (
+                <small key={label}>
+                  {label} ← {port}
+                </small>
               ))}
               {!!solution.preferred.length && <small>Includes {solution.preferred.join(', ')}</small>}
               {!!solution.unmetPreferences.length && (

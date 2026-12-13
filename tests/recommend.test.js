@@ -60,6 +60,67 @@ test('requirements produce ranked, executable, locked alternatives through the p
     (e) => e.code === 2 && JSON.parse(e.stdout).valid === 0,
   )
 })
+test('named outputs distinguish implementations of one contract and still require permission', async (t) => {
+  const { catalog, engine } = await fixture(t)
+  const db = { package: 'atlas/sqlite-crm', port: 'contacts' }
+  const list = { package: 'atlas/contact-list', port: 'contacts' }
+  const query = {
+    ...basic,
+    needs: { archive: 'atlas/contacts@^1.0.0', directory: 'atlas/contacts@1.0.0' },
+    outputSources: { archive: list, directory: db },
+  }
+  const report = await recommend(catalog, query)
+  assert.ok(report.valid >= 2)
+  assert.equal(report.truncated, false)
+  for (const { root, lock } of report.solutions) {
+    assert.deepEqual(root.exports, { archive: 'n1.contacts', directory: 'n2.contacts' })
+    assert.equal(root.nodes.n1.use, 'atlas/contact-list@1.0.0')
+    assert.ok(root.nodes.n2.use.startsWith('atlas/sqlite-crm@'))
+    await compose(catalog, root, {}, lock)
+  }
+  const denied = await recommend(catalog, { ...query, exclude: [db.package] })
+  assert.equal(denied.valid, 0)
+  assert.match(denied.diagnostics.join(' '), /atlas\/sqlite-crm#contacts/)
+  assert.equal((await recommend(catalog, { ...query, maxResources: 1 })).valid, 0)
+  assert.equal(
+    (await recommend(catalog, { ...query, outputSources: { archive: { ...db, port: 'missing' } } }))
+      .valid,
+    0,
+  )
+  assert.equal(
+    (await recommend(catalog, { ...query, needs: { ...query.needs, archive: 'relay/table@1.0.0' } }))
+      .valid,
+    0,
+  )
+  await assert.rejects(
+    recommend(catalog, { ...query, outputSources: { unknown: db } }),
+    /Unknown output/,
+  )
+  const reuse = await recommend(catalog, { ...query, outputSources: { archive: list, directory: list } })
+  assert.deepEqual(reuse.solutions[0].root.exports, { archive: 'n1.contacts', directory: 'n1.contacts' })
+  assert.deepEqual(await engine.status(), [])
+  const result = await engine.apply(
+    await compose(catalog, report.solutions[0].root, {}, report.solutions[0].lock),
+  )
+  assert.equal(result.resources.length, 2)
+  assert.deepEqual(Object.keys(result.outputs).sort(), ['archive', 'directory'])
+})
+test('targeted lookup skips unrelated offers in a large in-memory catalog', async (t) => {
+  const { catalog } = await fixture(t)
+  const item = catalog.packages.get('atlas/contact-list@1.0.0')
+  // Synthetic offers only measure search. They have no approval and must never be selected.
+  for (let i = 0; i < 3000; i++) {
+    const name = 'addons/item-' + i
+    catalog.packages.set(name + '@1.0.0', { ...item, manifest: { ...item.manifest, name } })
+  }
+  const result = await recommend(catalog, {
+    ...basic,
+    outputSources: { customers: { package: 'atlas/contact-list', port: 'contacts' } },
+  })
+  assert.equal(result.truncated, false)
+  assert.equal(result.checked, 1)
+  assert.equal(result.solutions[0].root.nodes.n1.use, 'atlas/contact-list@1.0.0')
+})
 test('hard constraints reach nested providers, forbid workflows and reject weak or stale evidence', async (t) => {
   const { catalog } = await fixture(t)
   const deny = async (constraints) => {
@@ -170,6 +231,9 @@ test('a recommended workflow needs both explicit opt-in and project-specific rou
     request.allowWorkflows = true
     assert.ok(contains(await recommend(catalog, request)))
     assert.equal(contains(await team.owner('recommend', request)), false)
+    request.outputSources = { file: { package: root.name, port: 'file' } }
+    assert.ok((await recommend(catalog, request)).valid)
+    assert.equal((await team.owner('recommend', request)).valid, 0)
   } finally {
     await team.close()
   }
