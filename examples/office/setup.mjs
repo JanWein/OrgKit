@@ -1,5 +1,5 @@
 // Optional application pack. The standard Hub, CLI, worker and registry stay unchanged.
-import { readFile, readdir, copyFile, stat } from 'node:fs/promises'
+import { readFile, readdir, writeFile, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ensure, read, write, optional, sha } from '../../core/io.js'
@@ -64,6 +64,7 @@ export async function office(dir, file, port = 4340) {
   const worker = await read(path('publisher/policy.json'))
   const { endpoint, tokenEnv } = operator.providers['north/tasks']
   const keys = {}
+  const installed = new Map()
   async function release(manifest) {
     const [ns, slug] = manifest.name.split('/')
     const id = ns === 'calendar' ? 'caldav' : slug
@@ -85,11 +86,16 @@ export async function office(dir, file, port = 4340) {
     const source = sources[id]
     const entry = asset(id === 'caldav' ? '../external/caldav.py' : 'providers/' + spec.file)
     const name = 'office-' + spec.file
-    await copyFile(entry, path('publisher/' + name))
+    // Several components use the same adapter. Stage it once, even from a read-only runtime.
+    if (!installed.has(name)) {
+      const bytes = await readFile(entry)
+      await writeFile(path('publisher/' + name), bytes, { mode: 0o600, flag: 'wx' })
+      installed.set(name, sha(bytes))
+    }
     const shared = {
       packages: [manifest.name],
       releases: [signed.sha256],
-      sha256: sha(await readFile(entry)),
+      sha256: installed.get(name),
       actions: [...(spec.read || []), ...(spec.write || [])],
       readOnly: spec.read || [],
       flows: [...new Set(Object.values(manifest.requires || {}))],
