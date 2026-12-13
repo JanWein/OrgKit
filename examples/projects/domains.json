@@ -1,0 +1,46 @@
+{
+  "forge/revision@1.0.0": {
+    "@context": {
+      "schema": "https://schema.org/",
+      "prov": "http://www.w3.org/ns/prov#",
+      "project": "schema:identifier",
+      "commit": "schema:version"
+    },
+    "@id": "urn:example:engineering:revision",
+    "@type": "prov:Entity",
+    "prov:wasAttributedTo": {
+      "@id": "urn:example:roles:repository-owner"
+    }
+  },
+  "forge/queue@1.0.0": {
+    "@context": {
+      "schema": "https://schema.org/",
+      "prov": "http://www.w3.org/ns/prov#",
+      "opened": "urn:example:issues:opened"
+    },
+    "@id": "urn:example:engineering:issues",
+    "@type": "prov:Entity",
+    "prov:wasAttributedTo": {
+      "@id": "urn:example:roles:project-lead"
+    },
+    "prov:wasDerivedFrom": {
+      "@id": "urn:example:engineering:revision"
+    }
+  },
+  "forge/channel@1.0.0": {
+    "@context": {
+      "schema": "https://schema.org/",
+      "prov": "http://www.w3.org/ns/prov#",
+      "messages": "urn:example:channel:messages",
+      "tickets": "urn:example:issues:opened"
+    },
+    "@id": "urn:example:engineering:channel",
+    "@type": "prov:Entity",
+    "prov:wasAttributedTo": {
+      "@id": "urn:example:roles:team-coordinator"
+    },
+    "prov:wasDerivedFrom": {
+      "@id": "urn:example:engineering:issues"
+    }
+  }
+}

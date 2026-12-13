@@ -72,6 +72,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!indexes,
           canRecommend: true,
+          canModel: true,
         })
       }
       if (
@@ -84,6 +85,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/discover',
           '/api/search',
           '/api/recommend',
+          '/api/model',
         ].includes(url)
       ) {
         if (
@@ -117,6 +119,10 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           data.lock,
           data.upgrade ? undefined : await optional(saved, null),
         )
+        if (url === '/api/model') {
+          const { operatingModel } = await import('./semantics.js')
+          return send(200, await operatingModel(catalog, data.root, plan))
+        }
         if (url === '/api/plan') return send(200, await engine.plan(plan))
         ensure(typeof data.review === 'string' && data.review, 'A reviewed plan is required')
         const report = await engine.apply(plan, { review: data.review, prune: data.prune === true })

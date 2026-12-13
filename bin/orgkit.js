@@ -52,6 +52,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit catalog [search]                  verified packages and capabilities
   orgkit recommend <requirements.json> [--save <new-dir>]   compare reviewed implementations
   orgkit plan <blueprint>                  resolve, validate and preview
+  orgkit model <blueprint>                 export the planned architecture as JSON-LD
   orgkit lock <blueprint> <lock.json>      pin root, releases and adapters
   orgkit apply <blueprint> [--prune]       reconcile, optionally remove old resources
   orgkit status                            probe resources
@@ -255,7 +256,7 @@ async function main() {
     return status
   }
   ensure(
-    ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions'].includes(cmd),
+    ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions', 'model'].includes(cmd),
     'Unknown command. Run orgkit --help',
   )
   const locked = v.locked ? await read(v.locked) : undefined
@@ -268,7 +269,12 @@ async function main() {
   const engine = runtime(catalog, state)
   if (cmd === 'actions') return engine.actions()
   if (cmd === 'invoke') return engine.invoke(a, b, c, await read(d))
-  const plan = await compose(catalog, await read(a), v.input ? await read(v.input) : {}, locked)
+  const root = await read(a)
+  const plan = await compose(catalog, root, v.input ? await read(v.input) : {}, locked)
+  if (cmd === 'model') {
+    const { operatingModel } = await import('../core/semantics.js')
+    return operatingModel(catalog, root, plan)
+  }
   if (cmd === 'lock') {
     ensure(b, 'Specify lock output path')
     await cacheSelections(catalog, plan.lock, cache)

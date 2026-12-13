@@ -140,7 +140,9 @@ export function makeGraph(root, catalog, selected) {
 export function download(data, filename) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }),
+    new Blob([JSON.stringify(data, null, 2) + '\n'], {
+      type: filename.endsWith('.jsonld') ? 'application/ld+json' : 'application/json',
+    }),
   )
   a.download = filename
   a.click()

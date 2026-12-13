@@ -56,5 +56,39 @@
   "exports": {
     "drafts": "welcome.drafts",
     "file": "export.file"
+  },
+  "metadata": {
+    "orgkit.domains": {
+      "atlas/contacts@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "id": "schema:identifier",
+          "name": "schema:name",
+          "email": "schema:email"
+        },
+        "@id": "urn:example:sales:contact",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:account-owner"
+        }
+      },
+      "relay/drafts@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "to": "schema:email",
+          "subject": "schema:headline"
+        },
+        "@id": "urn:example:sales:welcome",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:sales-editor"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:sales:contact"
+        }
+      }
+    }
   }
 }

@@ -16,6 +16,8 @@ In Studio choose **Design from requirements** in the project menu to [compare ex
 
 Contributors can [generate a read adapter from OpenAPI](docs/openapi.md) and [exercise a shared contract](docs/behavior.md) against different implementations.
 
+Open **Operating model** in Studio to [inspect responsibilities, workflows and data flows](docs/semantics.md) or export the design as JSON-LD.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

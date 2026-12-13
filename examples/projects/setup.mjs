@@ -162,6 +162,7 @@ export async function projects(dir, file, port = 4344) {
       await release(await read(asset('blueprints/' + id + '.json')))
   }
   root.name = 'workspace/project'
+  root.metadata['orgkit.domains'] = await read(asset('domains.json'))
   for (const [id, pkg] of Object.entries({ repo, tracker, team: channel }))
     root.nodes[id].use = 'forge/' + pkg + '@1.0.0'
   const hub = await read(path('hub.json'))

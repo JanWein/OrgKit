@@ -97,6 +97,16 @@ test('Git, tickets and team notices work across local and nested project bluepri
       const issues = { id: nested ? 'desk' : 'tracker', port: 'queue', action: 'recent', input: {} }
       const messages = { id: nested ? 'desk' : 'team', port: 'channel', action: 'recent', input: {} }
       const root = (await owner('workspace')).root
+      await assert.rejects(agent('model', { root }), /403/)
+      const model = await api('planner', project)('model', { root })
+      assert.equal(model.systems.length, 3)
+      assert.equal(model.flows.length, 2)
+      assert.equal(model.workflows.filter((w) => w.approval).length, 2)
+      assert.equal(model.assertions.length, nested ? 0 : 3)
+      assert.deepEqual(model.warnings, [])
+      assert.ok(!JSON.stringify(model).includes('project-demo'))
+      assert.ok(!JSON.stringify(model).includes('127.0.0.1'))
+      assert.deepEqual(await owner('proposals'), [])
       const result = await apply(project, root)
       assert.equal(result.resources.length, 3)
       const git = (...args) =>

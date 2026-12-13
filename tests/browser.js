@@ -11,7 +11,7 @@ import { officeStudio } from '../examples/office/setup.mjs'
 import { projects } from '../examples/projects/setup.mjs'
 import { launchOffice } from './office-stack.js'
 import { profile } from '../core/ecosystem.js'
-import { write } from '../core/io.js'
+import { write, read } from '../core/io.js'
 
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
@@ -162,6 +162,18 @@ try {
   await page.getByText('Review issue').waitFor()
   await page.getByRole('combobox', { name: 'Source', exact: true }).selectOption('audience.contacts')
   await page.getByText('Blueprint valid').waitFor()
+  await click('Customer onboarding')
+  await click('Operating model')
+  await page.getByText('https://schema.org/email', { exact: true }).waitFor()
+  await shots('model-mobile')
+  assert.ok(await page.locator('.body.design').evaluate((el) => el.scrollWidth === el.clientWidth))
+  const savedModel = page.waitForEvent('download')
+  await click('Download JSON-LD')
+  const downloaded = await savedModel
+  assert.equal(downloaded.suggestedFilename(), 'onboarding.jsonld')
+  assert.equal((await read(await downloaded.path()))['@type'], 'prov:Plan')
+  await downloaded.delete()
+  await click('Done')
   await click('Customer onboarding')
   await click('Design from requirements')
   await page.getByLabel('Organization name').fill('Example studio')
@@ -331,6 +343,14 @@ try {
     await page.getByLabel('Component layer').selectOption('IT projects')
     await button('Add Review desk').waitFor()
     await shots('projects')
+    await page.locator('.project-name').click()
+    await click('Operating model')
+    await page.getByText('2 approval steps').waitFor()
+    await page.getByText('repo.head.changed → tracker.queue.open').waitFor()
+    await shots('model-project')
+    await page.locator('.design summary').filter({ hasText: 'Git revision' }).click()
+    await page.getByText(/urn:example:roles:repository-owner/).waitFor()
+    await click('Done')
     await click('Propose')
     await click('Submit proposal')
     await page.getByText(/Submitted for review/).waitFor()
@@ -364,6 +384,7 @@ try {
     assert.deepEqual(errors, [])
     assert.equal(rejected.length, 2)
     console.log('Git review, ticket approval and team notice verified in Studio')
+    await page.close()
   } finally {
     await project.close()
   }

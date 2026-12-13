@@ -24,6 +24,7 @@ const permissions = {
   check: 'plan',
   plan: 'plan',
   recommend: 'plan',
+  model: 'plan',
   apply: 'deploy',
   proposals: 'deploy',
   status: 'status',
@@ -284,6 +285,7 @@ function projectService(project, options, base, storage, log) {
           sources: Object.keys(catalog.policy.sources),
           hasIndexes: !!options.indexes,
           canRecommend: allowed(scope, 'plan'),
+          canModel: allowed(scope, 'plan'),
           project,
           actor,
           permissions: scope.permissions,
@@ -338,6 +340,22 @@ function projectService(project, options, base, storage, log) {
       }
       case 'plan':
         return review(actor, scope, data)
+      case 'model': {
+        ensure(allowed(scope, 'catalog'), 'Catalog permission required')
+        return audit(actor, 'model', digest(data), async () => {
+          const { operatingModel } = await import('./semantics.js')
+          const { catalog } = await load(false, data.lock)
+          const plan = await compose(
+            catalog,
+            data.root,
+            data.inputs || {},
+            data.lock,
+            data.upgrade ? undefined : current()?.body?.lock,
+          )
+          allowRoutes(plan.workflows, options.routes)
+          return operatingModel(catalog, data.root, plan)
+        })
+      }
       case 'recommend': {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')
         return audit(actor, 'recommend', digest(data), async () =>

@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
   Activity,
   LogOut,
+  Network,
 } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
 import '@fontsource-variable/inter'
@@ -37,6 +38,7 @@ import { Inspector, Library, OutputMetrics } from './panels'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
 const Requirements = React.lazy(() => import('./recommend'))
+const OperatingModel = React.lazy(() => import('./semantics'))
 function Modal({ title, children, close, busy }) {
   const dialog = useRef()
   useEffect(() => {
@@ -492,6 +494,12 @@ function App({ data }) {
                     Design from requirements
                   </button>
                 )}
+                {data.canModel && can('plan') && (
+                  <button onClick={() => openMenu(() => show('model'))}>
+                    <Network />
+                    Operating model
+                  </button>
+                )}
                 <button onClick={() => openMenu(() => show('settings'))}>
                   <SlidersHorizontal />
                   Blueprint settings
@@ -647,6 +655,19 @@ function App({ data }) {
       {modal === 'operations' && (
         <Modal title="Workspace operations" close={close} busy={busy}>
           <Operations {...{ data, busy, setBusy, refresh }} />
+        </Modal>
+      )}
+      {modal === 'model' && (
+        <Modal title="Operating model" close={close}>
+          <React.Suspense
+            fallback={
+              <p className="body" role="status">
+                Reading design…
+              </p>
+            }
+          >
+            <OperatingModel {...{ root, inputs, upgrade, close }} />
+          </React.Suspense>
         </Modal>
       )}
       {modal === 'requirements' && (
