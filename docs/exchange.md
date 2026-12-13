@@ -29,6 +29,8 @@ Each actor owns a different work directory, Git identity, Ed25519 key and regist
 
 ## What a successful report proves
 
+The report also records `testedSuites`. Both readers run the [same behavior cases](behavior.md) with an independently obtained Git commit and two project settings. The journal's separate vector verifies its read result and repeat behavior. A later reviewer may sign a result on an isolated verifier machine.
+
 1. A introduces `vocab/revision` and `vocab/history` and signs the registry and listing formats independently.
 2. B searches for the standard, verifies it through a separately supplied public key fingerprint and publishes a provider and component.
 3. C discovers the same contracts and publishes a second implementation and the consuming journal. Anonymous reads fail.

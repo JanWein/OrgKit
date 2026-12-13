@@ -22,6 +22,9 @@ const help = `OrgKit • Enterprise as Code
   orgkit create <publisher/name> <dir>     standalone signed starter project
   orgkit check <manifest.json>             validate shape & data schemas
   orgkit verify <blueprint> --state <new-dir> [--cases <actions.json>]   exercise test lifecycle
+  orgkit exercise <blueprint> <port> --policy <file> --state <new-dir> [--input <fixtures>]
+  orgkit endorse <statement.json> --key <verifier.key>    sign a separately reviewed report
+  orgkit evidence <envelope.json> <blueprint> <port> --public-key <verifier.pub> --policy <file> [--input <fixtures>]
   orgkit hash <file>                       SHA-256 for an operator policy
   orgkit pin <provider> --policy <file>    print the worker execution pin
   orgkit keygen <prefix>                   create .pub and .key files
@@ -73,6 +76,7 @@ async function main() {
         [
           'port',
           'key',
+          'public-key',
           'policy',
           'state',
           'input',
@@ -180,6 +184,18 @@ async function main() {
     }
   }
   const policy = resolve(v.policy || '.orgkit/policy.json')
+  if (cmd === 'exercise' || cmd === 'evidence' || cmd === 'endorse') {
+    const { exercise, evidence, endorse } = await import('../core/behavior.js')
+    if (cmd === 'endorse') return endorse(await read(a), v.key)
+    const options = {
+      policy,
+      root: await read(cmd === 'exercise' ? a : b),
+      port: cmd === 'exercise' ? b : c,
+      fixtures: v.input ? await read(v.input) : {},
+      directory: v.state,
+    }
+    return cmd === 'exercise' ? exercise(options) : evidence(await read(a), v['public-key'], options)
+  }
   if (cmd === 'recommend') {
     const { recommend } = await import('../core/recommend.js')
     const request = await read(a)

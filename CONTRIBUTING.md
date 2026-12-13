@@ -111,6 +111,8 @@ Repeat with the component and blueprint. The `adapter` command accepts the same 
 
 ## 5. Design for reuse
 
+Publish [portable behavior vectors](docs/behavior.md) alongside structural schemas. Operators can run the same cases against each implementation, including outputs, explicitly permitted reads and events. Keep evidence signing separate from the machine that runs third-party software.
+
 * Define one small business contract before designing product-specific settings. Specify units, cardinality, ownership of IDs, missing values and side effects in the contract description or linked metadata.
 * Use an existing capability if its semantics match. To extend a package, wrap it in a blueprint, add sibling integrations, and re-export the public ports. See [Outreach kit](examples/packages/north/outreach-1.0.0.json) and its [parent](examples/enterprise.json).
 * Add a new component type by declaring its own provider identifier. See the [provider protocol](docs/providers.md). Never require a new hard-coded switch in core or Studio.

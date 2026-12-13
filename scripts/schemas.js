@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { behaviorSchema, statementSchema } from '../core/behavior.js'
 import { requirementsSchema } from '../core/recommend.js'
 import { hubSchema } from '../core/identity.js'
 import { profileSchema, listingSchema } from '../core/ecosystem.js'
@@ -13,6 +14,8 @@ for (const [name, schema] of Object.entries({
   indexes: indexesSchema,
   market: marketSchema,
   requirements: requirementsSchema,
+  behavior: behaviorSchema,
+  statement: statementSchema,
   registry: registrySchema,
   worker: workerSchema,
 })) {

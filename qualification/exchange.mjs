@@ -352,6 +352,47 @@ async function trial() {
   await market(workshop, [await listing(workshop)])
   step(6, 'The operator signed and published the working blueprint without deployment data')
   await onboard(partner, [workshop])
+  // Both readers run the same vectors from the independently published contract.
+  await write(partner.file('fixture.json'), { commit: partner.commit })
+  const contracts = []
+  for (const name of ['gitops/source', 'chronicle/head']) {
+    const rootFile = name.replace('/', '-') + '-harness.json'
+    const test = await read(root(workshop))
+    test.name = 'partner/compatibility'
+    test.nodes = { source: { use: name + '@1.0.0', inputs: { project: { $input: 'project' } } } }
+    test.provides = { revision: 'vocab/revision@1.0.0' }
+    test.exports = { revision: 'source.revision' }
+    await write(partner.file(rootFile), test)
+    const statement = await orgkit(
+      partner,
+      'exercise',
+      rootFile,
+      'revision',
+      '--input',
+      'fixture.json',
+      '--policy',
+      partner.policy,
+      '--state',
+      'behavior-' + name.split('/')[0],
+    )
+    assert.equal(statement.predicate.cases.length, 2)
+    contracts.push(statement.predicate.suite)
+  }
+  assert.equal(contracts[0], contracts[1])
+  await write(workshop.file('fixture.json'), { commit: workshop.commit })
+  const suite = await orgkit(
+    workshop,
+    'exercise',
+    root(workshop),
+    'history',
+    '--input',
+    'fixture.json',
+    '--policy',
+    workshop.policy,
+    '--state',
+    'behavior-journal',
+  )
+  assert.equal(suite.predicate.cases[0].reads, 1)
   const result = await deploy(partner)
   assert.deepEqual(result.head, { project: 'advisory', commit: partner.commit })
   assert.deepEqual(result.log, { ...result.head, count: 1 })
@@ -537,6 +578,7 @@ async function trial() {
   return {
     scope: 'controlled, single operator, loopback',
     externalAdoption: false,
+    testedSuites: { reader: contracts[0], journal: suite.predicate.suite },
     trace,
     actors: all.map((a) => ({ name: a.name, revision: a.commit, fingerprint: a.fingerprint })),
     partner: {

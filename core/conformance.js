@@ -11,11 +11,15 @@ export async function verify({ policy, root, inputs = {}, cases = [], directory 
   ensure(directory, 'Use --state with a new test directory')
   const catalog = await openCatalog(policy)
   const plan = await compose(catalog, root, inputs)
+  return verifyPlan({ catalog, root, inputs, plan, directory, cases })
+}
+export async function verifyPlan({ catalog, root, inputs, plan, directory, cases = [], observe }) {
   const pinned = await compose(catalog, root, inputs, plan.lock)
   await mkdir(directory, { mode: 0o700 })
   const engine = runtime(catalog, directory)
   try {
     const first = await engine.apply(plan)
+    if (observe) await observe(engine, first)
     let before = await engine.events()
     while (before.items.length) before = await engine.events(before.cursor)
     const preview = await engine.plan(pinned)

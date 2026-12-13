@@ -12,3 +12,5 @@ spec/indexes.schema.json
 spec/listing.schema.json
 spec/market.schema.json
 spec/requirements.schema.json
+spec/behavior.schema.json
+spec/statement.schema.json

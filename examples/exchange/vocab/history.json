@@ -60,6 +60,24 @@
     }
   },
   "metadata": {
+    "orgkit.behavior": {
+      "apiVersion": "orgkit/behavior-v1",
+      "cases": [
+        {
+          "id": "one-observation",
+          "inputs": { "project": "operations" },
+          "expected": { "project": "operations", "commit": { "$fixture": "commit" }, "count": 1 },
+          "reads": [
+            {
+              "action": "read",
+              "input": {},
+              "expected": { "project": "operations", "commit": { "$fixture": "commit" }, "count": 1 }
+            }
+          ],
+          "events": []
+        }
+      ]
+    },
     "orgkit.domain": {
       "@context": {
         "prov": "http://www.w3.org/ns/prov#"

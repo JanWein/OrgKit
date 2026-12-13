@@ -86,6 +86,8 @@ The optional [registry server](../spec/registry.schema.json) exposes GET `/{name
 
 ## Optional v1 features
 
+Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.
+
 The [independent indexes profile](market.md#wire-contract-and-limits) adds signed discovery summaries and optional local snapshot policies. The [requirements profile](requirements.md#requirements-profile) accepts capability requests and returns ordinary v1 blueprints and locks. Neither feature changes how a standalone manifest is interpreted. Earlier readers may reject new operator policy fields. Keep the matching client and policy together during rollback.
 
 Action declarations can carry `effect` and `examples`. The [manifest schema](../spec/manifest.schema.json) defines the shapes of moves, transfers and workflow rules. Validate those features before accepting a graph. Earlier readers may reject them. The [operator walkthrough](preview.md) defines approval, scope, routing, behavior checks and storage semantics.

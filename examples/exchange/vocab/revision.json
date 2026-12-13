@@ -23,6 +23,23 @@
     "additionalProperties": false
   },
   "metadata": {
+    "orgkit.behavior": {
+      "apiVersion": "orgkit/behavior-v1",
+      "cases": [
+        {
+          "id": "default-project",
+          "inputs": {},
+          "expected": { "project": "platform", "commit": { "$fixture": "commit" } },
+          "events": []
+        },
+        {
+          "id": "custom-project",
+          "inputs": { "project": "analytics" },
+          "expected": { "project": "analytics", "commit": { "$fixture": "commit" } },
+          "events": []
+        }
+      ]
+    },
     "orgkit.domain": {
       "@context": {
         "schema": "https://schema.org/",
