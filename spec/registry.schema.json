@@ -52,6 +52,13 @@
                 "type": "string",
                 "minLength": 1
               },
+              "previousKeys": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
               "public": {
                 "type": "boolean",
                 "const": true
@@ -73,6 +80,13 @@
               "publicKey": {
                 "type": "string",
                 "minLength": 1
+              },
+              "previousKeys": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               },
               "readTokenEnv": {
                 "type": "string",

@@ -34,7 +34,11 @@ export async function api(route, body) {
 }
 export function lookup(catalog, ref) {
   const [name, range] = ref.split('@')
-  return catalog.find((m) => m.name === name && semver.satisfies(m.version, range))
+  const pinned = catalog.pins?.[ref]
+  return catalog.find(
+    (m) =>
+      m.name === name && (!pinned || pinned.version === m.version) && semver.satisfies(m.version, range),
+  )
 }
 export function optionsFor(catalog, root, key, ref) {
   const [name, range] = ref.split('@')
@@ -72,6 +76,8 @@ export function layout(root) {
 }
 export function remove(root, key) {
   delete root.nodes[key]
+  for (const [name, rule] of Object.entries(root.workflows || {}))
+    if ([rule.on, rule.invoke].some((route) => route.startsWith(key + '.'))) delete root.workflows[name]
   for (const n of Object.values(root.nodes))
     for (const [slot, link] of Object.entries(n.bindings || {})) {
       if (link.startsWith(key + '.')) delete n.bindings[slot]

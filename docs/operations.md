@@ -6,7 +6,7 @@ For authenticated deployments see [the Hub guide](hub.md). Standalone developmen
 
 1. Establish publisher identity independently. Verify each public key out of band. Pin one key and source per namespace in your own [policy](../spec/policy.schema.json). A trusted publisher may issue new manifests for every package in its namespace. Review the keys and content before trusting it. Registry signatures establish origin and integrity, with no assurance of benign semantics.
 2. Keep the operator policy, executable files, their parent directories, Python/Node installations and imported dependencies under separate administrative control. Use `node bin/orgkit.js hash <file>` to check an independently reviewed entry file. Grant only the exact packages that should use it. A package manifest cannot choose a local path or shell command. A grant covers all releases of that package. Lock reviewed releases for unattended runs.
-3. Treat provider execution as code execution with the operator's rights. The hash covers the entry file only. It does not cover imports, binaries on PATH, mutable dependencies, OS settings or the interval between verification and execution. For stronger boundaries, run inside a dedicated account, container or virtual machine with restricted mounts and egress. Never execute an unknown operator policy from a package repository.
+3. Treat provider execution as code execution with the operator's rights. The entry digest covers one file. [Reviewed bundles](preview.md#review-a-bundle) also check every packaged file. Dependencies outside that directory, runtimes on PATH, OS settings and changes after verification remain outside the check. For stronger boundaries, run inside a dedicated account, container or virtual machine with restricted mounts and egress. Never execute an unknown operator policy from a package repository.
 4. Separate signing keys from web roots and workloads. The bundled demo co-locates keys, registries and state for convenience and uses fictitious data. Use a protected, unsynced directory for real projects. Supply a separate `--policy` and `--state`. Paths inside policy resolve relative to the policy file. CLI path arguments resolve relative to the current directory.
 5. Avoid real secrets and sensitive records in project files, settings, exports, browser storage, reports, state and logs. Private registry credentials belong in `tokenEnv`. An adapter connecting to a live system should resolve its own least-privilege credential using an operator-managed mechanism. Native provider grants can explicitly map environment variables to secret aliases. The core supplies no secrets vault.
 
@@ -15,19 +15,19 @@ For authenticated deployments see [the Hub guide](hub.md). Standalone developmen
 ```sh
 node bin/orgkit.js demo
 node bin/orgkit.js plan examples/onboarding.json --state .orgkit/trial
-node bin/orgkit.js lock examples/onboarding.json trial.lock.json
+node bin/orgkit.js lock examples/onboarding.json trial.lock.json --state .orgkit/trial
 node bin/orgkit.js apply examples/onboarding.json --state .orgkit/trial --locked trial.lock.json
 node bin/orgkit.js status --state .orgkit/trial
 ```
 
 Review the expanded order, actual selected releases, bindings, inputs and changes. The lock includes hashes of all referenced releases, including nested blueprints, capability definitions and provider entry points. The lock also binds root settings and JSON property order. Pass identical root inputs using `--input` when planning, locking and applying. Keep accepted locks under version control. The repository ignores local `*.lock.json` files by default, so deliberately include deployment locks in the consumer repository. Standalone browser deployments re-resolve and require the current review digest. Use the CLI or a saved Hub revision for persistent lock enforcement.
 
-A deployment is one state directory. Its default is `deployment/` alongside the policy. A resource key is a digest of the expanded path, package name and provider ID. Compatible version upgrades retain the same resource directory. Renames and provider or package replacements produce a create and a removal. Diagram coordinates have no effect on provider settings.
+A deployment is one state directory. Its default is `deployment/` alongside the policy. A resource key is a digest of the expanded path, package name and provider ID. Compatible version upgrades retain the same resource directory. Without an explicit [move or transfer](preview.md#preserve-records), renames and replacements produce a create and a removal. Diagram coordinates have no effect on provider settings.
 
 * **create** initializes a new identity.
 * **update** signals a changed component, input, binding, executable, pending step or changed upstream step.
 * **check** re-applies unchanged desired configuration. Data can still change in an existing database or service.
-* **remove** destroys a previous identity after the desired steps succeed. Review this carefully. CLI application refuses removals unless `--prune` is present. Studio labels this action **Deploy and remove**.
+* **remove** retires a previous identity after the desired steps succeed. The adapter receives destroy unless its grant includes the package in `retainOnPrune`. Review this carefully. CLI application refuses removals unless `--prune` is present. Studio labels this action **Deploy and remove**.
 
 To update, publish a new version, run an unlocked plan, compare a new lock to the accepted one and test in a separate deployment. For an incompatible contract, version both the consumer and provider or supply a converter. Rollback requires the older signed artifacts, matching operator pins and a compatible data migration or restored backup. A lock cannot reverse data changes.
 
@@ -40,7 +40,7 @@ The engine journals pending operations in `state.json` before calling providers.
 | Symptom | Recovery |
 | --- | --- |
 | Signature or hash error | Stop. Check the trusted key, source provenance and exact bytes. Restore from trusted storage or issue a valid new release. |
-| Source unavailable or damaged | Catalog and plan fail closed across all configured sources. Restore access or deliberately use a separate policy containing only required, healthy sources. |
+| Source unavailable or damaged | Full discovery needs all configured sources. Run a locked plan with its verified cache. Restore required signed blobs and keys if missing. |
 | Pending or unhealthy step | Inspect its working directory and provider health. Repair the underlying condition, then apply again. Completed resources remain live. There is no automatic rollback. |
 | Orphaned operation or publication lock | Read the PID in the lock file and verify that no writer is active. Back up state and remove only that stale file. Retry the interrupted command. |
 | Deployment review changed | Reopen the plan and inspect changes to state or resolved packages. |
@@ -50,4 +50,4 @@ The engine journals pending operations in `state.json` before calling providers.
 
 ## Remaining trust limits
 
-Index entries are individually signed. The set has no expiry, monotonic generation, threshold signatures, built-in key rotation or transparency log. Deletion or replay of signed releases remains possible. An accepted lock detects missing or different selected content, while a first encounter with a stale registry can select an older version. The [TUF threat model](https://theupdateframework.io/docs/security/) describes the stronger guarantees a production registry would need. Maintain snapshots of approved artifacts, revoke a key by removing its policy binding, and re-establish trust explicitly after compromise.
+Index entries are individually signed. The set has no expiry, monotonic generation, threshold signatures, automatic key rotation or transparency log. Deletion or replay of signed releases remains possible. An accepted lock detects missing or different selected content, while a first encounter with a stale registry can select an older version. The [TUF threat model](https://theupdateframework.io/docs/security/) describes the stronger guarantees a production registry would need. Follow the [key rotation and recovery procedures](preview.md#rotate-or-revoke-access) and preserve an independent backup of approved artifacts.

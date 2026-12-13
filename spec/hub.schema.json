@@ -98,6 +98,25 @@
             "type": "integer",
             "minimum": 5,
             "maximum": 86400
+          },
+          "routes": {
+            "default": {},
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "automatic",
+                "review"
+              ]
+            }
+          },
+          "deliverySeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
           }
         },
         "required": [
@@ -152,7 +171,9 @@
                       "events",
                       "reconcile",
                       "history",
-                      "metrics"
+                      "metrics",
+                      "deliveries",
+                      "write"
                     ]
                   }
                 },

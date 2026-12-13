@@ -1,11 +1,13 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { ensure, MAX_BYTES, parse, read } from './io.js'
+import { ensure, MAX_BYTES, parse, read, optional, write } from './io.js'
+import { resolve } from 'node:path'
 import { openCatalog } from './registry.js'
 import { compose } from './compose.js'
 import { runtime } from './runtime.js'
 import { validateManifest } from './schema.js'
+import { inspectDirectory, publicCatalog } from './ecosystem.js'
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -63,13 +65,14 @@ export async function serve({ policy, state, root, port = 0 }) {
         const catalog = await openCatalog(policy)
         return send(200, {
           root: initial,
-          packages: [...catalog.packages.values()],
+          lock: await optional(resolve(state, 'studio-lock.json'), null),
+          packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
         })
       }
       if (
         req.method === 'POST' &&
-        ['/api/plan', '/api/apply', '/api/status', '/api/check'].includes(url)
+        ['/api/plan', '/api/apply', '/api/status', '/api/check', '/api/discover'].includes(url)
       ) {
         if (
           req.headers.origin !== 'http://' + host ||
@@ -77,6 +80,7 @@ export async function serve({ policy, state, root, port = 0 }) {
         )
           return send(403, { error: 'Same-origin JSON required' })
         const data = await body(req)
+        if (url === '/api/discover') return send(200, inspectDirectory(data.profiles, data.query))
         if (url === '/api/check') {
           ensure(data.root?.kind === 'Blueprint', 'Choose a Blueprint')
           return send(200, validateManifest(data.root))
@@ -84,10 +88,19 @@ export async function serve({ policy, state, root, port = 0 }) {
         const catalog = await openCatalog(policy)
         const engine = runtime(catalog, state)
         if (url === '/api/status') return send(200, await engine.status())
-        const plan = await compose(catalog, data.root, data.inputs || {})
+        const saved = resolve(state, 'studio-lock.json')
+        const plan = await compose(
+          catalog,
+          data.root,
+          data.inputs || {},
+          data.lock,
+          data.upgrade ? undefined : await optional(saved, null),
+        )
         if (url === '/api/plan') return send(200, await engine.plan(plan))
         ensure(typeof data.review === 'string' && data.review, 'A reviewed plan is required')
-        return send(200, await engine.apply(plan, { review: data.review, prune: data.prune === true }))
+        const report = await engine.apply(plan, { review: data.review, prune: data.prune === true })
+        await write(saved, plan.lock)
+        return send(200, report)
       }
       if (req.method === 'GET' && (await asset(url, res))) return
       send(404, { error: 'Unknown route' })

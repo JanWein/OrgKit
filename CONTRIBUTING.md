@@ -118,3 +118,7 @@ Repeat with the component and blueprint. The `adapter` command accepts the same 
 ## Contribute to OrgKit itself
 
 Keep package-specific logic under `examples/` or in your own repository. For a protocol change, supply a failing conformance case, a backwards compatibility or migration plan, a schema change where relevant and an update to the specification. Run `npm test` and `npm run test:ui`. Format changed source files with the pinned Prettier in this project. Exclude signing keys, real records, registry credentials and local state from patches. Report security issues privately to the operator or maintainer of the affected installation and omit live credentials from reports.
+
+## Exchange with another publisher
+
+Follow the [profile and bundle tutorial](docs/preview.md#compare-publishers) to describe an offer, verify an independent key and stage code for review. Include expected action results, supported versions and migration limits. The [independent trial](docs/preview.md#independent-trial) describes how to record interoperability without sharing keys or customer records.

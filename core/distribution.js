@@ -22,7 +22,16 @@ export async function registry(file) {
       'Specify public: true or a readTokenEnv for ' + ns,
     )
     ensure(!reader || reader !== writer, 'Use different read and write credentials')
-    namespaces.set(ns, { key, reader, writer, dir: resolve(base, config.storage, ns) })
+    const previous = await Promise.all(
+      (source.previousKeys || []).map(async (file) =>
+        createPublicKey(await readFile(resolve(base, file))),
+      ),
+    )
+    ensure(
+      previous.every((k) => k.asymmetricKeyType === 'ed25519'),
+      'Ed25519 public keys required',
+    )
+    namespaces.set(ns, { key, previous, reader, writer, dir: resolve(base, config.storage, ns) })
   }
   return listen({ ...config, base }, async (req, res, send) => {
     const path = /^\/([a-z][a-z0-9-]{0,47})\/(index\.json|[a-f0-9]{64}\.json|releases)$/.exec(req.url)
@@ -33,7 +42,7 @@ export async function registry(file) {
       if (path[2] !== 'releases' || !matches(bearer(req), writer))
         return send(403, { error: 'Publish denied' })
       const { manifest, entry } = await jsonBody(req, MAX_BYTES + 4096)
-      const release = await acceptRelease(manifest, entry, dir, path[1], key)
+      const release = await acceptRelease(manifest, entry, dir, path[1], key, source.previous)
       return send(201, release)
     }
     if (reader && !matches(bearer(req), reader)) return send(401, { error: 'Read denied' })
@@ -75,6 +84,7 @@ export async function fetchAdapter(policy, ref, file) {
   const record = (await openCatalog(policy)).packages.get(ref)
   const m = record?.manifest
   ensure(m?.kind === 'Adapter', 'Specify an exact Adapter release')
+  ensure(!m.metadata?.bundle, 'Use install for a complete adapter bundle')
   ensure(
     extname(file) === { node: '.mjs', python: '.py', wasm: '.wasm' }[m.runner],
     'Destination extension must match the runner',

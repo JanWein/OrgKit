@@ -75,6 +75,7 @@ export async function bridge(api, project) {
       )
     if (scope.actions.length) {
       for (const op of await api('actions')) {
+        if (op.effect !== 'read') continue
         const { id, port, action, contract, input, output } = op
         const key = (id + '_' + port + '_' + action).replaceAll('/', '_').slice(0, 40)
         const name = 'orgkit_' + key + '_' + digest([id, port, action, contract]).slice(0, 12)

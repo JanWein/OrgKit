@@ -8,15 +8,17 @@ import { initStack } from '../core/stack.js'
 import { read, write } from '../core/io.js'
 import { client } from '../core/client.js'
 import { scratch } from './support.js'
+import { backup, restore } from '../core/artifacts.js'
+import { appendFile } from 'node:fs/promises'
 
 test('three independent CLI services deploy and decommission over authenticated HTTP', async (t) => {
   const dir = resolve(await scratch(t), '.orgkit', 'cluster')
   const { variables } = await initStack(dir)
   const secrets = Object.fromEntries(variables.map((v) => [v, randomBytes(32).toString('hex')]))
   const children = []
-  async function start(cmd, vars) {
+  async function start(cmd, vars, port = 0) {
     const file = resolve(dir, cmd + '.json')
-    await write(file, { ...(await read(file)), port: 0 })
+    await write(file, { ...(await read(file)), port })
     const env = {
       PATH: process.env.PATH,
       SystemRoot: process.env.SystemRoot,
@@ -71,8 +73,49 @@ test('three independent CLI services deploy and decommission over authenticated 
       3,
     )
     assert.equal((await api('status')).filter((r) => r.healthy).length, 4)
-    const destroy = await api('plan', { destroy: true })
-    assert.equal((await api('apply', { review: destroy.review, confirm: 'sales' })).removed.length, 4)
+    for (const child of children.slice(1).reverse()) {
+      const ended = once(child, 'exit')
+      child.kill()
+      await ended
+    }
+    const config = resolve(dir, 'stores.json')
+    await write(config, { control: 'control', workloads: 'workloads' })
+    const archive = resolve(dir, 'archive')
+    const destination = resolve(dir, 'recovered')
+    const { sha256 } = await backup(config, archive)
+    await assert.rejects(restore(archive, destination, 'wrong'), /trusted backup/)
+    await restore(archive, destination, sha256)
+    await assert.rejects(restore(archive, destination, sha256), { code: 'EEXIST' })
+    await appendFile(resolve(archive, 'control/control.sqlite'), 'changed')
+    await assert.rejects(restore(archive, resolve(dir, 'untrusted'), sha256), /Backup data changed/)
+    for (const [cmd, storage] of [
+      ['worker', 'workloads'],
+      ['hub', 'control'],
+    ]) {
+      const path = resolve(dir, cmd + '.json')
+      await write(path, { ...(await read(path)), storage: resolve(destination, storage) })
+    }
+    await start('worker', ['ORGKIT_WORKER'], Number(new URL(worker).port))
+    const restored = client(await start('hub', variables), 'sales', 'ORGKIT_TRIAL')
+    assert.equal((await restored('history')).revisions[0].n, 1)
+    assert.equal((await restored('events')).items[0].data.rows, 3)
+    assert.equal((await restored('status')).filter((r) => r.healthy).length, 4)
+    assert.equal(
+      (
+        await restored('invoke', {
+          id: 'sales',
+          port: 'contacts',
+          action: 'search',
+          input: { query: 'Emilia' },
+        })
+      ).output[0].id,
+      'c01',
+    )
+    const destroy = await restored('plan', { destroy: true })
+    assert.equal(
+      (await restored('apply', { review: destroy.review, confirm: 'sales' })).removed.length,
+      4,
+    )
   } finally {
     delete process.env.ORGKIT_TRIAL
     for (const child of children.reverse()) {

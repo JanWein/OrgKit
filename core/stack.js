@@ -62,10 +62,12 @@ export async function initStack(path, port = 4320) {
       'events',
       'audit',
       'metrics',
+      'deliveries',
+      'write',
       'reconcile',
       'history',
     ],
-    actions: ['sales/crm.contacts.search', 'export.file.summary'],
+    actions: ['sales.contacts.search', 'export.file.summary', 'inbox.queue.open'],
   }
   const planner = { permissions: ['catalog', 'plan', 'history'] }
   const agent = { permissions: ['catalog', 'plan', 'status'], actions: ['export.file.summary'] }
@@ -73,7 +75,15 @@ export async function initStack(path, port = 4320) {
     apiVersion: 'orgkit/hub-v1',
     storage: 'control',
     port,
-    projects: { sales: { policy: 'policy.json', root: 'sales.json', reconcileSeconds: 60 } },
+    projects: {
+      sales: {
+        policy: 'policy.json',
+        root: 'sales.json',
+        reconcileSeconds: 60,
+        deliverySeconds: 5,
+        routes: { 'export.file.exported->inbox.queue.open': 'review' },
+      },
+    },
     identities: {
       operator: { tokenEnv: 'ORGKIT_OPERATOR', projects: { sales: owner } },
       planner: { tokenEnv: 'ORGKIT_PLANNER', projects: { sales: planner } },

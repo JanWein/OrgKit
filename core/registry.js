@@ -59,7 +59,26 @@ export async function publish(manifest, directory, key, tokenEnv) {
   return acceptRelease(manifest, entry, directory, name.split('/')[0], publicKey)
 }
 
-export async function acceptRelease(manifest, descriptor, directory, namespace, publicKey) {
+function verifyAny(entry, namespace, keys) {
+  let error
+  for (const key of keys) {
+    try {
+      verifyRelease(entry, namespace, key)
+      return
+    } catch (e) {
+      error = e
+    }
+  }
+  throw error
+}
+export async function acceptRelease(
+  manifest,
+  descriptor,
+  directory,
+  namespace,
+  publicKey,
+  previous = [],
+) {
   const { name, version, sha256, signature } = descriptor
   const entry = { name, version, sha256, signature }
   verifyRelease(entry, namespace, publicKey)
@@ -70,7 +89,7 @@ export async function acceptRelease(manifest, descriptor, directory, namespace, 
     const index = resolve(directory, 'index.json')
     const data = await optional(index, { apiVersion: 'orgkit/v1', packages: [] })
     ensure(data.apiVersion === 'orgkit/v1' && Array.isArray(data.packages), 'Invalid registry index')
-    for (const prior of data.packages) verifyRelease(prior, name.split('/')[0], publicKey)
+    for (const prior of data.packages) verifyAny(prior, name.split('/')[0], [publicKey, ...previous])
     ensure(!data.packages.some((p) => refOf(p) === refOf(entry)), refOf(entry) + ' is immutable')
     data.packages.push(entry)
     ensure(data.packages.length <= 512 && Buffer.byteLength(pretty(data)) <= MAX_BYTES, 'Registry full')
@@ -114,37 +133,88 @@ async function retrieve(base, source, file) {
   return Buffer.concat(chunks)
 }
 
-export async function openCatalog(policyPath) {
+// An exact lock limits the required sources and blobs. Cache entries are
+// untrusted, including on a second read. Check signatures against today's policy.
+export async function openCatalog(policyPath, lock, cacheDir) {
   const base = dirname(resolve(policyPath))
   const policy = validatePolicy(await read(policyPath))
   const packages = new Map()
+  const wanted = new Map(),
+    proofs = new Map()
+  if (lock)
+    for (const [req, pin] of Object.entries(lock.selections)) {
+      ensure(/^[0-9a-f]{64}$/.test(pin.sha256), 'Invalid lock digest')
+      const ref = req.split('@')[0] + '@' + pin.version
+      wanted.set(ref, pin.sha256)
+    }
   for (const [namespace, source] of Object.entries(policy.sources)) {
-    const key = createPublicKey(await readFile(resolve(base, source.publicKey)))
-    ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
+    const selected = [...wanted.keys()].filter((ref) => ref.startsWith(namespace + '/'))
+    if (lock && !selected.length) continue
+    ensure(
+      !source.expires || Date.parse(source.expires) > Date.now(),
+      'Expired publisher trust: ' + namespace,
+    )
+    const keys = await Promise.all(
+      [source.publicKey, ...(source.previousKeys || [])].map(async (path) => {
+        const key = createPublicKey(await readFile(resolve(base, path)))
+        ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
+        return key
+      }),
+    )
+    function accept(entry, bytes, expected) {
+      verifyAny(entry, namespace, keys)
+      const ref = refOf(entry)
+      ensure(!expected || expected === ref, 'Cache label mismatch')
+      ensure(!packages.has(ref), 'Duplicate ' + ref)
+      ensure(!source.revoked?.includes(entry.sha256), 'Revoked release ' + ref)
+      ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)
+      if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
+      const m = validateManifest(parse(bytes, ref))
+      ensure(refOf(m) === ref, 'Mislabeled package ' + ref)
+      packages.set(ref, { manifest: m, sha256: entry.sha256 })
+      proofs.set(ref, { entry, bytes: bytes.toString('base64') })
+    }
+    if (lock && cacheDir) {
+      for (const ref of selected) {
+        const cached = await optional(resolve(cacheDir, wanted.get(ref) + '.json'), null)
+        if (cached) accept(cached.entry, Buffer.from(cached.bytes, 'base64'), ref)
+      }
+      if (selected.every((ref) => packages.has(ref))) continue
+    }
     const get = (file) => retrieve(base, source, file)
     const index = parse(await get('index.json'), namespace)
     ensure(
       index.apiVersion === 'orgkit/v1' && Array.isArray(index.packages) && index.packages.length <= 512,
       'Invalid index for ' + namespace,
     )
+    const seen = new Set()
     for (const entry of index.packages) {
-      verifyRelease(entry, namespace, key)
-      const { sha256 } = entry
-      ensure(!packages.has(refOf(entry)), 'Duplicate ' + refOf(entry))
-      const bytes = await get(sha256 + '.json')
-      ensure(sha(bytes) === sha256, 'Digest mismatch for ' + refOf(entry))
-      const m = validateManifest(parse(bytes, refOf(entry)))
-      ensure(refOf(m) === refOf(entry), 'Mislabeled package ' + refOf(entry))
-      packages.set(refOf(entry), { manifest: m, sha256 })
+      const ref = refOf(entry)
+      if (lock && !wanted.has(ref)) continue
+      ensure(!seen.has(ref), 'Duplicate ' + ref)
+      seen.add(ref)
+      if (packages.has(ref)) continue
+      verifyAny(entry, namespace, keys)
+      if (source.revoked?.includes(entry.sha256) && !lock) continue
+      accept(entry, await get(entry.sha256 + '.json'))
     }
   }
-  return { policy, base, packages }
+  for (const ref of wanted.keys()) ensure(packages.has(ref), 'Missing locked release ' + ref)
+  return { policy, base, packages, proofs }
 }
-export function resolver(catalog, locked) {
+export async function cacheSelections(catalog, lock, dir) {
+  for (const [req, pin] of Object.entries(lock.selections)) {
+    const ref = req.split('@')[0] + '@' + pin.version
+    const proof = catalog.proofs.get(ref)
+    ensure(proof && pin.sha256 === proof.entry.sha256, 'Unknown selection ' + ref)
+    await write(resolve(dir, pin.sha256 + '.json'), proof)
+  }
+}
+export function resolver(catalog, locked, preferred) {
   const selections = {}
   function select(ref) {
     const [name, range] = ref.split('@')
-    const pinned = locked?.selections?.[ref]
+    const pinned = (locked || preferred)?.selections?.[ref]
     if (locked) ensure(pinned, 'No lock entry for ' + ref)
     const versions = Array.from(catalog.packages.values())
       .filter((p) => p.manifest.name === name)

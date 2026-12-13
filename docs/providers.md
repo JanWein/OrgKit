@@ -16,7 +16,8 @@ Every request has `apiVersion` equal to `orgkit/provider-v1`, `op`, expanded nod
 | --- | --- | --- |
 | `apply` | `previousVersion` (string or null), validated `inputs` and resolved `dependencies` keyed by requirement | `outputs` object with every declared port and no additional ports, optional `summary` string |
 | `status` | None | `healthy` boolean and optional `summary` string |
-| `invoke` | `port`, `action` and validated `input` | `output` conforming to the action output schema |
+| `invoke` | `port`, `action` and validated `input`. Workflow requests also have a stable `delivery` ID for deduplication. | `output` conforming to the action output schema |
+| `snapshot` | `port` and exact `contract` for a permitted transfer | `snapshot` conforming to the capability schema. A receiving `apply` accepts `migration` containing the same port, contract and snapshot. |
 | `destroy` | None | No fields required |
 
 An example request for the inline contact implementation follows.
@@ -94,4 +95,4 @@ Set those variables in the execution environment. The adapter receives `ORGKIT_S
 
 The [Node SDK](../sdk/provider.mjs) exports `runProvider` and the [Python module](../sdk/orgkit_provider.py) exports `run_provider`. Both dispatch lifecycle handlers and nested action handlers. See [working examples in both languages](../tests/developer.test.js). Bundle dependencies or install them separately under operator control. The signed entry alone does not pin imports.
 
-Run `node bin/orgkit.js verify examples/team.json --state .orgkit/verification` after a fresh `demo`. Supply a **new directory** each time. This exercises two applications with a lock, checks health, then tears down twice. Optional `--cases actions.json` takes an array such as `[{"id":"export","port":"file","action":"summary","input":{}}]`. Use disposable infrastructure and test credentials. Real provider operations, including destroy, run during verification.
+Run `node bin/orgkit.js verify examples/team.json --state .orgkit/verification` after a fresh `demo`. Supply a **new directory** each time. This checks repeated application, stable outputs, additional events, health and repeated teardown. Optional `--cases actions.json` takes an array such as `[{"id":"export","port":"file","action":"summary","input":{},"expected":{"file":"contacts.csv","rows":3},"repeat":true}]`. Every case needs an expected result. The verifier also runs signed action examples for granted read operations. Use disposable infrastructure and test credentials. Real provider operations, including destroy, run during verification. See [behavioral checks](preview.md#check-behavior).

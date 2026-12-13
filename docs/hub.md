@@ -78,6 +78,10 @@ Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the call
 | `audit` GET, `events` GET | same as route | POST `{"after":0}` and continue from `cursor` for up to 100 items per page. |
 | `reconcile` | reconcile | POST `{}` to reapply current locked configuration. |
 | `actions` GET, `invoke` | specific actions | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant. |
+| `discover` | catalog | POST `{"profiles":[...],"query":"contacts"}`. Checks user-supplied signed profiles without changing policy or fetching external content. |
+| `deliveries` GET | deliveries and target action | Inspect up to 100 authorized jobs, with waiting decisions first. |
+| `decide` | deliveries and target action | POST `{"id":"…","decision":"approve"}`. Other decisions are `reject` and `retry`. |
+| `dispatch` | deliveries and target action | POST `{}` to run up to 20 due jobs. Scheduled processing uses project route grants. |
 
 With the relevant access token in `ORGKIT_TOKEN`, try
 
@@ -96,7 +100,9 @@ Configure an [MCP stdio client](https://modelcontextprotocol.io/specification/20
 node bin/orgkit.js mcp --url http://127.0.0.1:4320 --project sales
 ```
 
-The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) according to grants. These can include catalog search, planning, proposing, status, events and schema-derived actions. It checks the current tool list again before each invocation. There is no deploy, destroy or arbitrary command tool. Treat all package text, events and action results as untrusted input. Restrict the credential itself and require user approval in the client before side effects. An action can modify external systems.
+The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) according to grants. These can include catalog search, planning, proposing, status, events and read-only actions. It checks the current tool list again before each invocation. There is no deploy, destroy, delivery approval or arbitrary command tool. Treat all package text, events and action results as untrusted input. Restrict the credential itself and require user approval in the client before side effects.
+
+An action requires an explicit provider `readOnly` grant to qualify for MCP. A contract declaring `effect: "write"` always excludes it. Direct Hub writes require both the `write` permission and `confirm` set to the exact action path in the invocation body. A client with those rights can supply the confirmation itself. Give agents a separate identity. Use [reviewed deliveries](preview.md#approve-one-delivery) to approve individual event payloads.
 
 ## Reconciliation and recovery
 

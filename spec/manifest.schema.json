@@ -74,6 +74,23 @@
               },
               "output": {
                 "$ref": "#/$defs/valueSchema"
+              },
+              "effect": {
+                "enum": ["read", "write"]
+              },
+              "examples": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "input": true,
+                    "expected": true,
+                    "repeat": { "type": "boolean" }
+                  },
+                  "required": ["input", "expected"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": ["description", "input", "output"],
@@ -269,6 +286,65 @@
           "additionalProperties": {
             "$ref": "#/$defs/link"
           }
+        },
+        "moves": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}(/[a-z][a-z0-9-]{0,47}){0,23}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}(/[a-z][a-z0-9-]{0,47}){0,23}$"
+          },
+          "maxProperties": 100
+        },
+        "workflows": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "maxProperties": 50,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}(\\.[a-z][a-z0-9-]{0,47}){2}$"
+              },
+              "invoke": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}(\\.[a-z][a-z0-9-]{0,47}){2}$"
+              },
+              "approval": {
+                "type": "boolean"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              },
+              "when": {
+                "type": "object",
+                "maxProperties": 20
+              },
+              "map": {
+                "type": "object",
+                "maxProperties": 50,
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                }
+              }
+            },
+            "required": ["on", "invoke"],
+            "additionalProperties": false
+          }
         }
       },
       "required": ["apiVersion", "name", "version", "title", "kind", "nodes"],
@@ -311,6 +387,10 @@
           },
           "required": ["x", "y"],
           "additionalProperties": false
+        },
+        "transfer": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
         }
       },
       "required": ["use"],

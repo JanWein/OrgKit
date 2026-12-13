@@ -9,8 +9,14 @@ import { workerSchema } from './config.js'
 
 async function checkRequest(file, grant, message) {
   const { request: r, provider, packageDigest, contracts } = message
+  if (grant.releases) ensure(grant.releases.includes(packageDigest), 'Worker component release denied')
   if (r.op === 'destroy' || r.op === 'status') return
-  const catalog = await openCatalog(file)
+  const selections = Object.fromEntries(
+    Object.entries({ ...contracts, [r.package + '@' + r.version]: packageDigest }).map(
+      ([ref, sha256]) => [ref, { version: ref.split('@')[1], sha256 }],
+    ),
+  )
+  const catalog = await openCatalog(file, { selections })
   const record = catalog.packages.get(r.package + '@' + r.version)
   ensure(
     record?.sha256 === packageDigest && record?.manifest.provider === provider,
@@ -24,6 +30,15 @@ async function checkRequest(file, grant, message) {
       'Worker contract mismatch',
     )
     return cap.manifest
+  }
+  if (r.op === 'snapshot' || r.migration) {
+    const data = r.migration || r
+    ensure(
+      m.provides?.[data.port] === data.contract && grant.migrate?.includes(data.contract),
+      'Worker migration denied',
+    )
+    if (r.op === 'snapshot') return
+    conform(contract(data.contract).schema, data.snapshot, 'Migration snapshot')
   }
   if (r.op === 'invoke') {
     const cap = contract(m.provides?.[r.port])
@@ -41,6 +56,11 @@ async function checkRequest(file, grant, message) {
   for (const [slot, ref] of Object.entries(m.requires || {})) {
     const bound = message.bindings?.[slot]
     ensure(bound && compatible(ref, bound), 'Worker incompatible dependency ' + slot)
+    if (grant.flows)
+      ensure(
+        grant.flows.some((ref) => compatible(ref, bound)),
+        'Worker data flow denied',
+      )
     conform(contract(bound).schema, r.dependencies[slot], slot)
   }
 }
@@ -72,8 +92,9 @@ export async function worker(file) {
       'Invalid worker request',
     )
     const fields = {
-      apply: ['previousVersion', 'inputs', 'dependencies'],
-      invoke: ['port', 'action', 'input'],
+      apply: ['previousVersion', 'inputs', 'dependencies', 'migration'],
+      snapshot: ['port', 'contract'],
+      invoke: ['port', 'action', 'input', 'delivery'],
       destroy: [],
       status: [],
     }

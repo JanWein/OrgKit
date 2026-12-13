@@ -57,6 +57,10 @@ export function validateManifest(m) {
     for (const op of Object.values(m.actions || {})) {
       compile(op.input)
       compile(op.output)
+      for (const example of op.examples || []) {
+        conform(op.input, example.input, 'Contract example input')
+        conform(op.output, example.expected, 'Contract example expectation')
+      }
     }
     for (const schema of Object.values(m.events || {})) compile(schema)
   } else {

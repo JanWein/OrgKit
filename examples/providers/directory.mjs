@@ -27,6 +27,12 @@ function selectContacts() {
     }
     if (version === '1.1.0' && level < 2)
       db.exec('CREATE INDEX by_region ON contacts(region); PRAGMA user_version=2')
+    if (request.migration) {
+      db.exec('DELETE FROM contacts')
+      const insert = db.prepare('INSERT INTO contacts VALUES (?,?,?,?,?)')
+      for (const row of request.migration.snapshot)
+        insert.run(row.id, row.name, row.email, row.stage, row.region)
+    }
     const rows = db
       .prepare("SELECT id,name,email,stage,region FROM contacts WHERE ?='All' OR region=? ORDER BY id")
       .all(inputs.region, inputs.region)
@@ -38,6 +44,16 @@ function selectContacts() {
 }
 function handle() {
   const snapshot = 'contacts.json'
+  if (op === 'snapshot' && request.package === 'atlas/sqlite-crm') {
+    const db = new DatabaseSync('crm.sqlite', { readOnly: true })
+    try {
+      return {
+        snapshot: db.prepare('SELECT id,name,email,stage,region FROM contacts ORDER BY id').all(),
+      }
+    } finally {
+      db.close()
+    }
+  }
   if (op === 'destroy') {
     for (const file of [snapshot, snapshot + '.tmp', 'crm.sqlite', 'crm.sqlite-journal'])
       rmSync(file, { force: true })

@@ -7,7 +7,7 @@ class PublicError(Exception):
     """Report a safe message to the operator."""
 
 
-def dispatch(request, *, apply, status, destroy, actions=None):
+def dispatch(request, *, apply, status, destroy, actions=None, snapshot=None):
     if request.get("apiVersion") != "orgkit/provider-v1":
         raise PublicError("Unsupported request version")
     op = request["op"]
@@ -16,6 +16,11 @@ def dispatch(request, *, apply, status, destroy, actions=None):
         if handler is None:
             raise PublicError("Unknown action")
         return {"ok": True, "output": handler(request)}
+    if op == "snapshot" and snapshot:
+        result = snapshot(request)
+        if not isinstance(result, dict) or "snapshot" not in result:
+            raise PublicError("Missing snapshot")
+        return {**result, "ok": True}
     if op not in ("apply", "status", "destroy"):
         raise PublicError("Unknown operation")
     reply = {"apply": apply, "status": status, "destroy": destroy}[op](request) or {}

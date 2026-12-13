@@ -1,18 +1,23 @@
 import { mkdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import { dirname, resolve } from 'node:path'
 import { digest, ensure, exclusive, read } from './io.js'
 import { hubSchema, identityVerifier } from './identity.js'
 import { ledger } from './ledger.js'
 import { listen, jsonBody } from './http.js'
-import { openCatalog } from './registry.js'
+import { openCatalog, cacheSelections } from './registry.js'
 import { validatePolicy, validateManifest } from './schema.js'
 import { compose } from './compose.js'
 import { runtime } from './runtime.js'
 import { asset } from './studio.js'
+import { jobs, allowRoutes } from './workflows.js'
+import { inspectDirectory, publicCatalog } from './ecosystem.js'
 
 const permissions = {
   workspace: 'catalog',
+  discover: 'catalog',
   check: 'plan',
   plan: 'plan',
   apply: 'deploy',
@@ -26,15 +31,13 @@ const permissions = {
   actions: 'actions',
   invoke: 'actions',
   reject: 'deploy',
+  deliveries: 'deliveries',
+  decide: 'deliveries',
+  dispatch: 'deliveries',
 }
 const actionKey = ({ id, port, action }) => [id, port, action].join('.')
 const allowed = (scope, role) =>
   role === 'actions' ? scope.actions.length > 0 : scope.permissions.includes(role)
-const publicCatalog = (catalog) =>
-  [...catalog.packages.values()].map(({ manifest, sha256 }) => {
-    const { content, ...descriptor } = manifest
-    return { manifest: descriptor, sha256 }
-  })
 
 function projectService(project, options, base, storage, log) {
   const policy = resolve(base, options.policy),
@@ -43,17 +46,18 @@ function projectService(project, options, base, storage, log) {
   const tickets = new Map()
   const current = () => log.latest(project)
   const serial = (fn) => exclusive(resolve(state, 'control.lock'), fn)
-  async function load(offline = false) {
+  const cache = resolve(state, 'verified')
+  async function load(offline = false, lock) {
     const catalog = offline
       ? { base: dirname(policy), policy: validatePolicy(await read(policy)) }
-      : await openCatalog(policy)
+      : await openCatalog(policy, lock, cache)
     if (!options.trustedLocal)
       for (const grant of Object.values(catalog.policy.providers))
         ensure(
           ['remote', 'wasm'].includes(grant.runner),
           'This project prohibits native adapters. Use remote workers or Wasm.',
         )
-    return { catalog, engine: runtime(catalog, state) }
+    return { catalog, engine: runtime(catalog, state, current()?.body?.workflows || []) }
   }
   async function audit(actor, op, target, fn) {
     const started = Date.now()
@@ -73,8 +77,9 @@ function projectService(project, options, base, storage, log) {
         ensure(!log.paused(project), 'Automatic reconciliation paused. Review and apply a revision.')
         const desired = current()?.body
         ensure(desired, 'No active deployment')
-        const { catalog, engine } = await load()
+        const { catalog, engine } = await load(false, desired.lock)
         const plan = await compose(catalog, desired.root, desired.inputs, desired.lock)
+        allowRoutes(plan.workflows, options.routes)
         const result = await engine.apply(plan)
         return { resources: result.resources.map(({ id, status }) => ({ id, status })) }
       }),
@@ -88,7 +93,15 @@ function projectService(project, options, base, storage, log) {
     const previous = current()
     const revision = previous?.n || 0
     const destroy = data.destroy === true
-    const { catalog, engine } = await load(destroy)
+    if (data.revision !== undefined)
+      ensure(
+        allowed(scope, 'history') && Number.isSafeInteger(data.revision),
+        'History permission and revision number required',
+      )
+    const { catalog, engine } = await load(
+      destroy,
+      data.revision !== undefined ? log.latest(project, data.revision)?.body?.lock : data.lock,
+    )
     let desired, preview
     if (destroy) {
       ensure(allowed(scope, 'destroy'), 'Destroy permission required')
@@ -100,17 +113,26 @@ function projectService(project, options, base, storage, log) {
     } else {
       let { root, inputs = {}, lock } = data
       if (data.revision !== undefined) {
-        ensure(
-          allowed(scope, 'history') && Number.isSafeInteger(data.revision),
-          'History permission and revision number required',
-        )
         const historic = log.latest(project, data.revision)?.body
         ensure(historic, 'Unknown or retired revision')
         ;({ root, inputs, lock } = historic)
       }
-      const plan = await compose(catalog, root, inputs, lock)
+      const plan = await compose(
+        catalog,
+        root,
+        inputs,
+        lock,
+        data.upgrade ? undefined : previous?.body?.lock,
+      )
+      allowRoutes(plan.workflows, options.routes)
       preview = await engine.plan(plan)
-      desired = { root, inputs, lock: plan.lock }
+      preview.upgrades = Object.entries(plan.lock.selections).flatMap(([request, pin]) => {
+        const old = previous?.body?.lock.selections[request]
+        return old && old.version !== pin.version
+          ? [{ request, from: old.version, to: pin.version }]
+          : []
+      })
+      desired = { root, inputs, lock: plan.lock, workflows: plan.workflows }
     }
     const token = randomUUID(),
       expires = Date.now() + 5 * 60000
@@ -156,7 +178,7 @@ function projectService(project, options, base, storage, log) {
         ensure(digest(data.root) === digest(desired?.root), 'Blueprint changed after review')
       if (data.inputs !== undefined)
         ensure(digest(data.inputs) === digest(desired?.inputs), 'Inputs changed after review')
-      const { catalog, engine } = await load(destroy)
+      const { catalog, engine } = await load(destroy, desired?.lock)
       ensure(ticket.policy === digest(catalog.policy), 'Project policy changed after review')
       const prune = data.prune === true
       if (destroy) {
@@ -170,6 +192,7 @@ function projectService(project, options, base, storage, log) {
       const plan = destroy ? null : await compose(catalog, desired.root, desired.inputs, desired.lock)
       if (plan)
         ensure((await engine.plan(plan)).review === ticket.review, 'Deployment changed. Review again.')
+      if (plan) await cacheSelections(catalog, plan.lock, cache)
       ensure(
         tickets.get(data.review) === ticket && ticket.expires > Date.now(),
         'Proposal expired or was rejected',
@@ -186,8 +209,42 @@ function projectService(project, options, base, storage, log) {
       })
     })
   }
+  async function dispatch(actor, scope, route, data) {
+    return serial(async () => {
+      const active = current()?.body
+      const queue = jobs(state)
+      try {
+        if (route === 'deliveries') return queue.list(scope)
+        const rules = active?.workflows || []
+        if (route === 'decide')
+          return await audit(
+            actor,
+            data.decision === 'approve' ? 'approveDelivery' : 'deliveryDecision',
+            String(data.id).slice(0, 64),
+            () => queue.decide(data.id, data.decision, actor, scope, rules),
+          )
+        ensure(active && !log.paused(project), 'No active workflow deployment')
+        allowRoutes(rules, options.routes)
+        const { engine } = await load(false, active.lock)
+        return await queue.deliver(
+          rules,
+          engine,
+          (id, status) => log.audit(project, actor, 'delivery', status, 0, id),
+          scope,
+        )
+      } finally {
+        queue.close()
+      }
+    })
+  }
   async function handle(actor, scope, route, data) {
     switch (route) {
+      case 'discover':
+        return inspectDirectory(data.profiles, data.query)
+      case 'deliveries':
+      case 'dispatch':
+      case 'decide':
+        return dispatch(actor, scope, route, data)
       case 'workspace': {
         const { catalog } = await load()
         const previous = current()
@@ -201,6 +258,7 @@ function projectService(project, options, base, storage, log) {
           permissions: scope.permissions,
           dualControl: options.dualControl,
           revision: previous?.n || 0,
+          lock: previous?.body?.lock,
           inputs: previous?.body?.inputs || {},
           canInvoke: scope.actions.length > 0,
         }
@@ -249,7 +307,7 @@ function projectService(project, options, base, storage, log) {
       case 'status':
         return (await load(true)).engine.status()
       case 'actions':
-        return (await (await load()).engine.actions()).filter((op) =>
+        return (await (await load(false, current()?.body?.lock)).engine.actions()).filter((op) =>
           scope.actions.includes(actionKey(op)),
         )
       case 'invoke': {
@@ -258,11 +316,27 @@ function projectService(project, options, base, storage, log) {
             scope.actions.includes(actionKey(data)),
           'Action denied',
         )
-        return audit(actor, 'invoke', actionKey(data), async () => ({
-          output: await (await load()).engine.invoke(data.id, data.port, data.action, data.input),
-        }))
+        return serial(() =>
+          audit(actor, 'invoke', actionKey(data), async () => {
+            ensure(!log.paused(project), 'Project paused')
+            const { engine } = await load(false, current()?.body?.lock)
+            const operation = (await engine.actions()).find((op) => actionKey(op) === actionKey(data))
+            ensure(
+              operation?.effect === 'read' ||
+                (allowed(scope, 'write') && data.confirm === actionKey(data)),
+              'Write permission and explicit action confirmation required',
+            )
+            return { output: await engine.invoke(data.id, data.port, data.action, data.input) }
+          }),
+        )
       }
     }
+  }
+  const background = new Set()
+  function track(fn) {
+    const task = fn()
+    background.add(task)
+    task.finally(() => background.delete(task)).catch(() => {})
   }
   let timer,
     stopped = false,
@@ -270,36 +344,88 @@ function projectService(project, options, base, storage, log) {
   function schedule() {
     if (!options.reconcileSeconds || stopped) return
     timer = setTimeout(
-      async () => {
-        try {
-          if (current()?.body && !log.paused(project)) await reconcile('controller')
-          failures = 0
-        } catch {
-          failures = Math.min(failures + 1, 5)
-        }
-        schedule()
-      },
+      () =>
+        track(async () => {
+          try {
+            if (current()?.body && !log.paused(project)) await reconcile('controller')
+            failures = 0
+          } catch {
+            failures = Math.min(failures + 1, 5)
+          }
+          schedule()
+        }),
       options.reconcileSeconds * 1000 * 2 ** failures,
     )
     timer.unref()
   }
   schedule()
+  let deliveryTimer
+  function drain() {
+    if (stopped || !options.deliverySeconds) return
+    deliveryTimer = setTimeout(
+      () =>
+        track(async () => {
+          try {
+            if (!log.paused(project) && current()?.body?.workflows?.length)
+              await dispatch('controller', null, 'dispatch', {})
+          } catch {
+            if (!stopped) log.audit(project, 'controller', 'dispatch', 'failed')
+          }
+          drain()
+        }),
+      options.deliverySeconds * 1000,
+    )
+    deliveryTimer.unref()
+  }
+  drain()
   return {
     handle,
     stop() {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(deliveryTimer)
+      return [...background]
     },
   }
 }
 
-export async function hub(file) {
+// SQLite releases this local writer lock on process exit. Never put this
+// database on a network share or rely on it for cross-host election.
+async function acquire(storage, standby, signal, onWaiting) {
+  const db = new DatabaseSync(resolve(storage, 'leader.sqlite'))
+  try {
+    db.exec('PRAGMA busy_timeout=0')
+    for (;;) {
+      signal?.throwIfAborted()
+      try {
+        db.exec('BEGIN EXCLUSIVE')
+        return db
+      } catch (e) {
+        if (e.errcode !== 5) throw e
+        ensure(standby, 'Another Hub is active for this storage')
+        onWaiting?.()
+        await delay(500, undefined, { signal })
+      }
+    }
+  } catch (e) {
+    db.close()
+    throw e
+  }
+}
+export async function hub(file, { standby = false, signal, onWaiting } = {}) {
   const config = hubSchema.parse(await read(file))
   const base = dirname(resolve(file))
   const authenticate = await identityVerifier(config, base)
   const storage = resolve(base, config.storage)
   await mkdir(storage, { recursive: true, mode: 0o700 })
-  const log = ledger(resolve(storage, 'control.sqlite'))
+  const leader = await acquire(storage, standby, signal, onWaiting)
+  let log
+  try {
+    log = ledger(resolve(storage, 'control.sqlite'))
+  } catch (e) {
+    leader.close()
+    throw e
+  }
   const projects = new Map(
     Object.entries(config.projects).map(([id, options]) => [
       id,
@@ -307,8 +433,13 @@ export async function hub(file) {
     ]),
   )
   const shutdown = () => {
-    for (const p of projects.values()) p.stop()
-    log.close()
+    const tasks = [...projects.values()].flatMap((p) => p.stop())
+    const finish = () => {
+      log.close()
+      leader.close()
+    }
+    if (tasks.length) Promise.allSettled(tasks).then(finish)
+    else finish()
   }
   try {
     const server = await listen({ ...config, base }, async (req, res, send) => {
@@ -341,6 +472,7 @@ export async function hub(file) {
           'metrics',
           'audit',
           'events',
+          'deliveries',
         ].includes(route)
       )
         return send(405, { error: 'POST required' })

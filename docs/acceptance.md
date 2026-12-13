@@ -25,6 +25,13 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 | Team governance | [Hub tests](../tests/hub.test.js) cover signed OAuth access tokens, project separation, reviewer permissions, rejection, stale reviews, restoration, audit, metrics and repair after restart. The browser test covers planner and operator sessions. |
 | Event consumption | [Event tests](../tests/events.test.js) reject malformed batches and exercise cursor pagination and source identity. |
 | Agent integration | [MCP test](../tests/mcp.test.js) connects the official client over stdio, discovers tools, plans, proposes and exercises the allowed action. |
+| Deployment evolution | [Evolution tests](../tests/evolution.test.js) check edits after nested renames, reversal, implementation swaps, protected storage, version selection, offline pins, key rotation and a schema-valid incorrect search. |
+| Independent offers | [Federation test](../tests/federation.test.js) stages and runs two signed bundles from distinct loopback services. A third policy controls trust, release pins and revocation. |
+| Delivery | [Workflow tests](../tests/workflows.test.js) exercise nested subscriptions, mapping, action denial, retries, rotation and duplicate suppression after a lost response. |
+| Recovery | [Stack test](../tests/stack.test.js) restores two stores and checks live queries. The Hub test also promotes a standby on the same host. |
+| Isolation | [Container test](../tests/container.js) runs a provider as a non-root user and checks interfaces and mounts on Linux in CI. |
 | Distribution quality | [CI](../.github/workflows/verify.yml) checks generated schemas, tests the release on Linux, packs the CLI and runs a deployment inside a read-only container. |
 
 The tests model independently maintained projects with separate keys and processes on one machine. They do not measure adoption by independent publishers, live SaaS tenant behavior, sustained production load, hostile multi-tenant isolation, high availability or disaster recovery. [Architecture decisions](architecture.md) describe those limits.
+
+The [pilot protocol](preview.md#independent-trial) separates reproducible in-house results from independent validation. Run `npm run benchmark` for a short four-project measurement. No service level follows from that run.

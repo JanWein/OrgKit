@@ -17,6 +17,7 @@ async function install(base, id, filename, packages, actions, policy) {
     sha256: sha(await readFile(resolve(base, filename))),
     packages,
     actions,
+    readOnly: actions,
   }
 }
 
@@ -38,8 +39,10 @@ export async function demo(base) {
         )
       }
     }
-    for (const adapter of ['directory', 'workflows'])
+    for (const adapter of ['directory', 'workflows', 'tasks'])
       await copyFile(resolve(examples, 'providers', adapter + '.mjs'), resolve(base, adapter + '.mjs'))
+    await install(base, 'north/tasks', 'tasks.mjs', ['north/inbox'], ['north/queue#open'], policy)
+    policy.providers['north/tasks'].readOnly = []
     await install(
       base,
       'atlas/directory',
@@ -56,6 +59,7 @@ export async function demo(base) {
       ['atlas/contacts#search', 'relay/table#summary'],
       policy,
     )
+    policy.providers['atlas/directory'].retainOnPrune = ['atlas/sqlite-crm']
     await write(file, policy)
     return { policy: file, created: true }
   })

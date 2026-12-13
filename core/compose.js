@@ -1,6 +1,7 @@
 import semver from 'semver'
 import { isDeepStrictEqual } from 'node:util'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
+import { treeDigest } from './artifacts.js'
 import { readFile } from 'node:fs/promises'
 import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
@@ -10,17 +11,41 @@ import { serviceURL, secret } from './http.js'
 export async function authorize(catalog, provider, name) {
   const grant = catalog.policy.providers[provider]
   ensure(grant?.packages.includes(name), 'Provider denied: ' + provider + ' for ' + name)
+  if (grant.origin) {
+    const source = catalog.policy.sources[grant.origin.namespace]
+    ensure(
+      source && (!source.expires || Date.parse(source.expires) > Date.now()),
+      'Untrusted or expired adapter source',
+    )
+    ensure(!source.revoked?.includes(grant.origin.release), 'Revoked adapter release')
+  }
   if (grant.runner === 'remote') {
     serviceURL(grant.endpoint)
     secret(grant.tokenEnv)
     return grant
   }
-  ensure(!grant.secrets || grant.runner !== 'wasm', 'Wasm providers cannot access secrets')
+  ensure(
+    !(grant.secrets || grant.secretFiles) || (grant.runner !== 'wasm' && !grant.container),
+    'Isolated providers cannot access secrets',
+  )
+  for (const name of Object.keys(grant.secretFiles || {}))
+    ensure(!Object.hasOwn(grant.secrets || {}, name), 'Duplicate secret alias')
   for (const name of Object.values(grant.secrets || {}))
     ensure(process.env[name], 'Missing adapter secret ' + name)
   const file = resolve(catalog.base, grant.file)
+  const secretFiles = Object.fromEntries(
+    Object.entries(grant.secretFiles || {}).map(([k, path]) => [k, resolve(catalog.base, path)]),
+  )
   ensure(sha(await readFile(file)) === grant.sha256, 'Provider digest mismatch: ' + provider)
-  return { ...grant, file }
+  if (grant.inventory) {
+    const inventoryRoot = resolve(catalog.base, grant.inventoryRoot)
+    ensure(
+      file.startsWith(inventoryRoot + sep) && (await treeDigest(inventoryRoot)) === grant.inventory,
+      'Provider inventory changed',
+    )
+    return { ...grant, file, inventoryRoot, secretFiles }
+  }
+  return { ...grant, file, secretFiles }
 }
 
 function resolveInputs(values = {}, parent) {
@@ -45,12 +70,14 @@ export function compatible(expected, actual) {
 
 // Locally authored roots and registry blueprints go through the same expansion.
 // An exported port is a reference to a leaf, so nesting adds no runtime proxy.
-export async function compose(catalog, root, inputs = {}, locked) {
+export async function compose(catalog, root, inputs = {}, locked, preferred) {
   validateManifest(root)
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
   inspect(inputs)
   ensure(inputs && typeof inputs === 'object' && !Array.isArray(inputs), 'Expected object inputs')
-  const { select, selections } = resolver(catalog, locked)
+  const { select, selections } = resolver(catalog, locked, preferred)
+  const moves = {},
+    workflows = []
   const steps = [],
     providers = {}
   const lock = { apiVersion: 'orgkit/lock-v1', root: digest({ root, inputs }), selections, providers }
@@ -82,8 +109,14 @@ export async function compose(catalog, root, inputs = {}, locked) {
 
     if (m.kind === 'Component') {
       const grant = await authorize(catalog, m.provider, m.name)
+      if (grant.releases)
+        ensure(grant.releases.includes(catalog.packages.get(ref).sha256), 'Component release denied')
       providers[m.provider] =
-        grant.runner === 'remote' ? digest([grant.endpoint, grant.sha256]) : grant.sha256
+        grant.runner === 'remote'
+          ? digest([grant.endpoint, grant.sha256])
+          : grant.inventory
+            ? digest([grant.sha256, grant.inventory, grant.container || null])
+            : grant.sha256
       steps.push({
         id,
         package: m.name,
@@ -120,11 +153,69 @@ export async function compose(catalog, root, inputs = {}, locked) {
         ...ancestors,
         ref,
       ])
+      if (node.transfer) {
+        const step = steps.find((s) => s.id === path)
+        ensure(step && step.provides[node.transfer], 'Transfer requires a concrete provided port')
+        step.transfer = node.transfer
+      }
       active.delete(key)
       done.set(key, outputs)
       return outputs
     }
     for (const key of Object.keys(m.nodes).sort()) await visit(key)
+    const prefix = id === '/' ? '' : id + '/'
+    for (const [to, from] of Object.entries(m.moves || {})) {
+      ensure(!moves[prefix + to] && to !== from, 'Ambiguous resource move')
+      moves[prefix + to] = prefix + from
+    }
+    for (const [name, rule] of Object.entries(m.workflows || {})) {
+      const endpoints = []
+      for (const [route, kind] of [
+        [rule.on, 'events'],
+        [rule.invoke, 'actions'],
+      ]) {
+        const [node, port, op] = route.split('.')
+        const bound = await lookup(node + '.' + port)
+        const cap = select(bound.contract)
+        ensure(Object.hasOwn(cap[kind] || {}, op), 'Unknown workflow port operation ' + route)
+        const step = steps.find((s) => s.id === bound.id)
+        if (kind === 'actions')
+          ensure(
+            catalog.policy.providers[step.provider].actions?.includes(cap.name + '#' + op),
+            'Provider action denied',
+          )
+        endpoints.push({
+          contract: bound.contract,
+          provider: step.provider,
+          package: step.package,
+          version: step.version,
+          adapter: providers[step.provider],
+          inputs: digest(step.inputs),
+        })
+      }
+      const source = select(endpoints[0].contract).events[rule.on.split('.')[2]]
+      const target = select(endpoints[1].contract).actions[rule.invoke.split('.')[2]].input
+      if (rule.map) {
+        ensure(source.type === 'object' && target.type === 'object', 'Workflow mapping requires objects')
+        for (const [to, from] of Object.entries(rule.map)) {
+          ensure(
+            source.properties?.[from] && target.properties?.[to]?.type === source.properties[from].type,
+            'Incompatible workflow mapping',
+          )
+        }
+        for (const key of target.required || [])
+          ensure(Object.hasOwn(rule.map, key), 'Missing workflow field ' + key)
+      } else ensure(source.type === target.type, 'Workflow event and action types differ')
+      for (const field of Object.keys(rule.when || {}))
+        ensure(source.properties?.[field], 'Unknown workflow condition ' + field)
+      workflows.push({
+        ...rule,
+        name: prefix + name,
+        on: prefix + rule.on,
+        invoke: prefix + rule.invoke,
+        endpoints,
+      })
+    }
     const outputs = {}
     for (const [port, link] of Object.entries(m.exports || {})) {
       const bound = await lookup(link)
@@ -133,11 +224,33 @@ export async function compose(catalog, root, inputs = {}, locked) {
         id + ' exports ' + port + ' as ' + provides[port] + ' but got ' + bound.contract,
       )
       outputs[port] = bound
+      if (id !== '/') {
+        const step = steps.find((s) => s.id === bound.id)
+        ;(step.aliases ??= []).unshift({ id, port, target: bound.port })
+      }
     }
     return outputs
   }
   const outputs = await expand(root, '/', inputs, {}, [])
+  const ids = new Set(steps.map((s) => s.id))
+  const sources = new Set()
+  for (const [to, from] of Object.entries(moves)) {
+    ensure(
+      ids.has(to) && !ids.has(from) && !sources.has(from),
+      'Invalid or ambiguous move ' + from + ' to ' + to,
+    )
+    sources.add(from)
+  }
+  for (const step of steps) {
+    const flows = catalog.policy.providers[step.provider].flows
+    for (const source of Object.values(step.bindings))
+      if (flows)
+        ensure(
+          flows.some((ref) => compatible(ref, source.contract)),
+          'Data flow denied ' + source.contract,
+        )
+  }
   if (locked)
     ensure(isDeepStrictEqual(lock, locked), 'Lock does not match resolved packages or providers')
-  return { steps, outputs, lock }
+  return { steps, outputs, lock, moves, workflows }
 }

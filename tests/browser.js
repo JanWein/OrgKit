@@ -7,6 +7,8 @@ import assert from 'node:assert/strict'
 import { serve } from '../core/studio.js'
 import { examples, demo } from '../core/setup.js'
 import { launch } from './team.js'
+import { profile } from '../core/ecosystem.js'
+import { write } from '../core/io.js'
 
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
@@ -50,6 +52,31 @@ try {
   await open()
   await page.getByText('Blueprint valid').waitFor()
   await shots('studio')
+  const details = resolve(base, 'details.json')
+  await write(details, {
+    owner: 'Atlas example',
+    namespace: 'atlas',
+    source: 'https://example.org/atlas',
+    license: 'MIT',
+    location: 'https://example.org/atlas',
+    expires: '2099-01-01T00:00:00Z',
+  })
+  const publisher = await profile(policy, details, resolve(base, 'keys/atlas.key'))
+  await click('3 verified sources')
+  await page.getByText('Compare independent publishers').click()
+  await page.getByLabel('Publisher directory').setInputFiles({
+    name: 'index.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify([publisher, { ...publisher, signature: 'invalid' }])),
+  })
+  await page.getByLabel('Search publisher offers').fill('atlas/contacts')
+  await page.getByText('3 matches · 1 invalid profile · No trust changes').waitFor()
+  await page.getByText('Source and fingerprint').first().click()
+  await page
+    .getByText(/SHA-256 [a-f0-9]{64}/)
+    .first()
+    .waitFor()
+  await click('Close')
   assert.equal(await page.locator('.react-flow__edge').count(), 3)
   await page.getByLabel('Lifecycle stage').selectOption({ label: 'Lead' })
   await click('Deploy')
@@ -104,7 +131,10 @@ try {
     ['/api/plan', 400],
   ])
   console.log('Studio passed desktop and mobile workflows')
-  const team = await launch(resolve(base, 'team'), { dualControl: true })
+  const team = await launch(resolve(base, 'team'), {
+    dualControl: true,
+    routes: { 'export.file.exported->inbox.queue.open': 'review' },
+  })
   try {
     await page.setViewportSize({ width: 1366, height: 840 })
     async function signIn(actor) {
@@ -149,6 +179,35 @@ try {
     await click('Review #1')
     await page.getByText('Review restoration').waitFor()
     await click('Close')
+    await signIn('planner')
+    await click('Add Task inbox')
+    await page.locator('[data-id="audience"] .node-head').click()
+    await page.getByLabel('Lifecycle stage').selectOption({ label: 'Customer' })
+    await page.locator('.project-name').click()
+    await click('Event workflows')
+    await page.locator('.flow-form input[name=name]').fill('followup')
+    await page.locator('.flow-form select[name=invoke]').selectOption('inbox.queue.open')
+    await shots('workflow')
+    await click('Add workflow')
+    await page.getByText('Blueprint valid').waitFor()
+    await click('Propose')
+    await click('Submit proposal')
+    await page.getByText(/Submitted for review/).waitFor()
+    await signIn('owner')
+    await click('Workspace operations')
+    await click('Proposals')
+    await click('planner · 5 resources')
+    await click('Approve deployment')
+    await page.getByText('Request completed').waitFor()
+    await click('Deliveries')
+    await page.getByText('followup · waiting').waitFor()
+    await shots('delivery')
+    await click('approve')
+    await page.getByText('Request completed').waitFor()
+    await click('Refresh activity')
+    await click('Process due deliveries')
+    await page.getByText('Request completed').waitFor()
+    assert.match(await page.locator('dialog pre').textContent(), /"done"/)
     assert.deepEqual(errors, [])
     assert.deepEqual(rejected, [
       ['/api/plan', 400],

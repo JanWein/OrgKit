@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { hubSchema } from '../core/identity.js'
+import { profileSchema } from '../core/ecosystem.js'
 import { registrySchema, workerSchema } from '../core/config.js'
 import { writeFile, readFile } from 'node:fs/promises'
 import { ensure, pretty } from '../core/io.js'
 for (const [name, schema] of Object.entries({
   hub: hubSchema,
+  publisher: profileSchema,
   registry: registrySchema,
   worker: workerSchema,
 })) {

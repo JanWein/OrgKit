@@ -7,3 +7,4 @@ docs
 spec/hub.schema.json
 spec/worker.schema.json
 spec/registry.schema.json
+spec/publisher.schema.json

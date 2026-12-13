@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
 import { readFile } from 'node:fs/promises'
 import { validateManifest, validatePolicy } from '../core/schema.js'
-import { openCatalog, keygen, publish } from '../core/registry.js'
+import { openCatalog, keygen, publish, cacheSelections } from '../core/registry.js'
 import { compose } from '../core/compose.js'
 import { runtime } from '../core/runtime.js'
 import { demo, examples, scaffold } from '../core/setup.js'
@@ -12,6 +12,8 @@ import { serve } from '../core/studio.js'
 import { registry, publishAdapter, fetchAdapter } from '../core/distribution.js'
 import { worker } from '../core/worker.js'
 import { client } from '../core/client.js'
+import { profile, discover, trust, bundle, install } from '../core/ecosystem.js'
+import { backup, restore } from '../core/artifacts.js'
 
 const help = `OrgKit • Enterprise as Code
   orgkit demo                              initialize three local demo registries
@@ -22,8 +24,15 @@ const help = `OrgKit • Enterprise as Code
   orgkit hash <file>                       SHA-256 for an operator policy
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
+  orgkit profile <details.json> --policy <file> --key <private.key>
+  orgkit discover <directory.json> [search]
+  orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>]
+  orgkit bundle <name> <version> <build-dir> <registry> --key <private.key> --provenance <file>
+  orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>]
+  orgkit backup <stores.json> <new-directory>
+  orgkit restore <snapshot> <new-directory> --review <backup-digest>
   orgkit worker <config.json>              run approved adapters on a separate host
-  orgkit hub <config.json>                 run authenticated projects and Studio
+  orgkit hub <config.json> [--standby]     run authenticated projects or await local failover
   orgkit init-stack <dir> [--port 4320]    generate registry, worker and Hub configs
   orgkit team <dir> [--port 4320]          start the local three-service demo
   orgkit api <operation> [body.json] --url <hub> --project <id> [--token-env <var>]
@@ -45,6 +54,7 @@ Options: --policy <file> (default .orgkit/policy.json)
          --state <dir>   (default deployment/ beside policy)
          --input <file>  root inputs for plan, lock, apply
          --locked <file> require a matching lock on plan or apply
+         --review <hash> approve a specific plan including a move or transfer
 `
 async function main() {
   const {
@@ -61,6 +71,8 @@ async function main() {
           'state',
           'input',
           'locked',
+          'review',
+          'provenance',
           'token-env',
           'url',
           'project',
@@ -69,6 +81,7 @@ async function main() {
       ),
       yes: { type: 'boolean' },
       prune: { type: 'boolean' },
+      standby: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -77,6 +90,20 @@ async function main() {
     return
   }
   switch (cmd) {
+    case 'profile':
+      return profile(v.policy, a, v.key)
+    case 'discover':
+      return discover(a, b)
+    case 'trust':
+      return trust(a, b, c, v.policy, v['token-env'])
+    case 'bundle':
+      return bundle(a, b, c, d, v.key, v['token-env'], v.provenance)
+    case 'install':
+      return install(v.policy, a, b, c, v.review)
+    case 'backup':
+      return backup(a, b)
+    case 'restore':
+      return restore(a, b, v.review)
     case 'init-stack':
     case 'team': {
       const { initStack, team } = await import('../core/stack.js')
@@ -108,7 +135,7 @@ async function main() {
       return fetchAdapter(v.policy || '.orgkit/policy.json', a, b)
     case 'hub': {
       const { hub } = await import('../core/hub.js')
-      const server = await hub(a)
+      const server = await hub(a, { standby: v.standby })
       console.log('OrgKit Hub listening on port ' + server.address().port)
       return
     }
@@ -155,7 +182,9 @@ async function main() {
     ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions'].includes(cmd),
     'Unknown command. Run orgkit --help',
   )
-  const catalog = await openCatalog(policy)
+  const locked = v.locked ? await read(v.locked) : undefined
+  const cache = resolve(state, 'verified')
+  const catalog = await openCatalog(policy, locked, cache)
   if (cmd === 'catalog')
     return [...catalog.packages.values()].filter(
       (p) => !a || JSON.stringify(p.manifest).toLowerCase().includes(a.toLowerCase()),
@@ -163,19 +192,15 @@ async function main() {
   const engine = runtime(catalog, state)
   if (cmd === 'actions') return engine.actions()
   if (cmd === 'invoke') return engine.invoke(a, b, c, await read(d))
-  const plan = await compose(
-    catalog,
-    await read(a),
-    v.input ? await read(v.input) : {},
-    v.locked ? await read(v.locked) : undefined,
-  )
+  const plan = await compose(catalog, await read(a), v.input ? await read(v.input) : {}, locked)
   if (cmd === 'lock') {
     ensure(b, 'Specify lock output path')
+    await cacheSelections(catalog, plan.lock, cache)
     await write(b, plan.lock)
     return plan.lock
   }
   if (cmd === 'plan') return engine.plan(plan)
-  return engine.apply(plan, { prune: v.prune })
+  return engine.apply(plan, { prune: v.prune, review: v.review })
 }
 try {
   const result = await main()

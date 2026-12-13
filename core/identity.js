@@ -19,6 +19,8 @@ const permission = z.enum([
   'reconcile',
   'history',
   'metrics',
+  'deliveries',
+  'write',
 ])
 const grants = z.strictObject({
   permissions: z.array(permission),
@@ -42,6 +44,8 @@ export const hubSchema = z.strictObject({
       trustedLocal: z.boolean().default(false),
       dualControl: z.boolean().default(false),
       reconcileSeconds: z.number().int().min(5).max(86400).optional(),
+      routes: z.record(z.string(), z.enum(['automatic', 'review'])).default({}),
+      deliverySeconds: z.number().int().min(1).max(86400).optional(),
     }),
   ),
   identities: z.record(

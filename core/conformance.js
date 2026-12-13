@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { compose } from './compose.js'
 import { ensure } from './io.js'
 import { openCatalog } from './registry.js'
@@ -14,20 +15,67 @@ export async function verify({ policy, root, inputs = {}, cases = [], directory 
   await mkdir(directory, { mode: 0o700 })
   const engine = runtime(catalog, directory)
   try {
-    await engine.apply(plan)
+    const first = await engine.apply(plan)
+    let before = await engine.events()
+    while (before.items.length) before = await engine.events(before.cursor)
     const preview = await engine.plan(pinned)
     ensure(
       preview.changes.every((r) => r.operation === 'check'),
       'Changed desired state on second application',
     )
-    await engine.apply(pinned)
+    const repeat = await engine.apply(pinned)
+    ensure(
+      isDeepStrictEqual(first.outputs, repeat.outputs),
+      'Outputs changed on identical reapplication',
+    )
+    ensure(
+      !(await engine.events(before.cursor)).items.length,
+      'Repeated apply emitted additional events',
+    )
     const health = await engine.status()
     ensure(
       health.every((r) => r.healthy),
       'Provider health check failed',
     )
-    for (const c of cases) await engine.invoke(c.id, c.port, c.action, c.input)
-    return { valid: true, steps: health.map((r) => r.id), actionsChecked: cases.length, lock: plan.lock }
+    const checks = []
+    for (const c of cases) {
+      ensure(Object.hasOwn(c, 'expected'), 'Behavioral verification requires an expected result')
+      const actual = await engine.invoke(c.id, c.port, c.action, c.input)
+      ensure(
+        isDeepStrictEqual(actual, c.expected),
+        'Unexpected result for ' + c.id + '.' + c.port + '.' + c.action,
+      )
+      if (c.repeat)
+        ensure(
+          isDeepStrictEqual(await engine.invoke(c.id, c.port, c.action, c.input), actual),
+          'Repeated result differs',
+        )
+      checks.push(c.id + '.' + c.port + '.' + c.action)
+    }
+    for (const op of await engine.actions()) {
+      if (!op.examples?.length) continue
+      ensure(op.effect === 'read', 'Grant readOnly before executing publisher examples')
+      for (const example of op.examples) {
+        const result = await engine.invoke(op.id, op.port, op.action, example.input)
+        ensure(
+          isDeepStrictEqual(result, example.expected),
+          'Contract example failed for ' + op.contract + '#' + op.action,
+        )
+        if (example.repeat)
+          ensure(
+            isDeepStrictEqual(await engine.invoke(op.id, op.port, op.action, example.input), result),
+            'Repeated contract result differs',
+          )
+        checks.push(op.contract + '#' + op.action)
+      }
+    }
+    return {
+      valid: true,
+      steps: health.map((r) => r.id),
+      actionsChecked: checks.length,
+      checks,
+      lock: plan.lock,
+    }
   } finally {
     await engine.destroy()
     ensure(

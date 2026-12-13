@@ -9,11 +9,44 @@ import { conform } from './schema.js'
 
 const remoteAddress = (grant) => (grant?.runner === 'remote' ? digest(grant.endpoint) : null)
 const resourceKey = (s) => digest([s.id, s.package, s.provider])
+const storageKey = (s) => s.localInstance || resourceKey({ ...s, id: s.storageId || s.id })
+function matchResource(plan, resources, s) {
+  const current = resources.find((r) => r.key === resourceKey(s))
+  const prior = plan.moves?.[s.id]
+  const from = prior && resources.find((r) => r.id === prior)
+  if (from)
+    ensure(
+      !current && from.provider === s.provider && from.package === s.package,
+      'Ambiguous or incompatible resource move',
+    )
+  return from || current
+}
+function transferSource(catalog, resources, s) {
+  if (!s.transfer) return
+  const old = resources.filter((r) => r.id === s.id && r.key !== resourceKey(s))
+  if (!old.length) return
+  const ref = s.provides[s.transfer]
+  ensure(
+    old.length === 1 &&
+      old[0].phase === 'ready' &&
+      old[0].provides[s.transfer] === ref &&
+      old[0].contracts[ref] === catalog.packages.get(ref).sha256,
+    'Incompatible migration source',
+  )
+  for (const r of [s, old[0]])
+    ensure(
+      catalog.policy.providers[r.provider]?.migrate?.includes(ref),
+      'Migration permission required for ' + ref,
+    )
+  return old[0]
+}
 const revision = (catalog, s) =>
   digest([
     s,
     catalog.packages.get(s.package + '@' + s.version).sha256,
     catalog.policy.providers[s.provider].sha256,
+    catalog.policy.providers[s.provider].inventory,
+    catalog.policy.providers[s.provider].container,
     remoteAddress(catalog.policy.providers[s.provider]),
     Object.values(s.provides).map((ref) => catalog.packages.get(ref).sha256),
   ])
@@ -21,8 +54,18 @@ function preview(catalog, plan, resources) {
   const current = new Map(resources.map((r) => [r.key, r]))
   const changed = new Set()
   const changes = plan.steps.map((s) => {
-    const before = current.get(resourceKey(s))
-    current.delete(resourceKey(s))
+    const before = matchResource(plan, resources, s)
+    const source = transferSource(catalog, resources, s)
+    if (source) current.delete(source.key)
+    if (before) current.delete(before.key)
+    if (before?.storageId || before?.id !== s.id) {
+      const storage = before ? storageKey(before) : resourceKey(s)
+      ensure(
+        !resources.some((r) => r !== before && storageKey(r) === storage),
+        'Storage identity collision',
+      )
+      ensure(!plan.steps.some((p) => p !== s && resourceKey(p) === storage), 'Move would reuse storage')
+    }
     const changedInput = Object.values(s.bindings).some((link) => changed.has(link.id))
     const update = before?.phase !== 'ready' || before.revision !== revision(catalog, s) || changedInput
     if (update) changed.add(s.id)
@@ -30,16 +73,35 @@ function preview(catalog, plan, resources) {
       id: s.id,
       package: s.package,
       version: s.version,
-      operation: !before ? 'create' : update ? 'update' : 'check',
+      ...(source
+        ? { from: source.package, retained: true }
+        : before && before.id !== s.id
+          ? { from: before.id }
+          : {}),
+      operation: source
+        ? 'transfer'
+        : before && before.id !== s.id
+          ? 'move'
+          : !before
+            ? 'create'
+            : update
+              ? 'update'
+              : 'check',
     }
   })
   const removed = [...current.values()].reverse()
   for (const r of removed)
-    changes.push({ id: r.id, package: r.package, version: r.version, operation: 'remove' })
-  return { changes, removed, review: digest([plan, resources]) }
+    changes.push({
+      id: r.id,
+      package: r.package,
+      version: r.version,
+      operation: 'remove',
+      retained: !!catalog.policy.providers[r.provider]?.retainOnPrune?.includes(r.package),
+    })
+  return { changes, removed, review: digest([plan, resources, changes]) }
 }
 
-export function runtime(catalog, directory) {
+export function runtime(catalog, directory, subscriptions) {
   const file = resolve(directory, 'state.json')
   async function load() {
     const state = await optional(file, { apiVersion: 'orgkit/state-v1', resources: [] })
@@ -52,6 +114,10 @@ export function runtime(catalog, directory) {
       ensure(
         r.key === resourceKey(r) && !seen.has(r.key),
         'Invalid or duplicate resource identity in state',
+      )
+      ensure(
+        r.localInstance === undefined || /^[a-f0-9]{64}$/.test(r.localInstance),
+        'Invalid local instance',
       )
       ensure(
         (r.remote?.address ?? null) === remoteAddress(catalog.policy.providers[r.provider]),
@@ -70,10 +136,15 @@ export function runtime(catalog, directory) {
   async function run(r, op, body = {}) {
     try {
       const grant = await authorize(catalog, r.provider, r.package)
+      if (grant.releases)
+        ensure(
+          grant.releases.includes(r.packageDigest ?? r.remote?.packageDigest),
+          'Component release denied',
+        )
       const payload = {
         apiVersion: 'orgkit/provider-v1',
         op,
-        id: r.id,
+        id: r.storageId || r.id,
         package: r.package,
         version: r.version,
         ...body,
@@ -96,7 +167,7 @@ export function runtime(catalog, directory) {
         ensure(result?.ok === true, 'Remote provider failed')
         return result
       }
-      const dir = resolve(directory, 'resources', r.key)
+      const dir = resolve(directory, 'resources', storageKey(r))
       await mkdir(dir, { recursive: true, mode: 0o700 })
       return await executeLocal(grant, payload, dir)
     } catch (e) {
@@ -106,10 +177,17 @@ export function runtime(catalog, directory) {
   async function checkRemovals(targets) {
     for (const r of targets) await authorize(catalog, r.provider, r.package)
   }
-  async function remove(resources, targets) {
+  async function retain(r) {
+    const file = resolve(directory, 'retained.json')
+    const archive = await optional(file, [])
+    if (!archive.some((entry) => digest(r) === digest(entry))) await write(file, [...archive, r])
+  }
+  async function remove(resources, targets, prune = false) {
     const removed = []
     for (const r of targets) {
-      await run(r, 'destroy')
+      if (prune && catalog.policy.providers[r.provider]?.retainOnPrune?.includes(r.package))
+        await retain(r)
+      else await run(r, 'destroy')
       resources.splice(resources.indexOf(r), 1)
       await save(resources)
       removed.push(r.id)
@@ -124,7 +202,12 @@ export function runtime(catalog, directory) {
       ensure(record && record.sha256 === r.contracts[contract], 'Unknown or changed contract')
       for (const [action, spec] of Object.entries(record.manifest.actions || {})) {
         if (grant.actions?.includes(record.manifest.name + '#' + action)) {
-          allowed.push({ id: r.id, port, contract, action, ...spec })
+          const grantRead =
+            spec.effect !== 'write' && grant.readOnly?.includes(record.manifest.name + '#' + action)
+          const operation = { contract, action, ...spec, effect: grantRead ? 'read' : 'write' }
+          allowed.push({ id: r.id, port, ...operation })
+          for (const a of r.aliases || [])
+            if (a.target === port) allowed.push({ id: a.id, port: a.port, ...operation })
         }
       }
     }
@@ -138,16 +221,29 @@ export function runtime(catalog, directory) {
     },
     apply(plan, { prune = false, review } = {}) {
       return serialized(async (resources) => {
+        ensure(!plan.workflows?.length || subscriptions, 'Deploy workflows through an authorized Hub')
         const proposed = preview(catalog, plan, resources)
+        if (proposed.changes.some((c) => ['move', 'transfer'].includes(c.operation)))
+          ensure(review, 'Migration requires reviewed approval')
         if (review) ensure(review === proposed.review, 'Deployment changed. Review the plan again.')
         ensure(prune || !proposed.removed.length, 'Removals require --prune after reviewing plan')
         await checkRemovals(proposed.removed)
         const outputs = new Map(),
           reports = [],
           ordered = []
+        const retired = await optional(resolve(directory, 'retained.json'), [])
         for (const s of plan.steps) {
           const key = resourceKey(s)
-          const existing = resources.find((r) => r.key === key)
+          const existing = matchResource(plan, resources, s)
+          const source = transferSource(catalog, resources, s)
+          let migration
+          if (source) {
+            const port = s.transfer,
+              contract = s.provides[port]
+            const { snapshot } = await run(source, 'snapshot', { port, contract })
+            conform(catalog.packages.get(contract).manifest.schema, snapshot, 'Migration snapshot')
+            migration = { port, contract, snapshot }
+          }
           const deps = Object.fromEntries(
             Object.entries(s.bindings).map(([k, b]) => [k, outputs.get(b.id)[b.port]]),
           )
@@ -156,7 +252,12 @@ export function runtime(catalog, directory) {
           const r = {
             key,
             id: s.id,
+            ...(s.aliases ? { aliases: s.aliases } : {}),
+            ...(existing && (existing.storageId || existing.id !== s.id)
+              ? { storageId: existing.storageId || existing.id }
+              : {}),
             package: s.package,
+            packageDigest: catalog.packages.get(s.package + '@' + s.version).sha256,
             provider: s.provider,
             version: s.version,
             previousVersion,
@@ -168,6 +269,9 @@ export function runtime(catalog, directory) {
             ),
           }
           const address = remoteAddress(catalog.policy.providers[s.provider])
+          if (!address && existing?.localInstance) r.localInstance = existing.localInstance
+          if (!address && !existing && retired.some((old) => storageKey(old) === key))
+            r.localInstance = digest([key, randomUUID()])
           if (address) {
             const bindings = Object.fromEntries(
               Object.entries(s.bindings).map(([k, b]) => [k, b.contract]),
@@ -186,7 +290,12 @@ export function runtime(catalog, directory) {
           else resources.push(r)
           // Journal before side effects so interrupted creates can be retried or destroyed.
           await save(resources)
-          const result = await run(r, 'apply', { previousVersion, inputs: s.inputs, dependencies: deps })
+          const result = await run(r, 'apply', {
+            previousVersion,
+            inputs: s.inputs,
+            dependencies: deps,
+            ...(migration ? { migration } : {}),
+          })
           const values = result.outputs
           ensure(
             values && typeof values === 'object' && !Array.isArray(values),
@@ -199,7 +308,19 @@ export function runtime(catalog, directory) {
             conform(catalog.packages.get(contract).manifest.schema, values[port], s.id + '.' + port)
           }
           if (result.events !== undefined && (!Array.isArray(result.events) || result.events.length))
-            (await import('./events.js')).emit(directory, catalog, r, result.events)
+            (await import('./events.js')).emit(directory, catalog, r, result.events, plan.workflows)
+          if (source) {
+            const copied = await run(r, 'snapshot', {
+              port: migration.port,
+              contract: migration.contract,
+            })
+            ensure(
+              digest(copied.snapshot) === digest(migration.snapshot),
+              'Migration verification failed',
+            )
+            await retain(source)
+            resources.splice(resources.indexOf(source), 1)
+          }
           r.phase = 'ready'
           delete r.previousVersion
           await save(resources)
@@ -210,11 +331,11 @@ export function runtime(catalog, directory) {
             status: r.phase,
             ...(r.remote
               ? { location: 'remote' }
-              : { directory: resolve(directory, 'resources', r.key) }),
+              : { directory: resolve(directory, 'resources', storageKey(r)) }),
             summary: result.summary,
           })
         }
-        await remove(resources, proposed.removed)
+        await remove(resources, proposed.removed, true)
         if (ordered.some((r, i) => r !== resources[i])) await save(ordered)
         return {
           resources: reports,
@@ -265,19 +386,35 @@ export function runtime(catalog, directory) {
         return available
       })
     },
-    invoke(id, port, action, input) {
+    invoke(id, port, action, input, delivery) {
       return serialized(async (resources) => {
-        const matches = resources.filter((r) => r.id === id)
+        const matches = resources.filter(
+          (r) => r.id === id || r.aliases?.some((a) => a.id === id && a.port === port),
+        )
         const r = matches[0]
         ensure(matches.length === 1 && r.phase === 'ready', 'Expected one ready resource at ' + id)
-        const spec = (await allowedActions(r)).find((op) => op.action === action && op.port === port)
+        const spec = (await allowedActions(r)).find(
+          (op) => op.id === id && op.action === action && op.port === port,
+        )
         ensure(spec, 'Action denied: ' + port + '.' + action)
         conform(spec.input, input, 'Action input')
-        const result = await run(r, 'invoke', { port, action, input })
+        const target = r.aliases?.find((a) => a.id === id && a.port === port)?.target || port
+        const result = await run(r, 'invoke', {
+          port: target,
+          action,
+          input,
+          ...(delivery ? { delivery } : {}),
+        })
         ensure(Object.hasOwn(result, 'output'), 'Missing action output')
         conform(spec.output, result.output, 'Action output')
         if (result.events !== undefined)
-          (await import('./events.js')).emit(directory, catalog, r, result.events)
+          (await import('./events.js')).emit(
+            directory,
+            catalog,
+            r,
+            result.events,
+            delivery ? [] : subscriptions,
+          )
         return result.output
       })
     },

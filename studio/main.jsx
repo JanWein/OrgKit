@@ -63,6 +63,201 @@ function Modal({ title, children, close, busy }) {
     </dialog>
   )
 }
+function DirectoryExplorer() {
+  const [results, setResults] = useState(null)
+  const [query, search] = useState('')
+  const [error, setError] = useState('')
+  async function load(file) {
+    if (!file) return
+    setError('')
+    setResults(null)
+    search('')
+    try {
+      if (file.size > 1024 * 1024) throw Error('Choose a directory smaller than 1 MiB.')
+      setResults(await api('discover', { profiles: JSON.parse(await file.text()) }))
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+  const found = results?.matches.filter((item) =>
+    [item.title, item.name, item.publisher.owner, ...item.offers]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  )
+  return (
+    <details className="publisher-directory">
+      <summary>Compare independent publishers</summary>
+      <p>
+        Choose a signed publisher profile or a JSON array of profiles. This checks signatures on this
+        server. Verify ownership separately before trusting a key.
+      </p>
+      <input
+        type="file"
+        aria-label="Publisher directory"
+        accept=".json,application/json"
+        onChange={(e) => load(e.target.files[0])}
+      />
+      {error && <p role="alert">{error}</p>}
+      {results && (
+        <>
+          <input
+            type="search"
+            aria-label="Search publisher offers"
+            placeholder="Search capabilities or publishers"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <p>
+            {found.length} {found.length === 1 ? 'match' : 'matches'} · {results.errors.length} invalid{' '}
+            {results.errors.length === 1 ? 'profile' : 'profiles'} · No trust changes
+          </p>
+          {results.errors.map((e) => (
+            <p key={e.index}>
+              Profile {e.index + 1} · {e.error}
+            </p>
+          ))}
+          {found.slice(0, 50).map(({ publisher: p, name, version, title, offers, requires }, i) => (
+            <article key={i}>
+              <strong>
+                {title} · {version}
+              </strong>
+              <span>
+                {name} · {p.owner} · {p.license}
+              </span>
+              <span>Provides {offers.join(', ') || 'no public ports'}</span>
+              <span>Requires {requires.join(', ') || 'no bindings'}</span>
+              <details>
+                <summary>Source and fingerprint</summary>
+                <div>{p.location}</div>
+                <div>{p.source}</div>
+                <div>{p.compatibility || 'No compatibility report supplied'}</div>
+                <div>Expires {p.expires}</div>
+                <code>SHA-256 {p.fingerprint}</code>
+              </details>
+            </article>
+          ))}
+          {found.length > 50 && <p>Showing the first 50 results. Refine your search to see more.</p>}
+        </>
+      )}
+    </details>
+  )
+}
+
+function WorkflowEditor({ root, catalog, edit, close }) {
+  const events = [],
+    actions = []
+  const [error, setError] = useState('')
+  for (const [id, node] of Object.entries(root.nodes)) {
+    const item = lookup(catalog, node.use)
+    for (const [port, request] of Object.entries(item?.provides || {})) {
+      const contract = lookup(catalog, request)
+      for (const event of Object.keys(contract?.events || {})) events.push(id + '.' + port + '.' + event)
+      for (const action of Object.keys(contract?.actions || {}))
+        actions.push(id + '.' + port + '.' + action)
+    }
+  }
+  function add(event) {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    if (
+      ['constructor', 'prototype'].includes(values.name) ||
+      Object.hasOwn(root.workflows || {}, values.name)
+    )
+      return setError('Choose a different workflow name.')
+    try {
+      const rule = {
+        on: values.on,
+        invoke: values.invoke,
+        approval: !!values.approval,
+        attempts: Number(values.attempts),
+      }
+      if (values.when) rule.when = JSON.parse(values.when)
+      if (values.map) rule.map = JSON.parse(values.map)
+      edit((next) => {
+        ;(next.workflows ??= {})[values.name] = rule
+      })
+      close()
+    } catch {
+      setError('Check your JSON fields.')
+    }
+  }
+  return (
+    <Modal title="Event workflows" close={close}>
+      <div className="body">
+        {Object.entries(root.workflows || {}).map(([name, rule]) => (
+          <section className="upgrade-panel" key={name}>
+            <strong>{name}</strong>
+            <small>
+              {rule.on} → {rule.invoke}
+            </small>
+            <button
+              className="link"
+              onClick={() =>
+                edit((next) => {
+                  delete next.workflows[name]
+                })
+              }
+            >
+              Remove workflow
+            </button>
+          </section>
+        ))}
+        {!events.length || !actions.length ? (
+          <p>
+            Add a component that emits events and one that provides actions. Try CSV export v2 and Task
+            inbox.
+          </p>
+        ) : (
+          <form onSubmit={add} className="flow-form">
+            <label>
+              Name
+              <input name="name" required pattern="[a-z][a-z0-9\x2d]{0,47}" placeholder="followup" />
+            </label>
+            <label>
+              When this event occurs
+              <select name="on">
+                {events.map((event) => (
+                  <option key={event}>{event}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Invoke this action
+              <select name="invoke">
+                {actions.map((action) => (
+                  <option key={action}>{action}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Match event fields (optional JSON)
+              <input name="when" placeholder='{"rows": 3}' />
+            </label>
+            <label>
+              Map input fields to event fields (optional JSON)
+              <input name="map" placeholder='{"file":"file","rows":"rows"}' />
+            </label>
+            <label>
+              Maximum attempts
+              <input name="attempts" type="number" min="1" max="10" defaultValue="3" required />
+            </label>
+            <label>
+              <input type="checkbox" name="approval" defaultChecked /> Require approval for every
+              delivery
+            </label>
+            <p>
+              Hub checks the project route policy during review. An empty mapping sends the full event
+              data.
+            </p>
+            {error && <p className="error">{error}</p>}
+            <button className="primary">Add workflow</button>
+          </form>
+        )}
+      </div>
+    </Modal>
+  )
+}
 function Code({ root, close, update }) {
   const [text, set] = useState(JSON.stringify(root, null, 2))
   const [error, setError] = useState('')
@@ -112,7 +307,16 @@ function validJSON(text) {
   }
 }
 function App({ data }) {
-  const { root: initial, catalog, sources, storage, draft } = data
+  const { root: initial, sources, storage, draft } = data
+  const [available, setAvailable] = useState(data.catalog)
+  const [activeLock, setLock] = useState(data.lock)
+  const [upgrade, setUpgrade] = useState(false)
+  const catalog = Object.assign(available.slice(), { pins: upgrade ? null : activeLock?.selections })
+  const updates = Object.entries(activeLock?.selections || {}).flatMap(([request, pin]) => {
+    const latest = lookup(available, request)
+    if (!latest || !semver.gt(latest.version, pin.version)) return []
+    return [{ request, active: pin.version, available: latest.version }]
+  })
   const [root, setRoot] = useState(draft || initial)
   const [inputs, setInputs] = useState(data.inputs || {})
   const can = (role) => !data.project || data.permissions.includes(role)
@@ -120,6 +324,11 @@ function App({ data }) {
   const [version, setVersion] = useState(data.revision)
   async function refresh() {
     const active = await api('workspace')
+    setAvailable(
+      active.packages.map((p) => p.manifest).sort((a, b) => semver.rcompare(a.version, b.version)),
+    )
+    setLock(active.lock)
+    setUpgrade(false)
     replace(active.root, true)
     setInputs(active.inputs || {})
     setVersion(active.revision)
@@ -201,7 +410,7 @@ function App({ data }) {
     }
     const timer = setTimeout(
       () =>
-        api('plan', { root, inputs })
+        api('plan', { root, inputs, upgrade })
           .then((p) => {
             if (!stopped) setPlan(p)
           })
@@ -214,7 +423,7 @@ function App({ data }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [root, storage, inputs])
+  }, [root, storage, inputs, upgrade, activeLock])
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(''), 3600)
@@ -297,7 +506,7 @@ function App({ data }) {
     setFailure('')
     try {
       if (propose) {
-        const proposal = await api('plan', { root, inputs, propose: true })
+        const proposal = await api('plan', { root, inputs, lock: plan.lock, propose: true })
         close()
         notify('Submitted for review until ' + new Date(proposal.expires).toLocaleTimeString())
         return
@@ -306,9 +515,12 @@ function App({ data }) {
         root,
         inputs,
         review: plan.review,
+        lock: plan.lock,
         prune: plan.changes.some((c) => c.operation === 'remove'),
       })
       setResults(result)
+      setLock(plan.lock)
+      setUpgrade(false)
       if (result.revision) setVersion(result.revision)
       show('result')
     } catch (e) {
@@ -355,6 +567,12 @@ function App({ data }) {
                   <SlidersHorizontal />
                   Blueprint settings
                 </button>
+                {data.project && (
+                  <button onClick={() => openMenu(() => show('workflows'))}>
+                    <Workflow />
+                    Event workflows
+                  </button>
+                )}
                 <button onClick={() => openMenu(() => upload.current.click())}>
                   <Upload />
                   Open JSON file
@@ -541,9 +759,13 @@ function App({ data }) {
           </form>
         </Modal>
       )}
+      {modal === 'workflows' && (
+        <WorkflowEditor root={root} catalog={catalog} edit={edit} close={close} />
+      )}
       {modal === 'sources' && (
         <Modal title="Verified sources" close={close}>
           <div className="body">
+            <DirectoryExplorer />
             <p>
               Each publisher has a separate signing key in your local policy. Select a release to inspect
               its manifest.
@@ -590,6 +812,31 @@ function App({ data }) {
       {modal === 'review' && (
         <Modal title="Review deployment" close={close} busy={busy}>
           <div className="body">
+            {updates.length > 0 && (
+              <section className="upgrade-panel">
+                <h3>Release updates</h3>
+                {updates.map((u) => (
+                  <div key={u.request}>
+                    <strong>{u.request.split('@')[0]}</strong>
+                    <small>
+                      Active {u.active} · Draft {plan?.lock.selections[u.request]?.version || '—'} ·
+                      Available {u.available}
+                    </small>
+                  </div>
+                ))}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={upgrade}
+                    onChange={(e) => {
+                      setPlan(null)
+                      setUpgrade(e.target.checked)
+                    }}
+                  />{' '}
+                  Upgrade compatible releases
+                </label>
+              </section>
+            )}
             {error ? (
               <div className="error">
                 <AlertTriangle />
@@ -613,6 +860,8 @@ function App({ data }) {
                       <b>{c.id}</b>
                       <small>
                         {c.package} · v{c.version}
+                        {c.from && ' · from ' + c.from}
+                        {c.retained && ' · previous data retained'}
                       </small>
                     </span>
                     <em className={c.operation}>{c.operation}</em>
@@ -624,7 +873,8 @@ function App({ data }) {
                 </details>
                 {hasRemoval && (
                   <p className="error">
-                    Removed resources will be destroyed, including their provider-managed data.
+                    Removing a resource can delete its data. Rows marked as retained keep their previous
+                    storage.
                   </p>
                 )}
               </>

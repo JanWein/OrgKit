@@ -14,8 +14,18 @@ export const registrySchema = z.strictObject({
   namespaces: z.record(
     identifier,
     z.union([
-      z.strictObject({ publicKey: text, public: z.literal(true), writeTokenEnv: env.optional() }),
-      z.strictObject({ publicKey: text, readTokenEnv: env, writeTokenEnv: env.optional() }),
+      z.strictObject({
+        publicKey: text,
+        previousKeys: z.array(text).optional(),
+        public: z.literal(true),
+        writeTokenEnv: env.optional(),
+      }),
+      z.strictObject({
+        publicKey: text,
+        previousKeys: z.array(text).optional(),
+        readTokenEnv: env,
+        writeTokenEnv: env.optional(),
+      }),
     ]),
   ),
 })

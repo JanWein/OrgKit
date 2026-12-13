@@ -134,6 +134,30 @@ test('controller repairs drift after restart with durable desired state and heal
   assert((await api('audit')).items.some((r) => r.actor === 'controller' && r.outcome === 'succeeded'))
 })
 
+test('one local writer with automatic standby promotion preserves deployed revisions', async (t) => {
+  const { base, stop } = await workspace(t)
+  const team = await launch(base)
+  stop(() => team.close())
+  const { root } = await team.owner('workspace')
+  await team.owner('apply', { review: (await team.owner('plan', { root })).review })
+  await assert.rejects(hub(team.file), /Another Hub/)
+  const controller = new AbortController()
+  const waiting = Promise.withResolvers()
+  const next = hub(team.file, {
+    standby: true,
+    signal: controller.signal,
+    onWaiting: () => waiting.resolve(),
+  })
+  stop(() => controller.abort())
+  await waiting.promise
+  await new Promise((ok) => team.server.close(ok))
+  const takeover = await next
+  stop(() => new Promise((ok) => takeover.close(ok)))
+  const api = client('http://127.0.0.1:' + takeover.address().port, 'sales', team.keys.owner)
+  assert.equal((await api('history')).revisions[0].n, 1)
+  assert.equal((await api('status')).filter((r) => r.healthy).length, 4)
+})
+
 test('OAuth access token verification checks issuer, audience, type, client, signature and expiration', async (t) => {
   const { base, stop } = await workspace(t)
   const team = await launch(base)

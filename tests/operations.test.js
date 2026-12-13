@@ -48,7 +48,7 @@ test('SQLite → segment → drafts and CSV, health, controlled actions, drift r
   )
   assert.deepEqual(
     (await engine.actions()).map((a) => a.id + '.' + a.action),
-    ['sales/crm.search', 'audience.search', 'export.summary'],
+    ['sales/crm.search', 'sales.search', 'audience.search', 'export.summary'],
   )
   await assert.rejects(engine.invoke('sales/crm', 'contacts', 'search', {}), /Action input/)
   catalog.policy.providers['atlas/directory'].actions = []

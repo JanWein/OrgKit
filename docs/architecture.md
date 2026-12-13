@@ -42,11 +42,11 @@ A requirement such as `atlas/contacts@^1.0.0` can be fulfilled by a database or 
 
 ### 2. Boundaries survive expansion
 
-A nested node exposes only named ports. Its children can consume declared parent requirements. The resolver follows each export to a concrete leaf and emits a topological execution order. This removes proxy processes but makes internal renames a lifecycle change. A future state-move mechanism needs explicit review and adapter cooperation.
+A nested node exposes only named ports. Its children can consume declared parent requirements. The resolver follows each export to a concrete leaf and emits a topological execution order. Stable aliases let a caller target an exported interface. A reviewed move preserves storage across internal renames. Changing implementations requires cooperation from both adapters and a matching contract.
 
 ### 3. Publication and execution have separate permissions
 
-The resolver verifies every registry entry against a key provisioned by the operator. [Ajv's schema security guidance](https://ajv.js.org/security.html) treats schemas as trusted inputs. The profile therefore excludes regexes, dynamic references and arbitrary external schemas and imposes size and depth limits. Authorized publishers still need review. A malicious authorized party can exhaust resources or misdescribe semantics.
+The resolver verifies each selected registry entry against a key provisioned by the operator. [Ajv's schema security guidance](https://ajv.js.org/security.html) treats schemas as trusted inputs. The profile therefore excludes regexes, dynamic references and arbitrary external schemas and imposes size and depth limits. Authorized publishers still need review. A malicious authorized party can exhaust resources or misdescribe semantics.
 
 A second decision binds a reviewed executable to particular packages. Unsigned local roots may choose from that verified catalog. They cannot upload a provider or override policy through the graph. Native workers inherit OS account privileges. The [Wasm guest model](https://webassembly.org/docs/security/) permits limiting imports to bounded memory for data-only transformations. Workloads with different trust domains need separate execution environments.
 
@@ -60,8 +60,8 @@ No one has to maintain a global account. The same signed files can be hosted on 
 
 ## Unresolved challenges
 
-* How can a consumer discover credible new publishers without central admission? Investigate federated catalogs and verifiable attestations while keeping trust local.
+* Signed, mirrorable directories support discovery. Credibility, independent build evidence and publisher identity still need external verification.
 * Which changes to a business object are semantically compatible? Require domain-specific test vectors and migration policies from contract communities.
 * How can secrets, subject identity and tenant-specific authorization travel across nested workflows? Hub grants are project-scoped. The worker trusts the calling service and lacks end-user delegation. Stronger workload identity and execution isolation remain open.
 * How should long-running operations, compensation, partial data migrations, event delivery and drift be represented? Test a controller-backed provider before extending the core lifecycle.
-* How should a large catalog avoid fetching every release? A future transport could sign index snapshots, resolve by digest on demand and cache verified blobs behind the same resolver API.
+* Locked operations use verified selections, but broad discovery still fetches every release. A large catalog needs signed index snapshots and selective retrieval.

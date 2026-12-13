@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { ensure, parse, MAX_BYTES } from './io.js'
 import { conform } from './schema.js'
+import { enqueue } from './workflows.js'
 
 function database(directory) {
   const db = new DatabaseSync(resolve(directory, 'events.sqlite'))
@@ -14,7 +15,7 @@ function database(directory) {
 
 // Each batch is checked as a whole before being appended. Providers cannot
 // choose the event source, timestamp, contract, subject or transport metadata.
-export function emit(directory, catalog, resource, batch) {
+export function emit(directory, catalog, resource, batch, rules = []) {
   ensure(Array.isArray(batch) && batch.length <= 100, 'Expected at most 100 events')
   const rows = batch.map(({ port, event, data }) => {
     const ref = resource.provides[port]
@@ -28,6 +29,7 @@ export function emit(directory, catalog, resource, batch) {
       'Undeclared event or changed contract',
     )
     conform(cap.events[event], data, 'Event ' + event)
+    const alias = resource.aliases?.find((a) => a.target === port)
     return {
       specversion: '1.0',
       time: new Date().toISOString(),
@@ -35,7 +37,7 @@ export function emit(directory, catalog, resource, batch) {
       type: 'orgkit.' + cap.name.replace('/', '.') + '.' + event + '.v' + cap.version.split('.')[0],
       datacontenttype: 'application/json',
       dataschema: 'urn:orgkit:capability:' + encodeURIComponent(ref) + ':' + event,
-      subject: resource.id + '.' + port,
+      subject: alias ? alias.id + '.' + alias.port : resource.id + '.' + port,
       data,
     }
   })
@@ -48,8 +50,15 @@ export function emit(directory, catalog, resource, batch) {
       db.prepare('INSERT INTO stream VALUES (?)').run(stream)
     }
     const add = db.prepare('INSERT INTO events(envelope) VALUES (?)')
-    for (const row of rows)
-      add.run(JSON.stringify({ ...row, source: 'urn:orgkit:deployment:' + stream }))
+    for (const [i, row] of rows.entries()) {
+      const event = { ...row, source: 'urn:orgkit:deployment:' + stream }
+      add.run(JSON.stringify(event))
+      const { port } = batch[i]
+      const subjects = new Set([resource.id + '.' + port])
+      for (const alias of resource.aliases || [])
+        if (alias.target === port) subjects.add(alias.id + '.' + alias.port)
+      enqueue(db, event, rules, subjects)
+    }
     db.exec('COMMIT')
   } finally {
     db.close()

@@ -15,6 +15,7 @@ export const permissions = [
   'events',
   'audit',
   'metrics',
+  'deliveries',
   'reconcile',
   'history',
 ]
@@ -24,7 +25,10 @@ export async function launch(base, options = {}) {
   const keys = {}
   const identities = {}
   for (const [id, grants] of Object.entries({
-    owner: { permissions, actions: ['sales/crm.contacts.search', 'export.file.summary'] },
+    owner: {
+      permissions,
+      actions: ['sales/crm.contacts.search', 'export.file.summary', 'inbox.queue.open'],
+    },
     planner: { permissions: ['catalog', 'plan', 'history'] },
     agent: { permissions: ['catalog', 'plan', 'status'], actions: ['export.file.summary'] },
   })) {

@@ -81,21 +81,39 @@ test('Node and Python SDK adapters pass the same external provider conformance c
     kind: 'Blueprint',
     title: 'SDK',
     version: '1.0.0',
-    nodes: { list: { use: 'atlas/contact-list@1.0.0' } },
+    nodes: { list: { use: 'atlas/contact-list@1.0.1' } },
   }
+  const component = await read('examples/packages/atlas/contact-list-1.0.0.json')
+  const contract = await read('examples/packages/atlas/contacts-1.0.0.json')
+  contract.version = component.version = '1.0.1'
+  component.provides.contacts = 'atlas/contacts@1.0.1'
+  contract.actions.search.examples = [
+    { input: { query: 'Robin' }, expected: component.inputs.properties.records.default, repeat: true },
+  ]
+  for (const m of [contract, component])
+    await publish(m, resolve(base, 'registries/atlas'), resolve(base, 'keys/atlas.key'))
   const p = await read(policy)
   for (const [runner, file, code] of [
     [
       'node',
       'sample.mjs',
       `import {runProvider} from './sdk.mjs'
-    await runProvider({apply:r=>({outputs:{contacts:r.inputs.records}}),status:()=>({healthy:true}),actions:{contacts:{search:()=>[]}},destroy:()=>({})})`,
+    import {readFileSync,writeFileSync,rmSync} from 'node:fs'
+    await runProvider({apply:r=>{writeFileSync('list',JSON.stringify(r.inputs.records));return {outputs:{contacts:r.inputs.records}}},status:()=>({healthy:true}),actions:{contacts:{search:r=>JSON.parse(readFileSync('list')).filter(c=>c.name.includes(r.input.query))}},destroy:()=>{rmSync('list',{force:true});return {}}})`,
     ],
     [
       'python',
       'sample.py',
       `from orgkit_provider import run_provider
-run_provider(apply=lambda r: {"outputs":{"contacts":r["inputs"]["records"]}}, status=lambda r: {"healthy":True}, destroy=lambda r: {}, actions={"contacts":{"search": lambda r: []}})`,
+from pathlib import Path
+import json
+storage=Path("list")
+def apply(r):
+    storage.write_text(json.dumps(r["inputs"]["records"]))
+    return {"outputs":{"contacts":r["inputs"]["records"]}}
+def search(r):
+    return [c for c in json.loads(storage.read_text()) if r["input"]["query"] in c["name"]]
+run_provider(apply=apply, status=lambda r: {"healthy":True}, destroy=lambda r: storage.unlink(missing_ok=True), actions={"contacts":{"search": search}})`,
     ],
   ]) {
     await writeFile(resolve(base, file), code)
@@ -106,9 +124,11 @@ run_provider(apply=lambda r: {"outputs":{"contacts":r["inputs"]["records"]}}, st
       policy,
       root,
       directory,
-      cases: [{ id: 'list', port: 'contacts', action: 'search', input: { query: 'a' } }],
+      cases: [
+        { id: 'list', port: 'contacts', action: 'search', input: { query: 'absent' }, expected: [] },
+      ],
     })
-    assert.equal(result.actionsChecked, 1)
+    assert.equal(result.actionsChecked, 2)
     assert.equal(result.valid, true)
     await assert.rejects(verify({ policy, root, directory }), { code: 'EEXIST' })
   }

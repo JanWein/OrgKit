@@ -13,3 +13,9 @@ Use [issues](https://github.com/JanWein/OrgKit/issues) for reproducible bugs, de
 Changes to a shared protocol should state the problem, alternatives, compatibility impact, migration path and test vectors. Update normative schemas, prose and tests together. Preserve old examples or explain how to migrate them. Keep domain-specific decisions in packages. Document a decision in [the architecture notes](docs/architecture.md) when it affects interoperability or trust.
 
 Application releases and protocol identifiers evolve separately. During the 0.x preview, review release notes before upgrading. Keep copies of state and provider-owned data and test a rollback on a separate installation. The public verification suite is the baseline for reviewing changes. A passing run establishes behavior for those fixtures only.
+
+## Compatibility and retirement
+
+For this repository, announce deprecations in release notes and the affected specification with a replacement, last compatible version, test and migration procedure. Preserve the old interface through at least the following minor preview where practical. Explain urgent removals in a security advisory or release note. Use a new protocol identifier for incompatible wire semantics. During preview, additions may require a newer reader. A reader must reject unsupported execution fields.
+
+Publish [compatibility results](docs/acceptance.md) with the tested version, fixture, runner and limitations. External authors can host a report beside their signed profile. Follow the [independent trial](docs/preview.md#independent-trial) to reproduce an exchange. No author has to register or disclose private deployments.

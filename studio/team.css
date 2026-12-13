@@ -166,3 +166,135 @@
     padding: 24px;
   }
 }
+.upgrade-panel {
+  border: 1px solid #d5cdfc;
+  background: #f7f6ff;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.upgrade-panel small {
+  display: block;
+  margin: 4px 0 12px;
+  color: #565e78;
+}
+.upgrade-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.upgrade-panel input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+}
+.flow-form {
+  display: grid;
+  gap: 14px;
+}
+.flow-form label {
+  display: grid;
+  gap: 6px;
+  color: #43435a;
+  font-weight: 550;
+  font-size: 13px;
+}
+.flow-form label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+.flow-form input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+}
+.flow-form select,
+.flow-form input:not([type='checkbox']) {
+  width: 100%;
+  margin: 0;
+}
+.flow-form .primary {
+  justify-self: end;
+}
+.upgrade-panel .secondary {
+  margin: 8px 8px 0 0;
+  text-transform: capitalize;
+}
+@media (min-width: 700px) {
+  dialog:has(.ops-nav),
+  dialog:has(.flow-form) {
+    width: min(720px, 94vw);
+  }
+  dialog .body form.flow-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+  }
+  .flow-form label:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .flow-form label:nth-child(6) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .flow-form p,
+  .flow-form .primary,
+  .flow-form label:has(input[type='checkbox']) {
+    grid-column: 1/-1;
+  }
+}
+dialog .body .flow-form label:has(input[type='checkbox']) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+dialog .body .flow-form input[type='checkbox'] {
+  width: 17px;
+  margin: 0;
+  accent-color: var(--purple);
+}
+dialog .body .upgrade-panel label {
+  flex-direction: row;
+}
+dialog .body label.write-confirm {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+dialog .write-confirm input {
+  width: 16px;
+  accent-color: var(--purple);
+}
+.publisher-directory {
+  border: 1px solid #d5e0dc;
+  border-radius: 10px;
+  padding: 14px;
+  background: #f8fbfa;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.publisher-directory summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: #16634e;
+}
+.publisher-directory input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+.publisher-directory article {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid #d5e0dc;
+  padding: 12px 0;
+  line-height: 1.55;
+}
+.publisher-directory article span,
+.publisher-directory article div,
+.publisher-directory code {
+  color: #4d6260;
+  font-size: 12px;
+}

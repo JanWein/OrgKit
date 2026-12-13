@@ -1,11 +1,14 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { ensure, MAX_BYTES, parse } from './io.js'
 
-export function executeLocal(grant, request, dir) {
+export async function executeLocal(grant, request, dir) {
   ensure(['node', 'python', 'wasm'].includes(grant.runner), 'Expected a local adapter')
-  const cmd = grant.runner === 'python' ? 'python' : process.execPath
-  const args =
+  let cmd = grant.runner === 'python' ? 'python' : process.execPath
+  let args =
     grant.runner === 'wasm'
       ? [
           '--max-old-space-size=64',
@@ -16,11 +19,54 @@ export function executeLocal(grant, request, dir) {
           grant.sha256,
         ]
       : [grant.file]
-  const env = { PATH: process.env.PATH, PYTHONUTF8: '1' }
+  const env = { PATH: process.env.PATH, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' }
   for (const name of ['SystemRoot', 'TEMP', 'TMP', 'TMPDIR'])
     if (process.env[name]) env[name] = process.env[name]
   for (const [alias, name] of Object.entries(grant.secrets || {}))
     env['ORGKIT_SECRET_' + alias] = process.env[name]
+  for (const [alias, path] of Object.entries(grant.secretFiles || {})) {
+    const value = (await readFile(path, 'utf8')).trimEnd()
+    ensure(value.length > 0 && value.length <= 8192, 'Invalid mounted secret ' + alias)
+    env['ORGKIT_SECRET_' + alias] = value
+  }
+  const instance = grant.container ? 'orgkit-' + randomUUID() : null
+  if (grant.container) {
+    ensure(
+      grant.inventoryRoot && grant.runner !== 'wasm' && !grant.secrets,
+      'Containers require a reviewed native bundle without secrets',
+    )
+    const entry = '/bundle/' + relative(grant.inventoryRoot, grant.file).split(sep).join('/')
+    ensure(![dir, grant.inventoryRoot].some((s) => s.includes(',')), 'Unsupported container mount path')
+    cmd = 'docker'
+    const uid = process.getuid?.() || 1000,
+      gid = process.getgid?.() || 1000
+    args = [
+      'run',
+      '--rm',
+      '--name',
+      instance,
+      '--pull=never',
+      '-i',
+      '--read-only',
+      '--network=none',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--memory=128m',
+      '--pids-limit=32',
+      '--cpus=1',
+      '--user=' + uid + ':' + gid,
+      '--mount',
+      'type=bind,src=' + grant.inventoryRoot + ',dst=/bundle,readonly',
+      '--mount',
+      'type=bind,src=' + dir + ',dst=/state',
+      '-w',
+      '/state',
+      '--entrypoint',
+      grant.runner === 'node' ? 'node' : 'python3',
+      grant.container,
+      entry,
+    ]
+  }
   const payload = JSON.stringify(request)
   ensure(Buffer.byteLength(payload) <= MAX_BYTES, 'Provider request exceeds 1 MiB')
   return new Promise((ok, fail) => {
@@ -32,6 +78,15 @@ export function executeLocal(grant, request, dir) {
       if (reason) return
       reason = message
       child.kill('SIGKILL')
+      if (instance) {
+        const cleanup = spawn('docker', ['rm', '--force', instance], {
+          env,
+          stdio: 'ignore',
+          timeout: 5000,
+          windowsHide: true,
+        })
+        cleanup.on('error', () => {})
+      }
     }
     const timeout = setTimeout(() => abort('Provider timed out'), 15000)
     child.on('error', (e) => {

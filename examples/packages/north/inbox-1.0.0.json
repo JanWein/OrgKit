@@ -1,0 +1,12 @@
+{
+  "apiVersion": "orgkit/v1",
+  "version": "1.0.0",
+  "kind": "Component",
+  "name": "north/inbox",
+  "title": "Task inbox",
+  "description": "Record approved follow-up tasks for a finished export.",
+  "provider": "north/tasks",
+  "provides": {
+    "queue": "north/queue@1.0.0"
+  }
+}

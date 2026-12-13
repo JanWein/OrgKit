@@ -167,6 +167,7 @@ const sections = [
   ['proposals', 'Proposals', ListChecks],
   ['actions', 'Actions', SquareFunction],
   ['events', 'Events', RadioTower],
+  ['deliveries', 'Deliveries', ListChecks],
   ['audit', 'Audit', Fingerprint],
   ['metrics', 'Metrics', Activity],
 ]
@@ -177,6 +178,7 @@ function Json({ data }) {
 
 function Action({ op, submit, busy }) {
   const [text, setText] = useState('{}')
+  const [confirmed, confirm] = useState(false)
   return (
     <>
       <h3>
@@ -189,18 +191,33 @@ function Action({ op, submit, busy }) {
       </details>
       <label>
         Action input
-        <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea
+          rows={5}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            confirm(false)
+          }}
+        />
       </label>
-      <p>Invoking an action may change live data. Review the input first.</p>
+      {op.effect === 'write' ? (
+        <label className="write-confirm">
+          <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />I
+          approve this write with the inputs above.
+        </label>
+      ) : (
+        <p>The operator has marked this action as read-only.</p>
+      )}
       <button
         className="primary"
-        disabled={busy}
+        disabled={busy || (op.effect === 'write' && !confirmed)}
         onClick={() =>
           submit(
             async () =>
               await api('invoke', {
                 id: op.id,
                 action: op.action,
+                ...(op.effect === 'write' ? { confirm: [op.id, op.port, op.action].join('.') } : {}),
                 port: op.port,
                 input: JSON.parse(text),
               }),
@@ -475,6 +492,47 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     </button>
                   ))
                 ))}
+              {tab === 'deliveries' && (
+                <>
+                  <p>
+                    Review the exact input before allowing an action. Retried requests keep the original
+                    delivery ID.
+                  </p>
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => run(() => api('dispatch', {}))}
+                  >
+                    Process due deliveries
+                  </button>
+                  {!result.length && <p>No deliveries yet.</p>}
+                  {result.map((job) => (
+                    <section className="upgrade-panel" key={job.id}>
+                      <strong>
+                        {job.name} · {job.status}
+                      </strong>
+                      <small>
+                        {job.target} · {job.attempts} attempts
+                      </small>
+                      <Json data={job.input} />
+                      {job.error && <p className="error">{job.error}</p>}
+                      {(['waiting', 'failed'].includes(job.status)
+                        ? [job.status === 'failed' ? 'retry' : 'approve', 'reject']
+                        : []
+                      ).map((decision) => (
+                        <button
+                          key={decision}
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() => run(() => api('decide', { id: job.id, decision }))}
+                        >
+                          {decision}
+                        </button>
+                      ))}
+                    </section>
+                  ))}
+                </>
+              )}
               {tab === 'metrics' && (
                 <>
                   <p>
