@@ -24,9 +24,13 @@ import { backup, restore } from '../core/artifacts.js'
 import { market, search } from '../core/market.js'
 
 const help = `OrgKit • Enterprise as Code
+  orgkit --version                         print the installed OrgKit version
   orgkit demo                              initialize three local demo registries
   orgkit studio [blueprint.json]           local visual builder (--port 4317) [--indexes <file>]
   orgkit create <publisher/name> <dir>     standalone signed starter project
+  orgkit starter capability <publisher/name> <dir>
+  orgkit starter component <publisher/name> <dir> --policy <file> --from <capability@version>
+  orgkit starter blueprint <publisher/name> <dir> --policy <file> --from <package@version>
   orgkit openapi <openapi.json> <mapping.json> <new-dir> [--policy <file>]    generate a read adapter
   orgkit check <manifest.json>             validate shape & data schemas
   orgkit compare-capabilities <before.json> <after.json>   review a proposed contract change
@@ -99,6 +103,7 @@ async function main() {
           'locked',
           'review',
           'until',
+          'from',
           'provenance',
           'token-env',
           'url',
@@ -117,9 +122,15 @@ async function main() {
       replace: { type: 'boolean' },
       prune: { type: 'boolean' },
       standby: { type: 'boolean' },
+      version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
   })
+  if (v.version) {
+    ensure(!cmd, 'Use --version on its own')
+    console.log(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version)
+    return
+  }
   if (!cmd || v.help || cmd === 'help') {
     console.log(help)
     return
@@ -129,6 +140,7 @@ async function main() {
     'Use --mirror with trust or update-snapshot or rotate-publisher',
   )
   ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
+  ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter')
   switch (cmd) {
     case 'pin': {
       const grant = validatePolicy(await read(v.policy)).providers[a]
@@ -215,6 +227,11 @@ async function main() {
       return keygen(a)
     case 'create':
       return scaffold(a, b)
+    case 'starter': {
+      ensure(a && b && c && d === undefined, 'Use starter <kind> <publisher/name> <new-directory>')
+      const { starter } = await import('../core/starter.js')
+      return starter(a, b, c, v.policy, v.from)
+    }
     case 'openapi': {
       const { generate } = await import('../core/openapi.js')
       return generate(a, await read(b), c, v.policy)
