@@ -96,8 +96,15 @@ The [optional TUF client](../examples/revocations/README.md) handled a root tran
 
 The [starter trial](starter.md) separates the contract, component and blueprint. Three locally controlled signing keys publish the releases. The consumer must still review executable code, and a nested package can preserve parent bindings. The value adapter rejects capabilities with actions or events. The [runtime decision](decisions/0005-runtime.md) and [separate consumer test](../qualification/portable/README.md) cover distribution and offline updates. The [IT demo](../examples/it-kit/README.md) provides a prefilled project with two local approvals, a Git commit, one ticket and the corresponding team notice. A second project remains empty for manual use. All fixtures share one administrator.
 
-## Next evidence after 1.4
+## Iteration 14 · Workflow authorization and delayed completion
+
+Previously an approval could survive operator removal or a different resource behind the same blueprint port. The HTTP task example also reported completion for a 202 response. [Authorization tests](../tests/delivery-grants.test.js) now exercise account changes, signer rotation, rejection and redeployment. The [queue suite](../tests/delivery-queue.test.js) traverses 137 waiting jobs, checks cursor behavior during insertion and tests fairness for repeatedly deferred actions. Earlier open deliveries need [operator attention on upgrade](deliveries.md#upgrade-to-15).
+
+The [interruption exercise](../qualification/delivery-restart.mjs) stopped two CLI processes between requests on Windows. The same delivery completed with one approval, one POST and one GET. The [task adapter](task-receiver.md) also preserves the earliest check time across a lost response. The [Gitea exercise](commit-status.md) uses a controlled CI account to publish a pending result followed by success. Human review remains necessary when a branch or result changes. A controller-issued status cannot establish that an independent build actually ran.
+
+## Next evidence after 1.5
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure how long a withdrawal takes to reach operators and how a restored site detects superseded policy. Seek independent security review before using untrusted native code.
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
+4. Rehearse a crash during a live external write and a restore with outstanding receipts. Confirm stale-lock recovery, receiver-side deduplication retention and the limits of withdrawal across administrative domains.

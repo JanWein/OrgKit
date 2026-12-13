@@ -82,8 +82,11 @@ Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the call
 | `actions` GET, `invoke` | specific actions | List allowed actions or submit `{"id":"export","port":"file","action":"summary","input":{}}`. Requires both `actions:["export.file.summary"]` in account grants and a corresponding provider grant. |
 | `discover` | catalog | POST `{"profiles":[...],"query":"contacts"}`. Checks user-supplied signed profiles without changing policy or fetching external content. |
 | `deliveries` GET | deliveries and target action | Inspect up to 100 authorized jobs, with waiting decisions first. |
+| `deliverypage` | deliveries and target action | POST `{}` or `{"status":"checking"}`. Returns `items` and `next`. Continue with the same filter and `before` set to that cursor until `next` is null. |
 | `decide` | deliveries and target action | POST `{"id":"…","decision":"approve"}`. Other decisions are `reject` and `retry`. |
 | `dispatch` | deliveries and target action | POST `{}` to run up to 20 due jobs. Scheduled processing uses project route grants. |
+
+See [delivery states and upgrades](deliveries.md) for withdrawing approvals, delays, account changes, older jobs and recovery after a failed dispatch.
 
 With the relevant access token in `ORGKIT_TOKEN`, try
 

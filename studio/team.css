@@ -412,6 +412,47 @@ dialog .write-confirm input {
 .destination {
   overflow-wrap: anywhere;
 }
+.delivery-controls,
+.delivery-nav,
+.stop-delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.delivery-controls {
+  align-items: flex-end;
+}
+.delivery-controls label,
+.delivery-controls button {
+  flex: 1 1 200px;
+}
+.delivery-nav {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ops .delivery {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops .delivery small {
+  margin: 5px 0 0;
+}
+.ops .delivery > :is(p, details),
+.stop-delivery {
+  margin-top: 10px;
+}
+.delivery code {
+  font-size: 12px;
+}
+.stop-delivery p {
+  flex: 1 0 100%;
+}
+.delivery-nav .link,
+.stop-delivery .link {
+  min-height: 36px;
+}
 .queue-summary h3 {
   margin: 18px 0 8px;
   font-size: 14px;

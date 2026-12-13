@@ -4,6 +4,8 @@ This pack starts with a real local Git repository, an SQLite issue tracker and a
 
 ![The Project delivery blueprint with a repository, issue tracker and team log in Studio](projects.png)
 
+When a CI service publishes results to Gitea, you can [require a successful check for the observed commit](commit-status.md) before requesting ticket approval. See [delivery operations](deliveries.md) for delayed confirmations, reviewing older jobs and stopping further attempts.
+
 ## Run a local project
 
 For a temporary session, use the [portable runtime](../START.md) and [IT demo](../examples/it-kit/README.md). Select **project** for the manual steps below. For a persistent project, use Node.js 22.13 or newer, npm and Git on PATH. Start in the source directory.

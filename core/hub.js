@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { dirname, resolve } from 'node:path'
 import { digest, ensure, exclusive, read } from './io.js'
-import { hubSchema, identityVerifier } from './identity.js'
+import { hubSchema, identityVerifier, approvalPin } from './identity.js'
 import { ledger } from './ledger.js'
 import { listen, jsonBody } from './http.js'
 import { openCatalog, cacheSelections } from './registry.js'
@@ -13,7 +13,8 @@ import { compose } from './compose.js'
 import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
 import { asset } from './studio.js'
-import { jobs, allowRoutes } from './workflows.js'
+import { jobs, allowRoutes, activateRoutes } from './workflows.js'
+import { routeBindings } from './delivery.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
 import { browse } from './market.js'
 
@@ -38,6 +39,7 @@ const permissions = {
   invoke: 'actions',
   reject: 'deploy',
   deliveries: 'deliveries',
+  deliverypage: 'deliveries',
   decide: 'deliveries',
   dispatch: 'deliveries',
 }
@@ -45,7 +47,7 @@ const actionKey = ({ id, port, action }) => [id, port, action].join('.')
 const allowed = (scope, role) =>
   role === 'actions' ? scope.actions.length > 0 : scope.permissions.includes(role)
 
-function projectService(project, options, base, storage, log) {
+function projectService(project, options, base, storage, log, principal) {
   const policy = resolve(base, options.policy),
     initial = resolve(base, options.root)
   const state = resolve(storage, 'project-' + project)
@@ -100,6 +102,16 @@ function projectService(project, options, base, storage, log) {
       throw e
     }
   }
+  async function activePlan(catalog, desired) {
+    const plan = await compose(catalog, desired.root, desired.inputs, desired.lock)
+    allowRoutes(plan.workflows, options.routes)
+    ensure(
+      digest(plan.workflows) === digest(desired.workflows || []),
+      'Workflow changed. Review and apply the project again.',
+    )
+    if (plan.workflows.length) activateRoutes(state, routeBindings(plan, catalog), { verify: true })
+    return plan
+  }
   function reconcile(actor) {
     return serial(() =>
       audit(actor, 'reconcile', '', async () => {
@@ -107,8 +119,7 @@ function projectService(project, options, base, storage, log) {
         const desired = current()?.body
         ensure(desired, 'No active deployment')
         const { catalog, engine } = await load(false, desired.lock)
-        const plan = await compose(catalog, desired.root, desired.inputs, desired.lock)
-        allowRoutes(plan.workflows, options.routes)
+        const plan = await activePlan(catalog, desired)
         const result = await engine.apply(plan)
         return { resources: result.resources.map(({ id, status }) => ({ id, status })) }
       }),
@@ -230,6 +241,7 @@ function projectService(project, options, base, storage, log) {
       return audit(actor, destroy ? 'destroy' : 'apply', ticket.actor + '@' + data.review, async () => {
         // A crash cannot reactivate the last desired revision over a partially applied one.
         log.pause(project, 'Deployment interrupted or incomplete')
+        activateRoutes(state, routeBindings(plan, catalog))
         const result = destroy
           ? { removed: await engine.destroy() }
           : await engine.apply(plan, { review: ticket.review, prune })
@@ -241,23 +253,45 @@ function projectService(project, options, base, storage, log) {
   async function dispatch(actor, scope, route, data) {
     return serial(async () => {
       const active = current()?.body
-      const queue = jobs(state)
+      const queue = jobs(state, principal)
       try {
         const rules = active?.workflows || []
         if (route === 'deliveries') return queue.list(scope, rules)
-        if (route === 'decide')
+        if (route === 'deliverypage') return queue.page(scope, rules, data)
+        if (route === 'decide') {
           return await audit(
             actor,
-            data.decision === 'approve' ? 'approveDelivery' : 'deliveryDecision',
+            ['approve', 'retry', 'reject'].includes(data.decision)
+              ? data.decision + 'Delivery'
+              : 'deliveryDecision',
             String(data.id).slice(0, 64),
-            () => queue.decide(data.id, data.decision, actor, scope, rules),
+            async () => {
+              if (data.decision !== 'reject') {
+                ensure(active && !log.paused(project), 'No active workflow deployment')
+                allowRoutes(rules, options.routes)
+                const { catalog } = await load(false, active.lock)
+                await activePlan(catalog, active)
+              }
+              return queue.decide(data.id, data.decision, actor, scope, rules)
+            },
           )
+        }
         ensure(active && !log.paused(project), 'No active workflow deployment')
         allowRoutes(rules, options.routes)
-        const { engine } = await load(false, active.lock)
+        // Check the locked catalog before claiming work. A long batch must
+        // also pick up policy changes before each subsequent adapter call.
+        let first = await load(false, active.lock)
+        const checked = {
+          async invoke(...args) {
+            const { catalog, engine } = first || (await load(false, active.lock))
+            first = null
+            await activePlan(catalog, active)
+            return engine.invoke(...args)
+          },
+        }
         return await queue.deliver(
           rules,
-          engine,
+          checked,
           (id, status) => log.audit(project, actor, 'delivery', status, 0, id),
           scope,
         )
@@ -273,6 +307,7 @@ function projectService(project, options, base, storage, log) {
       case 'discover':
         return inspectDirectory(data.profiles, data.query)
       case 'deliveries':
+      case 'deliverypage':
       case 'dispatch':
       case 'decide':
         return dispatch(actor, scope, route, data)
@@ -394,7 +429,9 @@ function projectService(project, options, base, storage, log) {
         return serial(() =>
           audit(actor, 'invoke', actionKey(data), async () => {
             ensure(!log.paused(project), 'Project paused')
-            const { engine } = await load(false, current()?.body?.lock)
+            const active = current()?.body
+            const { catalog, engine } = await load(false, active?.lock)
+            if (active?.workflows?.length) await activePlan(catalog, active)
             const operation = (await engine.actions()).find((op) => actionKey(op) === actionKey(data))
             ensure(
               operation?.effect === 'read' ||
@@ -509,7 +546,9 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
   const projects = new Map(
     Object.entries(config.projects).map(([id, options]) => [
       id,
-      projectService(id, options, base, storage, log),
+      projectService(id, options, base, storage, log, (actor, target) =>
+        approvalPin(config, id, actor, target),
+      ),
     ]),
   )
   const shutdown = () => {
@@ -530,6 +569,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
       if (req.url === '/v1/projects' && req.method === 'GET')
         return send(200, {
           actor: account.id,
+          deliveryPages: true,
           projects: Object.keys(account.projects),
           searchable: Object.keys(account.projects).filter(
             (id) => config.projects[id].indexes && allowed(account.projects[id], 'catalog'),

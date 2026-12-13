@@ -1,0 +1,51 @@
+# Operate a delivery queue
+
+Each workflow connects a declared event to a permitted action. See the [follow-up example](preview.md#approve-one-delivery) for the blueprint and the Hub and provider grants. To try the full path with Git, use the [IT project](projects.md). The optional [commit check](commit-status.md) decides when to request a review. A human still approves each write.
+
+## Upgrade to 1.5
+
+1. Stop new writes and scheduled dispatch. On the old installation, resolve outstanding approvals and reconcile each uncertain effect with the receiving system. Finish interrupted durable workflow applies with the original plan, grants and binaries. Old unfinished workflow journals lack the route evidence required to resume safely in 1.5.
+2. With the services stopped, take a [coordinated backup](operations.md) of Hub, workers, policies, adapters and receiver records. Keep independently managed secrets available through the normal credentials service. Retain the old binaries and checkpoint together.
+3. Upgrade the Hub, Studio, workers and recovery tools together. Review and reinstall changed adapters before activating new behavior. A pinned copy of an earlier HTTP adapter can still report success for HTTP 202. Review historical receipts for those integrations. Existing completed records stay in history.
+4. Unfinished pre-1.5 jobs are marked **obsolete**. They have no proof of the original concrete route. Inspect them, check the receiving system, then reject them. An obsolete job cannot be approved or retried. Reissue needed work through its source only after accounting for earlier effects and deduplication keys. New events use the active route on the first reconciliation, invocation or approved deployment.
+5. Check the current desired revision, route grants, account mappings and destinations. Exercise one known delivery and read it back from the target before restarting schedules. For rollback, restore a consistent checkpoint and account for all external writes made since then. Do not mix database copies from different points in time.
+
+## Review and stop a delivery
+
+Open **Deliveries** in Studio. Filter by state to find waiting reviews or failures. Check the complete input, destination, action and original event. When available, verify the state of external systems again. Approval covers the stored input and the selected route. Live business records can still change.
+
+| State | Operator action |
+| --- | --- |
+| `waiting` | Approve the stored request or reject it. |
+| `pending` | Process due work or wait for the next scheduled dispatch. A previous failure can impose a delay. |
+| `running` | An invocation started and completion is unrecorded. If interrupted, inspect the receiver and recover the installation first. |
+| `checking` | The adapter requested another check. `due` is the earliest next invocation in Unix milliseconds. |
+| `failed` | Review the receiver, route, account and error. Correct the cause and explicitly retry an eligible job, or reject it. |
+| `done` | The adapter returned a valid final result. Check the receiving system for business confirmation. |
+| `rejected` | No further local attempts are scheduled. |
+
+A caller with `deliveries` and the target action can reject any unfinished job, even when the project is paused. Project operations are serialized. A rejection takes effect when the Hub processes it. **It cannot interrupt a running call or cancel work already accepted by another system.** The audit trail records the actor, job ID, decision and dispatch outcomes. The latest decision maker is shown in `approver`.
+
+## Automate a review list
+
+The Hub advertises `deliveryPages: true` on `GET /v1/projects`. Save `{"status":"waiting"}` as `page.json` and supply a scoped access token via `ORGKIT_TOKEN`. In a local project trial run
+
+```sh
+node bin/orgkit.js api deliverypage page.json --url http://127.0.0.1:4344 --project project
+```
+
+The reply contains `items` in reverse insertion order and `next`. Submit the same filter with `"before"` set to that positive integer. Stop at `null`. Omit `status` for all states. A page contains up to 25 authorized jobs and may end early for large inputs. Keep the cursor opaque and use it only in this project. A concurrent insert appears on refresh. Status and permissions can change between reads. The older `GET deliveries` view prioritizes waiting decisions and returns at most 100 jobs.
+
+Use [decide and dispatch](hub.md) with the appropriate grants. Each dispatch handles up to 20 due requests ordered by earliest due time and then insertion order. Set `deliverySeconds` to schedule dispatch. A job that requests repeated checks yields to earlier due work. `attempts` counts started invocations. `checks` counts persisted requests to wait. Ordinary invocation failures consume the configured retry budget with exponential backoff. An explicit retry retains the delivery ID and past counts. If the automatic retry budget is exhausted it allows one more attempt.
+
+## What survives a restart
+
+- The event and queued requests share one SQLite transaction. A wait deadline, state and counter are stored together. A [delayed response](providers.md#delayed-workflow-actions) releases the adapter process. The Hub stops before a further call after 256 waits or 24 hours from the first saved wait, evaluated when next due. An authorized retry grants a new confirmation window.
+- At approval and before execution, the Hub checks the deployed plan, policy, action grants and concrete route. Each route covers the rule, exported leaf ports, dependency tree, configurations, provider pins and selected package digests and signers. A reviewed change to a binding retires the previous route. Returning to the original configuration leaves old approvals obsolete. Reapplying an unchanged route preserves its approvals.
+- The Hub checks the stored approval against the configured project, actor, action and account binding. Restart the Hub to pick up account or route configuration edits. A removed or reassigned approver fails the delivery. Another authorized person can explicitly retry if the route remains current. Automatic routes can run without an individual approval.
+- Static accounts bind to an environment variable name. OAuth accounts bind to issuer, audience, subject and client ID. Rotating a token for the same identity is supported. A queued approval persists beyond a token's expiry. Revoking a session alone cannot withdraw it. Reject queued requests or revoke the configured account grant. Keep worker accounts, storage and secret aliases stable. The Hub cannot detect an administrator silently reassigning the same alias, service URL or credential to a different tenant.
+- If the receiver accepted a request immediately before a crash, another submission can occur. Use durable idempotency at the receiver and [preserve both stores](task-receiver.md). Keep a single writer. Follow the [recovery procedure](operations.md#health-actions-and-recovery) for stale locks.
+
+## Reproduce the interruption
+
+Run `node qualification/delivery-restart.mjs` with Node.js 24 and installed dependencies. The [exercise](../qualification/delivery-restart.mjs) terminates two disposable service processes **between** adapter calls, inspects the saved state, starts both again and checks one approval, one POST, one GET and a completed job. It leaves the receiver alive. This does not cover a power loss during a write, a lost receiver database, independent failover or multiple active controllers. See the [design decision](decisions/0006-delayed-delivery.md) for scope.

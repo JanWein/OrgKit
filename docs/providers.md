@@ -16,7 +16,7 @@ Every request has `apiVersion` equal to `orgkit/provider-v1`, `op`, expanded nod
 | --- | --- | --- |
 | `apply` | `previousVersion` (string or null), validated `inputs` and resolved `dependencies` keyed by requirement | `outputs` object with every declared port and no additional ports, optional `summary` string |
 | `status` | None | `healthy` boolean and optional `summary` string |
-| `invoke` | `port`, `action` and validated `input`. Workflow requests also have a stable `delivery` ID for deduplication. | `output` conforming to the action output schema |
+| `invoke` | `port`, `action` and validated `input`. Workflow requests also have a stable `delivery` ID for deduplication. | `output` conforming to the action output schema or a [delivery wait](#delayed-workflow-actions) |
 | `snapshot` | `port` and exact `contract` for a permitted transfer | `snapshot` conforming to the capability schema. A receiving `apply` accepts `migration` containing the same port, contract and snapshot. |
 | `destroy` | None | No fields required |
 
@@ -85,6 +85,20 @@ Publish the component with a branch key, trust its source and add the following 
 ```
 
 Set those variables in the execution environment. The adapter receives `ORGKIT_SECRET_ENDPOINT` and `ORGKIT_SECRET_TOKEN`. In a disposable copy of [onboarding](../examples/onboarding.json) replace `nodes.sales` with `{"use":"branch/directory@^1.0.0"}`. Use fresh state. The downstream segment, CSV and drafts work unchanged. The [integration test](../tests/developer.test.js) provisions its own endpoint, changes a customer upstream and verifies GET-only behavior.
+
+## Delayed workflow actions
+
+Starting in 1.5, an `invoke` with a Hub-issued `delivery` ID (64 lowercase hexadecimal characters) can return exactly the following response to request a subsequent invocation.
+
+```json
+{"ok":true,"pending":{"retryAfterSeconds":30}}
+```
+
+Use an integer delay from 1 to 3600 seconds. The top-level `pending` field is reserved. Include no output, events or other fields with it. A business value inside `output` can still have a property named `pending`. Direct invocations and lifecycle operations require their ordinary final response.
+
+An action handler can import `pending` from [the JavaScript SDK](../sdk/provider.mjs) or [the Python SDK](../sdk/orgkit_provider.py) and use `return pending(30)`. Return a normal result once the work finishes. A later invocation uses the same delivery ID and input. Persist a receipt and polling deadline **before** sending a wait response. Deduplicate the original request at the destination as well. A process, connection or write can fail between any two steps.
+
+The [task adapter](task-receiver.md) implements a restricted HTTP example. See [queue limits and recovery](deliveries.md). Install matching Hub, worker and SDK versions before deploying a provider that uses this extension.
 
 ## Durable apply
 

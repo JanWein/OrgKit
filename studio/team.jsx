@@ -45,7 +45,7 @@ export function SignIn({ load }) {
     setError('')
     try {
       selectProject(id)
-      load(await api('workspace'))
+      load({ ...(await api('workspace')), deliveryPages: account.deliveryPages === true })
     } catch (e) {
       setError(e.message)
       setBusy(false)
@@ -232,6 +232,77 @@ function Action({ op, submit, busy }) {
   )
 }
 
+const deliveryStates = {
+  waiting: 'Awaiting approval',
+  pending: 'Queued',
+  checking: 'Awaiting confirmation',
+  running: 'Running',
+  failed: 'Failed',
+  done: 'Completed',
+  rejected: 'Rejected',
+}
+
+function Delivery({ job, busy, decide, canStop }) {
+  const [confirming, setConfirming] = useState(false)
+  const review = ['waiting', 'failed'].includes(job.status)
+  const active = ['pending', 'checking', 'running'].includes(job.status)
+  const decision = job.status === 'waiting' ? 'approve' : 'retry'
+  return (
+    <section className="upgrade-panel delivery">
+      <strong>
+        {job.name} · {job.status}
+      </strong>
+      <small>
+        {job.target} · {job.attempts} {job.attempts === 1 ? 'attempt' : 'attempts'}
+        {job.checks > 0 && ` · ${job.checks} ${job.checks === 1 ? 'deferral' : 'deferrals'}`}
+      </small>
+      {job.destination && <small>Destination · {job.destination}</small>}
+      {job.approver && <small>Decision by {job.approver}</small>}
+      {job.status === 'checking' && (
+        <p>The provider accepted this request. Completion is still unconfirmed.</p>
+      )}
+      {active && job.due > 0 && <small>Next attempt due {when(job.due)}</small>}
+      {job.obsolete && review && <p>This workflow changed. Only rejection is available.</p>}
+      {job.obsolete && active && <p>This delivery belongs to an earlier workflow.</p>}
+      <Json data={job.input} />
+      <details>
+        <summary>Delivery ID</summary>
+        <code>{job.id}</code>
+      </details>
+      {job.error && <p className="error">{job.error}</p>}
+      {review && !job.obsolete && (
+        <button className="secondary" disabled={busy} onClick={() => decide(decision)}>
+          {decision}
+        </button>
+      )}
+      {review && (
+        <button className="secondary" disabled={busy} onClick={() => decide('reject')}>
+          reject
+        </button>
+      )}
+      {canStop &&
+        active &&
+        (confirming ? (
+          <div className="stop-delivery">
+            <p>
+              OrgKit will stop further attempts. Work already accepted by the provider may still finish.
+            </p>
+            <button className="remove" disabled={busy} onClick={() => decide('reject')}>
+              Confirm stop
+            </button>
+            <button autoFocus className="link" disabled={busy} onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button className="remove" disabled={busy} onClick={() => setConfirming(true)}>
+            Stop further attempts
+          </button>
+        ))}
+    </section>
+  )
+}
+
 export function Operations({ data, busy, setBusy, refresh }) {
   const can = (role) => data.permissions.includes(role)
   const tabs = sections.filter(([id]) =>
@@ -244,6 +315,10 @@ export function Operations({ data, busy, setBusy, refresh }) {
     [receipt, setReceipt] = useState(null)
   const [cursor, setCursor] = useState(0),
     [tick, reload] = useState(0)
+  const [filter, setFilter] = useState('')
+  const [pages, setPages] = useState([])
+  const paged = tab === 'deliveries' && data.deliveryPages
+  const before = pages.at(-1)
   useEffect(() => {
     let cancelled = false
     setResult(null)
@@ -251,7 +326,10 @@ export function Operations({ data, busy, setBusy, refresh }) {
     setDetail(null)
     setReceipt(null)
     if (!tab) return
-    api(tab, cursor ? { after: cursor } : undefined)
+    const request = paged
+      ? api('deliverypage', { before, status: filter || undefined })
+      : api(tab, cursor ? { after: cursor } : undefined)
+    request
       .then((r) => {
         if (!cancelled) setResult(r)
       })
@@ -261,7 +339,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
     return () => {
       cancelled = true
     }
-  }, [tab, cursor, tick])
+  }, [tab, cursor, tick, paged, filter, before])
   async function run(fn, inspect = false) {
     setError('')
     setBusy(true)
@@ -277,6 +355,9 @@ export function Operations({ data, busy, setBusy, refresh }) {
   }
   const needsProposal = data.dualControl || !can('deploy')
   const removes = detail?.changes?.some((c) => c.operation === 'remove')
+  const deliveries = paged ? result?.items : result
+  const awaitingConfirmation =
+    paged && Array.isArray(receipt) && receipt.some((job) => job.status === 'checking')
   return (
     <>
       <div className="ops-nav">
@@ -342,7 +423,30 @@ export function Operations({ data, busy, setBusy, refresh }) {
           />
         ) : receipt ? (
           <>
-            <h3 className="valid">Request completed</h3>
+            {awaitingConfirmation ? (
+              <>
+                <h3>Waiting for provider confirmation</h3>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setFilter('checking')
+                    setPages([])
+                    reload((t) => t + 1)
+                  }}
+                >
+                  View unconfirmed deliveries
+                </button>
+              </>
+            ) : (
+              <h3 className="valid">Request completed</h3>
+            )}
+            {tab === 'deliveries' && (
+              <button className="link" disabled={busy} onClick={() => reload((t) => t + 1)}>
+                <ArrowLeft />
+                Back to deliveries
+              </button>
+            )}
             <OutputMetrics value={receipt.output} />
             {Object.entries(receipt.outputs || {}).map(([port, value]) => (
               <OutputMetrics key={port} value={value} />
@@ -508,48 +612,69 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 ))}
               {tab === 'deliveries' && (
                 <>
-                  <p>
-                    Review the exact input before allowing an action. Retried requests keep the original
-                    delivery ID.
-                  </p>
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => run(() => api('dispatch', {}))}
-                  >
-                    Process due deliveries
-                  </button>
-                  {!result.length && <p>No deliveries yet.</p>}
-                  {result.map((job) => (
-                    <section className="upgrade-panel" key={job.id}>
-                      <strong>
-                        {job.name} · {job.status}
-                      </strong>
-                      <small>
-                        {job.target} · {job.attempts} attempts
-                      </small>
-                      {job.destination && (
-                        <small className="destination">Destination · {job.destination}</small>
-                      )}
-                      {job.obsolete && <p>This workflow changed. Only rejection is available.</p>}
-                      <Json data={job.input} />
-                      {job.error && <p className="error">{job.error}</p>}
-                      {(['waiting', 'failed'].includes(job.status)
-                        ? job.obsolete
-                          ? ['reject']
-                          : [job.status === 'failed' ? 'retry' : 'approve', 'reject']
-                        : []
-                      ).map((decision) => (
-                        <button
-                          key={decision}
-                          className="secondary"
+                  <div className="delivery-controls">
+                    {paged && (
+                      <label>
+                        Delivery status
+                        <select
                           disabled={busy}
-                          onClick={() => run(() => api('decide', { id: job.id, decision }))}
+                          value={filter}
+                          onChange={(e) => {
+                            setFilter(e.target.value)
+                            setPages([])
+                          }}
                         >
-                          {decision}
-                        </button>
-                      ))}
-                    </section>
+                          <option value="">All statuses</option>
+                          {Object.entries(deliveryStates).map(([key, label]) => (
+                            <option key={key} value={key}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => run(() => api('dispatch', {}))}
+                    >
+                      Process due deliveries
+                    </button>
+                  </div>
+                  <p>
+                    Review inputs before approval. Retries reuse the delivery ID.
+                    {paged && ' Processing includes due deliveries outside this view.'}
+                  </p>
+                  {paged && (before || result.next) && (
+                    <nav className="delivery-nav" aria-label="Delivery pages">
+                      <button
+                        className="link"
+                        disabled={busy || !before}
+                        onClick={() => setPages(pages.slice(0, -1))}
+                      >
+                        <ArrowLeft /> Newer
+                      </button>
+                      <span aria-live="polite">Page {pages.length + 1}</span>
+                      <button
+                        className="link"
+                        disabled={busy || !result.next}
+                        onClick={() => setPages([...pages, result.next])}
+                      >
+                        Older <ArrowRight />
+                      </button>
+                    </nav>
+                  )}
+                  {!deliveries.length && (
+                    <p>{filter || before ? 'No deliveries in this view.' : 'No deliveries yet.'}</p>
+                  )}
+                  {deliveries.map((job) => (
+                    <Delivery
+                      key={job.id}
+                      job={job}
+                      busy={busy}
+                      canStop={paged}
+                      decide={(decision) => run(() => api('decide', { id: job.id, decision }))}
+                    />
                   ))}
                 </>
               )}
@@ -600,6 +725,18 @@ export function Operations({ data, busy, setBusy, refresh }) {
                           <dt>Failed</dt>
                           <dd>{result.deliveries.failed || 0}</dd>
                         </div>
+                        {data.deliveryPages && (
+                          <>
+                            <div>
+                              <dt>Awaiting confirmation</dt>
+                              <dd>{result.deliveries.checking || 0}</dd>
+                            </div>
+                            <div>
+                              <dt>Rejected</dt>
+                              <dd>{result.deliveries.rejected || 0}</dd>
+                            </div>
+                          </>
+                        )}
                       </dl>
                       <h3>Operation totals</h3>
                     </section>
@@ -617,7 +754,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                   ))}
                 </>
               )}
-              {result.items && (
+              {tab !== 'deliveries' && result.items && (
                 <>
                   {!result.items.length && <p>No more records.</p>}
                   {result.items.map((row, i) => (

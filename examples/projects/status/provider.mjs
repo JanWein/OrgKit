@@ -1,0 +1,134 @@
+// Read one bounded status page per reconciliation. No polling loop, callbacks or CI code.
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+
+const file = 'check.sqlite'
+const states = new Set(['pending', 'running', 'success', 'failure', 'error', 'warning', 'skipped'])
+function check(condition) {
+  if (!condition) throw Error()
+}
+
+function classify(page, headers, repository, commit, { context, creator }) {
+  // Gitea may return null for an empty list. The total in the body can be page-local.
+  const entries = page?.statuses ?? []
+  const total = headers.get('x-total-count')
+  if (
+    page?.sha !== commit ||
+    page.repository?.full_name !== repository ||
+    !Array.isArray(entries) ||
+    entries.length > 50 ||
+    page.total_count !== entries.length ||
+    (total !== null && total !== String(entries.length)) ||
+    /rel\s*=\s*"?next/i.test(headers.get('link') || '')
+  )
+    return 'unverified'
+  const matches = entries.filter((item) => item?.context === context)
+  if (!matches.length) return 'missing'
+  const [record] = matches
+  if (matches.length !== 1 || record.creator?.login !== creator || !states.has(record.status))
+    return 'unverified'
+  return record.status
+}
+
+async function observe(url, repository, commit, rule) {
+  const token = process.env.ORGKIT_SECRET_TOKEN
+  check(token && !/\s/.test(token))
+  try {
+    const target = new URL('commits/' + commit + '/status?limit=50&page=1', url)
+    const response = await fetch(target, {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: 'token ' + token },
+      redirect: 'error',
+      signal: AbortSignal.timeout(4500),
+    })
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      return 'unavailable'
+    }
+    const chunks = []
+    let size = 0
+    for await (const chunk of response.body) {
+      size += chunk.length
+      if (size > 1024 * 1024) return 'unverified'
+      chunks.push(chunk)
+    }
+    const page = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return classify(page, response.headers, repository, commit, rule)
+  } catch {
+    return 'unavailable'
+  }
+}
+
+async function apply(db, req, previous) {
+  check(typeof req.operationId === 'string' && /^[a-f0-9-]{36}$/.test(req.operationId))
+  // Return the previous event batch verbatim if a Hub commit was interrupted.
+  if (previous?.operation === req.operationId) return JSON.parse(previous.response)
+  const { project, commit } = req.dependencies.head
+  check(typeof project === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/.test(project))
+  check(typeof commit === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))
+  const url = new URL(process.env.ORGKIT_DESTINATION)
+  const path = url.pathname.match(/\/api\/v1\/repos\/([^/]+\/[^/]+)\/$/)
+  check(
+    path &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password &&
+      (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')),
+  )
+  const rule = JSON.parse(readFileSync(new URL('./rule.json', import.meta.url), 'utf8'))
+  const { context, creator } = rule
+  check(typeof context === 'string' && context.trim() && typeof creator === 'string' && creator.trim())
+  const state = await observe(url, decodeURIComponent(path[1]), commit, rule)
+  const result = { project, commit, context, creator, state }
+  const events = []
+  db.exec('BEGIN IMMEDIATE')
+  if (state === 'success') {
+    // Successful revisions stay deduplicated across polls and branch changes.
+    const key = JSON.stringify([url.href, context, creator, project, commit])
+    const first = db.prepare('INSERT OR IGNORE INTO passed VALUES (?)').run(key).changes
+    if (first) events.push({ port: 'result', event: 'passed', data: { project, commit } })
+  }
+  const response = { outputs: { result }, events, summary: state }
+  db.prepare('INSERT OR REPLACE INTO latest VALUES (1, ?, ?)').run(
+    req.operationId,
+    JSON.stringify(response),
+  )
+  db.exec('COMMIT')
+  return response
+}
+
+async function main() {
+  const req = JSON.parse(readFileSync(0, 'utf8'))
+  check(req.apiVersion === 'orgkit/provider-v1' && req.package === 'forge/gitea-status')
+  if (req.op === 'destroy') {
+    for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(file + suffix, { force: true })
+    return {}
+  }
+  if (req.op === 'status' && !existsSync(file)) return { healthy: false }
+  const db = new DatabaseSync(file)
+  try {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS passed(identity TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS latest(id INTEGER PRIMARY KEY, operation TEXT, response TEXT)',
+    )
+    const previous = db.prepare('SELECT * FROM latest WHERE id=1').get()
+    if (req.op === 'apply') return await apply(db, req, previous)
+    check(previous)
+    const result = JSON.parse(previous.response).outputs.result
+    if (req.op === 'status')
+      return {
+        healthy: !['unverified', 'unavailable'].includes(result.state),
+        summary: 'Last observed check: ' + result.state,
+      }
+    check(req.op === 'invoke' && req.port === 'result' && req.action === 'current')
+    return { output: result }
+  } finally {
+    db.close()
+  }
+}
+
+try {
+  console.log(JSON.stringify({ ok: true, ...(await main()) }))
+} catch {
+  console.log(JSON.stringify({ ok: false, error: 'Check the commit monitor configuration and storage' }))
+}

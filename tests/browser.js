@@ -320,6 +320,113 @@ try {
     await page.getByText('Delivery status').waitFor()
     assert.equal(await page.locator('.queue-summary dl').last().locator('dd').nth(2).textContent(), '1')
     await shots('operations')
+    // Simulate an older Hub and a second page of delayed jobs without sending any external work.
+    let deliveryPages = false
+    const queries = []
+    const decisions = []
+    const item = {
+      id: 'a'.repeat(64),
+      name: 'handoff',
+      status: 'checking',
+      target: 'inbox.queue.open',
+      attempts: 2,
+      checks: 2,
+      due: Date.now() + 180000,
+      approver: 'owner',
+      destination: 'https://receiver.example.org/tasks/',
+      input: { file: 'contacts.csv', rows: 2 },
+    }
+    await page.route('**/v1/projects', async (route) => {
+      const response = await route.fetch()
+      const account = await response.json()
+      delete account.deliveryPages
+      if (deliveryPages) account.deliveryPages = true
+      await route.fulfill({ json: account })
+    })
+    await page.route('**/v1/projects/sales/deliverypage', (route) => {
+      const query = route.request().postDataJSON()
+      queries.push(query)
+      if (query.before) {
+        return route.fulfill({ json: { items: decisions.length ? [] : [item], next: null } })
+      }
+      const first = { ...item, name: 'latest', id: 'b'.repeat(64), status: query.status || 'done' }
+      if (query.status === 'waiting') first.obsolete = true
+      return route.fulfill({ json: { items: [first], next: 76 } })
+    })
+    await page.route('**/v1/projects/sales/dispatch', (route) =>
+      route.fulfill({ json: [{ id: item.id, status: 'checking' }] }),
+    )
+    await page.route('**/v1/projects/sales/decide', (route) => {
+      decisions.push(route.request().postDataJSON())
+      return route.fulfill({ json: { id: item.id, status: 'rejected' } })
+    })
+    const deliveryFilter = page.getByRole('combobox', { name: 'Delivery status' })
+    async function openDeliveries() {
+      await signIn('owner')
+      await click('Workspace operations')
+      await click('Deliveries')
+    }
+    await openDeliveries()
+    await page.getByText('followup · done').waitFor()
+    assert.equal(await deliveryFilter.count(), 0)
+    assert.deepEqual(queries, [])
+    deliveryPages = true
+    await openDeliveries()
+    await page.getByText('latest · done').waitFor()
+    assert.equal(await button('Stop further attempts').count(), 0)
+    await click('Process due deliveries')
+    await page.getByText('Waiting for provider confirmation').waitFor()
+    await click('View unconfirmed deliveries')
+    await page.getByText('latest · checking').waitFor()
+    await click('Older')
+    await page.getByText('handoff · checking').waitFor()
+    await page.getByText('Page 2').waitFor()
+    await page.getByText('Decision by owner').waitFor()
+    await page.getByText(/Next attempt due/).waitFor()
+    await page.getByText(/2 deferrals/).waitFor()
+    assert.deepEqual(queries, [{}, { status: 'checking' }, { before: 76, status: 'checking' }])
+    assert.ok(await button('Older').isDisabled())
+    await shots('checking')
+    await page.setViewportSize({ width: 360, height: 800 })
+    await click('Stop further attempts')
+    await page.getByText(/may still finish/).waitFor()
+    await shots('checking-mobile')
+    for (const element of [dialog, page.locator('.ops'), page.locator('.delivery')]) {
+      assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
+    await click('Cancel')
+    assert.deepEqual(decisions, [])
+    await click('Stop further attempts')
+    await click('Confirm stop')
+    await page.getByText('Request completed').waitFor()
+    assert.deepEqual(decisions, [{ id: item.id, decision: 'reject' }])
+    await click('Back to deliveries')
+    await page.getByText('No deliveries in this view.').waitFor()
+    assert.deepEqual(queries.at(-1), { before: 76, status: 'checking' })
+    await click('Newer')
+    await page.getByText('latest · checking').waitFor()
+    assert.deepEqual(queries.at(-1), { status: 'checking' })
+    await deliveryFilter.selectOption('running')
+    await page.getByText('latest · running').waitFor()
+    await button('Stop further attempts').waitFor()
+    await deliveryFilter.selectOption('pending')
+    await page.getByText('latest · pending').waitFor()
+    await button('Stop further attempts').waitFor()
+    await deliveryFilter.selectOption('failed')
+    await page.getByText('latest · failed').waitFor()
+    await button('retry').waitFor()
+    await button('reject').waitFor()
+    await deliveryFilter.selectOption('waiting')
+    await page.getByText('latest · waiting').waitFor()
+    await button('reject').waitFor()
+    assert.equal(await button('approve').count(), 0)
+    await deliveryFilter.selectOption('rejected')
+    await page.getByText('latest · rejected').waitFor()
+    assert.equal(await page.locator('.delivery button').count(), 0)
+    await page.unroute('**/v1/projects')
+    await page.unroute('**/v1/projects/sales/deliverypage')
+    await page.unroute('**/v1/projects/sales/dispatch')
+    await page.unroute('**/v1/projects/sales/decide')
     assert.deepEqual(errors, [])
     assert.deepEqual(rejected, [
       ['/api/plan', 400],

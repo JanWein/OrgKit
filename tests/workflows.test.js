@@ -4,14 +4,28 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { resolve } from 'node:path'
-import { scratch } from './support.js'
+import { fixture, scratch } from './support.js'
 import { launch } from './team.js'
-import { read, write } from '../core/io.js'
+import { compose } from '../core/compose.js'
+import { digest, read, write } from '../core/io.js'
 import { hub } from '../core/hub.js'
 import { client } from '../core/client.js'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFile } from 'node:fs/promises'
 import { publish } from '../core/registry.js'
+import { runtime } from '../core/runtime.js'
+
+test('a workflow review binds the signers of its concrete dependencies', async (t) => {
+  const { catalog, state } = await fixture(t)
+  const engine = runtime(catalog, state, [])
+  const plan = await compose(catalog, await read('examples/follow-up.json'))
+  const { review } = await engine.plan(plan)
+  catalog.packages.get('relay/welcome@1.0.0').signer = digest('new signer')
+  assert.equal((await engine.plan(plan)).review, review)
+  catalog.packages.get('relay/segment@1.0.0').signer = digest('new signer')
+  await assert.rejects(engine.apply(plan, { review }), /Review the plan again/)
+  assert.deepEqual(await engine.status(), [])
+})
 
 test('CSV survives an interrupted append and a lost commit response without a lost or duplicate job', async (t) => {
   let team
@@ -34,6 +48,7 @@ test('CSV survives an interrupted append and a lost commit response without a lo
     const pending = await read(state)
     const row = pending.resources.find((r) => r.id === 'export')
     assert(row.operationId)
+    assert.match(row.routeDigest, /^[a-f0-9]{64}$/)
     assert.equal(
       (await read(resolve(dir, 'resources', row.key, 'export-intent.json'))).id,
       row.operationId,
@@ -44,13 +59,26 @@ test('CSV survives an interrupted append and a lost commit response without a lo
     root.workflows.followup.attempts = 2
     await assert.rejects(api('plan', { root }), /previous plan/)
     root.workflows.followup.attempts = 3
+    // Same export and workflow, but replaying the old CSV under this upstream
+    // limit would deliver three rows under a plan that selected only one.
+    const changed = structuredClone(root)
+    changed.nodes.audience.inputs.limit = 1
+    await assert.rejects(api('plan', { root: changed }), /previous plan/)
+    const legacy = structuredClone(pending)
+    delete legacy.resources.find((r) => r.id === 'export').routeDigest
+    await write(state, legacy)
+    await assert.rejects(api('plan', { root }), /Legacy workflow journal/)
+    assert.deepEqual(await api('deliveries'), [])
+    await write(state, pending)
     await apply()
     const [job] = await api('deliveries')
     assert.equal(job.input.rows, 3)
     // Simulate process death after the event transaction and before marking the export ready.
     const completed = await read(state)
+    assert.equal(completed.resources.find((r) => r.id === 'export').routeDigest, undefined)
     completed.resources = completed.resources.map((r) => (r.id === 'export' ? row : r))
     await write(state, completed)
+    await assert.rejects(api('plan', { root: changed }), /previous plan/)
     await apply()
     assert.equal((await api('events')).items.length, 1)
     assert.deepEqual(
@@ -61,6 +89,31 @@ test('CSV survives an interrupted append and a lost commit response without a lo
     assert.equal((await api('dispatch', {}))[0].status, 'done')
     await api('reconcile', {})
     assert.equal((await api('deliveries')).length, 1)
+  } finally {
+    db.close()
+  }
+})
+
+test('a legacy interrupted export without workflow routes can still resume', async (t) => {
+  const { catalog, state, engine } = await fixture(t)
+  const root = await read('examples/follow-up.json')
+  delete root.workflows
+  const plan = await compose(catalog, root)
+  await engine.events()
+  const db = new DatabaseSync(resolve(state, 'events.sqlite'))
+  try {
+    db.exec(
+      "CREATE TRIGGER interrupted BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'test interruption'); END",
+    )
+    await assert.rejects(engine.apply(plan), /test interruption/)
+    db.exec('DROP TRIGGER interrupted')
+    const journal = await read(resolve(state, 'state.json'))
+    const row = journal.resources.find((r) => r.id === 'export')
+    assert.ok(row.operationId)
+    assert.equal(row.routeDigest, undefined)
+    await engine.apply(plan)
+    assert.equal((await engine.events()).items.length, 1)
+    assert.equal(db.prepare('SELECT operation FROM applied_events').get().operation, row.operationId)
   } finally {
     db.close()
   }

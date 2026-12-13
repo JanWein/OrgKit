@@ -2,9 +2,19 @@
 // it directly from the locally installed orgkit/provider export.
 import { readFileSync } from 'node:fs'
 
+// Keep the control signal separate from arbitrary JSON returned by an action.
+const delays = new WeakMap()
+export function pending(seconds) {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
+    throw failure('Expected an integer delay of 1 to 3600 seconds')
+  const marker = Object.freeze({})
+  delays.set(marker, seconds)
+  return marker
+}
+
 export async function dispatch(handlers, request) {
   if (request?.apiVersion !== 'orgkit/provider-v1') throw Error('Unsupported request version')
-  const { op } = request
+  const { op, delivery } = request
   const handler = op === 'invoke' ? handlers.actions?.[request.port]?.[request.action] : handlers[op]
   if (
     !['apply', 'status', 'destroy', 'invoke', 'snapshot'].includes(op) ||
@@ -12,6 +22,11 @@ export async function dispatch(handlers, request) {
   )
     throw Error('Unsupported operation')
   const result = await handler(request)
+  if (delays.has(result)) {
+    if (op !== 'invoke' || typeof delivery !== 'string' || !/^[a-f0-9]{64}$/.test(delivery))
+      throw failure('Pending requires a workflow delivery')
+    return { ok: true, pending: { retryAfterSeconds: delays.get(result) } }
+  }
   if (op === 'invoke') return { ok: true, output: result }
   if (op === 'snapshot' && !Object.hasOwn(result || {}, 'snapshot')) throw Error('Missing snapshot')
   if (op === 'apply' && (!result?.outputs || typeof result.outputs !== 'object'))

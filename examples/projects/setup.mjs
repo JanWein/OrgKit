@@ -8,6 +8,7 @@ import { ensure, optional, read, write, sha } from '../../core/io.js'
 import { serviceURL } from '../../core/http.js'
 import { keygen, publish, executionPin } from '../../core/registry.js'
 import { validatePolicy, validateManifest } from '../../core/schema.js'
+import { treeDigest } from '../../core/artifacts.js'
 
 const asset = (path) => new URL('./' + path, import.meta.url)
 const types = {
@@ -15,6 +16,7 @@ const types = {
   gitea: ['revision', 'current'],
   tickets: ['queue', 'recent', 'open'],
   'gitea-issues': ['queue', 'recent', 'open'],
+  'gitea-status': ['commit-status', 'current'],
   'channel-log': ['channel', 'recent', 'post'],
   matrix: ['channel', 'recent', 'post'],
 }
@@ -25,6 +27,24 @@ async function config(file) {
     'Choose either a Git checkout or Gitea',
   )
   for (const [name, value] of Object.entries(values)) {
+    if (name === 'commitStatus') {
+      ensure(
+        values.gitea &&
+          value &&
+          Object.keys(value).every((key) => ['context', 'creator', 'credentialFile'].includes(key)) &&
+          typeof value.context === 'string' &&
+          /^[\x20-\x7e]{1,100}$/.test(value.context) &&
+          value.context === value.context.trim() &&
+          typeof value.creator === 'string' &&
+          /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(value.creator) &&
+          typeof value.credentialFile === 'string' &&
+          value.credentialFile.trim(),
+        'Commit status requires Gitea, an exact context, creator and separate read credential',
+      )
+      value.credentialFile = resolve(dirname(file), value.credentialFile)
+      ensure((await stat(value.credentialFile)).isFile(), 'Missing status credential file')
+      continue
+    }
     if (name === 'checkout') {
       ensure(typeof value === 'string' && value.trim(), 'Provide a trusted checkout directory')
       values.checkout = resolve(dirname(file), value)
@@ -48,6 +68,15 @@ async function config(file) {
     )
     value.credentialFile = resolve(dirname(file), value.credentialFile)
     ensure((await stat(value.credentialFile)).isFile(), 'Missing project credential file')
+  }
+  if (values.commitStatus) {
+    const identity = (entry) => stat(entry.credentialFile, { bigint: true })
+    const reader = await identity(values.commitStatus)
+    const writer = await identity(values.gitea)
+    ensure(
+      reader.dev !== writer.dev || reader.ino !== writer.ino,
+      'Use a separate read credential for commit status',
+    )
   }
   return values
 }
@@ -111,6 +140,7 @@ export async function projects(dir, file, port = 4344) {
   const tracker = options.gitea ? 'gitea-issues' : 'tickets'
   const channel = options.matrix ? 'matrix' : 'channel-log'
   const selected = new Set([repo, tracker, channel])
+  if (options.commitStatus) selected.add('gitea-status')
   if (!options.gitea) {
     const checkout = options.checkout || exampleRepo(path('sample-git'))
     await writeFile(path('checkout.path'), checkout, { flag: 'wx', mode: 0o600 })
@@ -118,6 +148,22 @@ export async function projects(dir, file, port = 4344) {
   const entry = asset('provider.mjs')
   const sha256 = sha(await readFile(entry))
   await copyFile(entry, path('publisher/project.mjs'))
+  let reader
+  if (options.commitStatus) {
+    const { context, creator } = options.commitStatus
+    const code = await readFile(asset('status/provider.mjs'))
+    // Keep the operator's CI choice in the reviewed bundle, outside editable inputs.
+    const folder = path('publisher/check')
+    await write(resolve(folder, 'rule.json'), { context, creator })
+    await writeFile(resolve(folder, 'provider.mjs'), code, { flag: 'wx', mode: 0o600 })
+    reader = {
+      file: 'check/provider.mjs',
+      sha256: sha(code),
+      inventory: await treeDigest(folder),
+      inventoryRoot: 'check',
+      secretFiles: { TOKEN: options.commitStatus.credentialFile },
+    }
+  }
   async function release(m) {
     const id = m.name.split('/')[1]
     if (m.kind === 'Component' && !selected.has(id)) return
@@ -127,7 +173,7 @@ export async function projects(dir, file, port = 4344) {
     const key = 'forge/' + cap + '#'
     const source = id.startsWith('gitea') ? options.gitea : id === 'matrix' ? options.matrix : null
     const shared = {
-      sha256,
+      sha256: id === 'gitea-status' ? reader.sha256 : sha256,
       packages: [m.name],
       releases: [signed.sha256],
       flows: Object.values(m.requires || {}),
@@ -140,8 +186,9 @@ export async function projects(dir, file, port = 4344) {
       ...shared,
       file: 'project.mjs',
       runner: 'node',
-      ...(source && { secretFiles: { TOKEN: source.credentialFile } }),
+      ...(source && id !== 'gitea-status' && { secretFiles: { TOKEN: source.credentialFile } }),
       ...(id === 'git' && { secretFiles: { REPOSITORY: '../checkout.path' } }),
+      ...(id === 'gitea-status' && reader),
     }
     worker.providers[m.provider] = grant
     operator.providers[m.provider] = {
@@ -165,6 +212,16 @@ export async function projects(dir, file, port = 4344) {
   root.metadata['orgkit.domains'] = await read(asset('domains.json'))
   for (const [id, pkg] of Object.entries({ repo, tracker, team: channel }))
     root.nodes[id].use = 'forge/' + pkg + '@1.0.0'
+  if (options.commitStatus) {
+    await release(await read(asset('status/commit-status.json')))
+    await release(await read(asset('status/gitea-status.json')))
+    root.nodes.check = { use: 'forge/gitea-status@1.0.0', bindings: { head: 'repo.head' } }
+    root.workflows.review.on = 'check.result.passed'
+    root.provides.result = 'forge/commit-status@1.0.0'
+    root.exports.result = 'check.result'
+    root.title = 'Project delivery after CI'
+    root.description = 'Check the observed commit before requesting a ticket and team notice.'
+  }
   const hub = await read(path('hub.json'))
   const grants = hub.identities.operator.projects[file ? 'sales' : 'company'].permissions.filter(
     (p) => p !== 'write',
@@ -179,6 +236,7 @@ export async function projects(dir, file, port = 4344) {
     const archive = id === 'engineering' ? 'desk' : 'tracker'
     const room = id === 'engineering' ? 'desk' : 'team'
     const reads = ['repo.head.current', archive + '.queue.recent', room + '.channel.recent']
+    if (options.commitStatus) reads.push('check.result.current')
     hub.projects[id] = { root: id + '.json', policy: 'policy.json', routes, dualControl: true }
     hub.identities.operator.projects[id] = {
       permissions: grants,

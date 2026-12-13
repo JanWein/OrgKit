@@ -1,6 +1,6 @@
 import { jwtSchema, accessTokens } from './access.js'
 import { z } from 'zod'
-import { ensure } from './io.js'
+import { digest, ensure } from './io.js'
 import { bearer, matches, secret } from './http.js'
 import { serviceFields } from './config.js'
 
@@ -52,6 +52,21 @@ export const hubSchema = z.strictObject({
     }),
   ),
 })
+
+// Bind queued approvals to a configured principal and action across token renewals.
+export function approvalPin(config, project, actor, target) {
+  if (actor === 'controller' || actor === 'anonymous' || !Object.hasOwn(config.identities, actor)) return
+  const principal = config.identities[actor]
+  if (!Object.hasOwn(config.projects, project) || !Object.hasOwn(principal.projects, project)) return
+  const grants = principal.projects[project]
+  if (!grants.permissions.includes('deliveries') || !grants.actions?.includes(target)) return
+  const { tokenEnv, subject, clientId } = principal
+  if (tokenEnv && !subject && !clientId) return digest([project, actor, target, 'static', tokenEnv])
+  if (!tokenEnv && subject && clientId && config.jwt) {
+    const { issuer, audience } = config.jwt
+    return digest([project, actor, target, 'jwt', issuer, audience, subject, clientId])
+  }
+}
 
 export async function identityVerifier(config, base) {
   const staticTokens = [],

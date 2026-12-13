@@ -1,0 +1,19 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/gitea-status",
+  "version": "1.0.0",
+  "title": "Gitea commit check",
+  "description": "Read a commit status from the selected repository. Require the exact context and account configured by the operator.",
+  "icon": "workflow",
+  "provider": "forge/gitea-status",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "result": "forge/commit-status@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": ["Git", "Integration", "IT projects"]
+  }
+}

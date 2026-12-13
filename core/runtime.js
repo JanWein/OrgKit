@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { digest, ensure, exclusive, optional, write } from './io.js'
 import { authorize, workerCredential } from './compose.js'
 import { conform } from './schema.js'
+import { PendingDelivery, routeBindings } from './delivery.js'
 
 const remoteAddress = (grant) =>
   grant?.runner === 'remote'
@@ -61,17 +62,29 @@ const revision = (catalog, s) =>
     Object.values(s.provides).map((ref) => catalog.packages.get(ref).sha256),
   ])
 function preview(catalog, plan, resources) {
+  // An operation may replay saved events even after its dependencies change.
+  // Bind the journal to the concrete endpoints behind the same workflow rules.
+  const routeDigest = plan.workflows?.length ? digest([...routeBindings(plan, catalog)]) : undefined
   const current = new Map(resources.map((r) => [r.key, r]))
   const changed = new Set()
   const changes = plan.steps.map((s) => {
     const before = matchResource(plan, resources, s)
-    if (before?.operationId)
+    if (before?.operationId) {
       ensure(
         s.durableApply &&
           before.revision === revision(catalog, s) &&
           before.workflowDigest === digest(plan.workflows),
         'Finish interrupted delivery with the previous plan before changing it',
       )
+      ensure(
+        !routeDigest || before.routeDigest !== undefined,
+        'Legacy workflow journal lacks route bindings. Finish with the previous version and plan before upgrading.',
+      )
+      ensure(
+        before.routeDigest === routeDigest,
+        'Finish interrupted delivery with the previous plan before changing its routes',
+      )
+    }
     const source = transferSource(catalog, resources, s)
     if (source) current.delete(source.key)
     if (before) current.delete(before.key)
@@ -115,7 +128,9 @@ function preview(catalog, plan, resources) {
       operation: 'remove',
       retained: !!catalog.policy.providers[r.provider]?.retainOnPrune?.includes(r.package),
     })
-  return { changes, removed, review: digest([plan, resources, changes]) }
+  const reviewed = [plan, resources, changes]
+  if (routeDigest) reviewed.push(routeDigest)
+  return { changes, removed, routeDigest, review: digest(reviewed) }
 }
 
 export function runtime(catalog, directory, subscriptions) {
@@ -166,8 +181,9 @@ export function runtime(catalog, directory, subscriptions) {
         version: r.version,
         ...body,
       }
+      let result
       if (grant.runner === 'remote') {
-        const result = await request(
+        result = await request(
           grant.endpoint,
           await workerCredential(catalog.base, grant),
           {
@@ -185,11 +201,12 @@ export function runtime(catalog, directory, subscriptions) {
           25000,
         )
         ensure(result?.ok === true, 'Remote provider failed')
-        return result
+      } else {
+        const dir = resolve(directory, 'resources', storageKey(r))
+        await mkdir(dir, { recursive: true, mode: 0o700 })
+        result = await executeLocal(grant, payload, dir)
       }
-      const dir = resolve(directory, 'resources', storageKey(r))
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      return await executeLocal(grant, payload, dir)
+      return Object.hasOwn(result, 'pending') ? new PendingDelivery(payload, result) : result
     } catch (e) {
       throw new Error(r.id + ' ' + op + ': ' + e.message)
     }
@@ -292,6 +309,7 @@ export function runtime(catalog, directory, subscriptions) {
           if (s.durableApply) {
             r.operationId = existing?.operationId || randomUUID()
             r.workflowDigest = digest(plan.workflows)
+            if (proposed.routeDigest) r.routeDigest = proposed.routeDigest
           }
           if (!address && existing?.localInstance) r.localInstance = existing.localInstance
           if (!address && !existing && retired.some((old) => storageKey(old) === key))
@@ -357,6 +375,7 @@ export function runtime(catalog, directory, subscriptions) {
           delete r.previousVersion
           delete r.operationId
           delete r.workflowDigest
+          delete r.routeDigest
           await save(resources)
           ordered.push(r)
           outputs.set(s.id, values)
@@ -439,6 +458,7 @@ export function runtime(catalog, directory, subscriptions) {
           input,
           ...(delivery ? { delivery } : {}),
         })
+        if (result instanceof PendingDelivery) return result
         ensure(Object.hasOwn(result, 'output'), 'Missing action output')
         conform(spec.output, result.output, 'Action output')
         if (result.events !== undefined)

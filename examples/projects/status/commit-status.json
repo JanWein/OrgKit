@@ -1,0 +1,124 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "forge/commit-status",
+  "version": "1.0.0",
+  "title": "Commit check",
+  "description": "Last observed check for a Git revision. Context and creator identify the expected check. Only a verified success emits a pass.",
+  "icon": "workflow",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      },
+      "commit": {
+        "type": "string",
+        "minLength": 40,
+        "maxLength": 64
+      },
+      "context": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "creator": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "missing",
+          "pending",
+          "running",
+          "success",
+          "error",
+          "failure",
+          "warning",
+          "skipped",
+          "unverified",
+          "unavailable"
+        ]
+      }
+    },
+    "required": ["project", "commit", "context", "creator", "state"],
+    "additionalProperties": false
+  },
+  "events": {
+    "passed": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        }
+      },
+      "required": ["project", "commit"],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "current": {
+      "description": "Read the last reconciled state of the expected check.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "creator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "pending",
+              "running",
+              "success",
+              "error",
+              "failure",
+              "warning",
+              "skipped",
+              "unverified",
+              "unavailable"
+            ]
+          }
+        },
+        "required": ["project", "commit", "context", "creator", "state"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

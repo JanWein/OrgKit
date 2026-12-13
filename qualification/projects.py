@@ -60,6 +60,54 @@ def service(image, port, check, *options):
         docker("rm", "-v", container)
 
 
+def delayed_check(root, port, basic):
+    """Control a delayed Gitea status without running user-supplied CI jobs.
+
+    The controller alone publishes statuses. A separate private repository and
+    the local channel keep this test independent of the Gitea/Matrix exercise.
+    """
+    repo = f"/api/v1/repos/{USER}/checks/"
+    request(port, "/api/v1/user/repos", {"name": "checks", "private": True, "auto_init": True}, basic)
+    commit = request(port, repo + "commits?limit=1", auth=basic)[0]["sha"]
+    reader = request(port, f"/api/v1/users/{USER}/tokens", {
+        "name": "status-reader", "scopes": ["read:repository"]}, basic)["sha1"]
+    (root / "ci.secret").write_text(reader, encoding="utf-8")
+    context = "orgkit/verify"
+    settings = {
+        "gitea": {"url": f"http://127.0.0.1:{port}{repo}", "credentialFile": "gitea.secret"},
+        "commitStatus": {"context": context, "creator": USER, "credentialFile": "ci.secret"},
+    }
+    (root / "checks.json").write_text(json.dumps(settings), encoding="utf-8")
+    status = repo + "statuses/" + commit
+    issues = repo + "issues?state=all&type=issues"
+    request(port, status, {"state": "pending", "context": context}, basic)
+    started = time.monotonic()
+    with subprocess.Popen(["node", "examples/projects/status-trial.mjs", str(root)],
+                          stdin=subprocess.PIPE) as trial:
+        try:
+            # Node signals readiness only after applying and reconciling while pending.
+            observed = root / "observed.json"
+            while not observed.is_file():
+                if trial.poll() is not None or time.monotonic() - started > 90:
+                    raise RuntimeError("The pending Gitea status was not observed")
+                time.sleep(0.1)
+            elapsed = time.monotonic() - started
+            assert elapsed >= 16 and json.loads(observed.read_text(encoding="utf-8")) == commit
+            assert request(port, issues, auth=basic) == []
+            request(port, status, {"state": "success", "context": context}, basic)
+            trial.communicate(input=b"success", timeout=90)
+            if trial.returncode:
+                raise RuntimeError("Gitea status trial failed after the transition")
+        finally:
+            if trial.poll() is None:
+                trial.kill()
+                trial.wait()
+    created = request(port, issues, auth=basic)
+    assert len(created) == 1 and commit in created[0]["body"]
+    print(json.dumps({"delayedStatusSeconds": int(elapsed), "issuesWhilePending": 0,
+                      "reviewedIssues": len(created), "readbackAfterTeardown": True}))
+
+
 def run():
     with tempfile.TemporaryDirectory(prefix="orgkit-projects-") as directory, contextlib.ExitStack() as stack:
         root = Path(directory)
@@ -107,6 +155,7 @@ def run():
         assert messages[0]["content"]["body"] == f"project-demo · Review ticket #{issues[0]['number']} opened for commit {commit}."
         print(json.dumps({"giteaIssues": len(issues), "matrixNotices": len(messages),
                           "commitVerified": True, "readbackAfterTeardown": True}))
+        delayed_check(root, gp, basic)
 
 
 if __name__ == "__main__":
