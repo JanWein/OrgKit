@@ -104,15 +104,21 @@ level = error
 
 @contextlib.contextmanager
 def nextcloud(directory, password):
-    env = dict(os.environ, NEXTCLOUD_ADMIN_USER="testadmin", NEXTCLOUD_ADMIN_PASSWORD=secrets.token_urlsafe(27),
+    env = dict(os.environ, NEXTCLOUD_ADMIN_USER="testadmin", NEXTCLOUD_ADMIN_PASSWORD="Trial-" + secrets.token_urlsafe(27),
                SQLITE_DATABASE="orgkit", NEXTCLOUD_TRUSTED_DOMAINS="127.0.0.1")
     container = subprocess.check_output([
-        "docker", "run", "--rm", "--detach", "-p", "127.0.0.1::80",
+        "docker", "run", "--detach", "-p", "127.0.0.1::80",
         "-e", "NEXTCLOUD_ADMIN_USER", "-e", "NEXTCLOUD_ADMIN_PASSWORD", "-e", "SQLITE_DATABASE",
         "-e", "NEXTCLOUD_TRUSTED_DOMAINS", IMAGE], env=env, text=True).strip()
     try:
         port = int(subprocess.check_output(["docker", "port", container, "80/tcp"], text=True).strip().split(":")[-1])
         def ready():
+            # Print only lifecycle facts. Container configuration and logs may contain credentials.
+            state = subprocess.check_output([
+                "docker", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}",
+                container], text=True, timeout=15).strip()
+            if not state.startswith("running "):
+                raise RuntimeError("Nextcloud stopped before readiness (status, exit, OOM): " + state)
             status, body = request(port, "GET", "/status.php")
             return status == 200 and json.loads(body)["installed"]
         wait_for(ready)
@@ -124,7 +130,9 @@ def nextcloud(directory, password):
         credentials("user:add", password)
         yield port, f"/remote.php/dav/calendars/{ACCOUNT}/trial/", lambda value: credentials("user:resetpassword", value)
     finally:
-        subprocess.run(["docker", "stop", container], check=True, stdout=subprocess.DEVNULL)
+        cleanup = subprocess.run(["docker", "rm", "--force", "--volumes", container], stdout=subprocess.DEVNULL)
+        if sys.exc_info()[0] is None:
+            cleanup.check_returncode()
 
 
 def run(provider):
