@@ -8,6 +8,7 @@ import { openCatalog, executionPin } from './registry.js'
 import { configure, conform, validatePolicy } from './schema.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
+import { accessTokens } from './access.js'
 
 async function checkRequest(file, grant, message) {
   const { request: r, provider, packageDigest, contracts } = message
@@ -67,16 +68,63 @@ async function checkRequest(file, grant, message) {
   }
 }
 
-export async function worker(file) {
-  const config = workerSchema.parse(await read(file)),
-    base = dirname(resolve(file))
-  ensure(config.apiVersion === 'orgkit/worker-v1', 'Expected worker-v1 configuration')
+async function workerClients(config, base) {
   const clients = new Map()
+  const identities = new Map()
+  const verify = config.jwt && (await accessTokens(config.jwt, base, '15m'))
+  const revoked = config.jwt?.revoked && resolve(base, config.jwt.revoked)
   for (const [id, c] of Object.entries(config.clients)) {
+    if (c.subject) {
+      const key = JSON.stringify([c.subject, c.clientId])
+      ensure(verify && !identities.has(key), 'Missing worker JWT configuration or duplicate workload')
+      identities.set(key, { id, policy: resolve(base, c.policy), workload: true })
+      continue
+    }
     const token = secret(c.tokenEnv)
     ensure(/^[a-z][a-z0-9-]{0,47}$/.test(id) && !clients.has(digest(token)), 'Invalid worker client')
     clients.set(digest(token), { id, token, policy: resolve(base, c.policy) })
   }
+  return async (req) => {
+    const token = bearer(req)
+    if (!token) return
+    const local = clients.get(digest(token))
+    if (local && matches(local.token, token)) return local
+    if (!verify) return
+    try {
+      const p = await verify(token)
+      if (
+        p.aud !== config.jwt.audience ||
+        typeof p.jti !== 'string' ||
+        !p.jti ||
+        typeof p.scope !== 'string' ||
+        !p.scope.split(' ').includes('orgkit:execute') ||
+        p.exp <= p.iat ||
+        p.exp - p.iat > 900
+      )
+        return
+      const client = identities.get(JSON.stringify([p.sub, p.client_id]))
+      if (!client) return
+      if (revoked) {
+        const ids = await read(revoked)
+        if (
+          !Array.isArray(ids) ||
+          !ids.every((id) => typeof id === 'string' && id.length > 0) ||
+          ids.includes(p.jti)
+        )
+          return
+      }
+      return client
+    } catch {
+      return
+    }
+  }
+}
+
+export async function worker(file) {
+  const config = workerSchema.parse(await read(file)),
+    base = dirname(resolve(file))
+  ensure(config.apiVersion === 'orgkit/worker-v1', 'Expected worker-v1 configuration')
+  const authenticate = await workerClients(config, base)
   const workspace = resolve(base, config.storage)
   await mkdir(workspace, { recursive: true, mode: 0o700 })
   const lease = await storageLease(resolve(workspace, '.orgkit-worker.sqlite'))
@@ -84,11 +132,11 @@ export async function worker(file) {
     const server = await listen({ ...config, base }, async (req, res, send) => {
       if (req.url !== '/v1/execute' || req.method !== 'POST')
         return send(404, { error: 'Unknown route' })
-      const token = bearer(req),
-        client = token && clients.get(digest(token))
-      if (!client || !matches(token, client.token))
-        return send(401, { error: 'Worker authentication required' })
+      const client = await authenticate(req)
+      if (!client) return send(401, { error: 'Worker authentication required' })
       const message = await jsonBody(req, 2 * MAX_BYTES)
+      if (client.workload ? message.workerClient !== client.id : message.workerClient !== undefined)
+        return send(403, { error: 'Worker identity mismatch' })
       const { provider, request: r, instance, sha256 } = message
       ensure(
         r?.apiVersion === 'orgkit/provider-v1' &&

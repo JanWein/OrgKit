@@ -126,6 +126,8 @@
           },
           "destination": { "type": "string", "minLength": 1, "maxLength": 512 },
           "workerPin": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "workerClient": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+          "tokenFile": { "type": "string", "minLength": 1 },
           "tokenEnv": {
             "type": "string",
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
@@ -230,7 +232,11 @@
           }
         },
         "then": {
-          "required": ["endpoint", "tokenEnv"],
+          "required": ["endpoint"],
+          "oneOf": [
+            { "required": ["tokenEnv"], "properties": { "workerClient": false, "tokenFile": false } },
+            { "required": ["tokenFile", "workerClient"], "properties": { "tokenEnv": false } }
+          ],
           "properties": {
             "file": false,
             "secrets": false,
@@ -241,6 +247,8 @@
           "required": ["file"],
           "properties": {
             "workerPin": false,
+            "workerClient": false,
+            "tokenFile": false,
             "endpoint": false,
             "tokenEnv": false
           }

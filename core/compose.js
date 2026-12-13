@@ -2,13 +2,36 @@ import semver from 'semver'
 import { isDeepStrictEqual } from 'node:util'
 import { resolve, sep } from 'node:path'
 import { treeDigest } from './artifacts.js'
-import { readFile } from 'node:fs/promises'
+import { readFile, open } from 'node:fs/promises'
 import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
 import { resolver, executionPin, publisherKeys, fingerprint } from './registry.js'
 import { serviceURL, secret } from './http.js'
 import { dependencies, scopedSelection } from './pins.js'
 
+// Renew a workload token by replacing the file. The file contents never
+// enter a grant, a plan, an execution pin, provider input or an error message.
+export async function workerCredential(base, grant) {
+  if (!grant.tokenFile) return secret(grant.tokenEnv)
+  let file
+  try {
+    file = await open(resolve(base, grant.tokenFile), 'r')
+    const stat = await file.stat()
+    ensure(stat.isFile() && stat.size <= 8192, 'Invalid credential')
+    const bytes = Buffer.alloc(8193)
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0)
+    const token = bytes.subarray(0, bytesRead).toString('utf8').trim()
+    ensure(
+      bytesRead === stat.size && token.length >= 24 && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token),
+      'Invalid credential',
+    )
+    return token
+  } catch {
+    throw Error('Missing or invalid worker token file')
+  } finally {
+    await file?.close()
+  }
+}
 export async function authorize(catalog, provider, name) {
   const grant = catalog.policy.providers[provider]
   ensure(grant?.packages.includes(name), 'Provider denied: ' + provider + ' for ' + name)
@@ -36,7 +59,7 @@ export async function authorize(catalog, provider, name) {
   }
   if (grant.runner === 'remote') {
     serviceURL(grant.endpoint)
-    secret(grant.tokenEnv)
+    await workerCredential(catalog.base, grant)
     return grant
   }
   ensure(

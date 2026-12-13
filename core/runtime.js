@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { executeLocal } from './execute.js'
-import { request, secret } from './http.js'
+import { request } from './http.js'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { digest, ensure, exclusive, optional, write } from './io.js'
-import { authorize } from './compose.js'
+import { authorize, workerCredential } from './compose.js'
 import { conform } from './schema.js'
 
-const remoteAddress = (grant) => (grant?.runner === 'remote' ? digest(grant.endpoint) : null)
+const remoteAddress = (grant) =>
+  grant?.runner === 'remote'
+    ? digest(grant.workerClient ? [grant.endpoint, grant.workerClient] : grant.endpoint)
+    : null
 const resourceKey = (s) => digest([s.id, s.package, s.provider])
 const storageKey = (s) => s.localInstance || resourceKey({ ...s, id: s.storageId || s.id })
 function matchResource(plan, resources, s) {
@@ -166,9 +169,10 @@ export function runtime(catalog, directory, subscriptions) {
       if (grant.runner === 'remote') {
         const result = await request(
           grant.endpoint,
-          secret(grant.tokenEnv),
+          await workerCredential(catalog.base, grant),
           {
             request: payload,
+            workerClient: grant.workerClient,
             provider: r.provider,
             instance: r.remote.instance,
             sha256: grant.sha256,

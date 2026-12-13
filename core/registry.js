@@ -25,7 +25,7 @@ export function executionPin(grant) {
   const hash = (value) => sha(JSON.stringify(value))
   const base =
     grant.runner === 'remote'
-      ? hash([grant.endpoint, grant.sha256])
+      ? hash([grant.endpoint, grant.sha256, ...(grant.workerClient ? [grant.workerClient] : [])])
       : grant.inventory
         ? hash([grant.sha256, grant.inventory, grant.container || null])
         : grant.sha256

@@ -34,6 +34,8 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 
 ## 1.2 discovery, composition and exchange
 
+The [retained-data check](../qualification/upgrade-v1.mjs) uses a separate 1.1.0 checkout with `npm ci --omit=dev --ignore-scripts` installed. Run `node qualification/upgrade-v1.mjs ../OrgKit-1.1.0`. It edits an isolated SQLite record under 1.1.0, creates a checkpoint, applies the original root and lock under the current client, verifies health, rejects a changed root and restores into separate storage for readback using 1.1.0. This verifies recovery from the earlier checkpoint. Changes made after the checkpoint would require a separate transfer.
+
 The [1.2 checks](https://github.com/JanWein/OrgKit/actions/workflows/verify.yml?query=branch%3Av1.2.0) add a five-repository exchange to the previous qualification jobs. The [acceptance ledger](ecosystem-gaps.md) distinguishes controlled runs, third-party products and outstanding external validation.
 
 | Area | Evidence |

@@ -18,6 +18,8 @@ Contributors can [generate a read adapter from OpenAPI](docs/openapi.md) and [ex
 
 Open **Operating model** in Studio to [inspect responsibilities, workflows and data flows](docs/semantics.md) or export the design as JSON-LD. Use **Prepare release** to [share the blueprint with reviewed dependencies](docs/sharing.md).
 
+**Development after 1.2** · This branch adds [renewable worker identities](docs/workload-identity.md), a [retained-data upgrade trial](qualification/upgrade-v1.mjs) and [separate Hub memory measurements](docs/acceptance.md). The 1.2.0 downloads above predate these additions.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

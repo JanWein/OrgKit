@@ -1,8 +1,7 @@
-import { createLocalJWKSet, createRemoteJWKSet, jwtVerify } from 'jose'
+import { jwtSchema, accessTokens } from './access.js'
 import { z } from 'zod'
-import { resolve } from 'node:path'
-import { ensure, read } from './io.js'
-import { bearer, matches, secret, serviceURL } from './http.js'
+import { ensure } from './io.js'
+import { bearer, matches, secret } from './http.js'
 import { serviceFields } from './config.js'
 
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
@@ -26,16 +25,10 @@ const grants = z.strictObject({
   permissions: z.array(permission),
   actions: z.array(z.string().regex(/^[a-z][a-z0-9/-]*\.[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/)).default([]),
 })
-const jwt = z.strictObject({
-  issuer: nonempty,
-  audience: nonempty,
-  jwks: nonempty,
-  algorithm: z.enum(['RS256', 'ES256', 'EdDSA']),
-})
 export const hubSchema = z.strictObject({
   apiVersion: z.literal('orgkit/hub-v1'),
   ...serviceFields,
-  jwt: jwt.optional(),
+  jwt: jwtSchema.optional(),
   projects: z.record(
     name,
     z.strictObject({
@@ -80,30 +73,15 @@ export async function identityVerifier(config, base) {
       subjects.set(key, account)
     }
   }
-  const jwt = config.jwt
-  let keys
-  if (jwt) {
-    if (/^https?:\/\//.test(jwt.jwks)) {
-      const url = serviceURL(jwt.jwks)
-      ensure(url.protocol === 'https:', 'JWT verification requires HTTPS or a local key set')
-      keys = createRemoteJWKSet(url)
-    } else keys = createLocalJWKSet(await read(resolve(base, jwt.jwks)))
-  }
+  const verify = config.jwt && (await accessTokens(config.jwt, base, '1h'))
   return async (req) => {
     const token = bearer(req)
     if (!token) return
     const local = staticTokens.find((entry) => matches(token, entry.token))
     if (local) return local.account
-    if (!jwt) return
+    if (!verify) return
     try {
-      const { payload } = await jwtVerify(token, keys, {
-        typ: 'at+jwt',
-        issuer: jwt.issuer,
-        audience: jwt.audience,
-        algorithms: [jwt.algorithm],
-        requiredClaims: ['exp', 'iat', 'sub', 'client_id', 'jti'],
-        maxTokenAge: '1h',
-      })
+      const payload = await verify(token)
       return subjects.get(JSON.stringify([payload.sub, payload.client_id]))
     } catch {
       return undefined

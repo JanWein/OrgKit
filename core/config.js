@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { jwtSchema } from './access.js'
 const text = z.string().min(1)
 const identifier = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const env = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
@@ -32,5 +33,12 @@ export const registrySchema = z.strictObject({
 export const workerSchema = z.strictObject({
   apiVersion: z.literal('orgkit/worker-v1'),
   ...serviceFields,
-  clients: z.record(identifier, z.strictObject({ tokenEnv: env, policy: text })),
+  jwt: jwtSchema.extend({ revoked: text.optional() }).optional(),
+  clients: z.record(
+    identifier,
+    z.union([
+      z.strictObject({ tokenEnv: env, policy: text }),
+      z.strictObject({ subject: text, clientId: text, policy: text }),
+    ]),
+  ),
 })

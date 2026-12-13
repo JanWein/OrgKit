@@ -57,7 +57,7 @@ The root is a locally selected blueprint, with optional `--input file.json`. It 
 
 ### Execution pins
 
-Let `H(x)` mean lowercase hex SHA-256 of UTF-8 compact ECMAScript `JSON.stringify(x)`. Preserve array and object property order. Start with the grant's entry-file digest `sha256`. For a local inventory use `H([sha256, inventory, container ?? null])` as the base instead. A remote grant uses `H([endpoint, sha256])`.
+Let `H(x)` mean lowercase hex SHA-256 of UTF-8 compact ECMAScript `JSON.stringify(x)`. Preserve array and object property order. Start with the grant's entry-file digest `sha256`. For a local inventory use `H([sha256, inventory, container ?? null])` as the base instead. A legacy remote grant uses `H([endpoint, sha256])`. With [workload identity](workload-identity.md), the remote base becomes `H([endpoint, sha256, workerClient])`. The client ID here is the stable local worker client name. Token contents and file paths are excluded.
 
 If neither `destination` nor `workerPin` is set, the base is the execution pin. Otherwise compute `H([base, destination ?? null, workerPin ?? null])`. A worker pin is the execution pin of the worker's local grant. The worker requires this when it has a bundle inventory. Its destination must match the value sent by the Hub. Never include a credential in these URLs. See [policy setup](one.md#upgrade-from-03) and the [reference implementation](../core/registry.js).
 
