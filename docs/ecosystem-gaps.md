@@ -92,7 +92,11 @@ A publisher can [prepare signatures](resign.md) over existing verified bytes. A 
 
 The [optional TUF client](../examples/revocations/README.md) handled a root transition, expiry, altered downloads and replay under two local caches. After confirmation the new policy blocked the same cached selection that the original still allowed with the registry offline. A client that has never seen an update can still accept older, unexpired metadata. The 95 Node tests and four TUF tests passed on Windows. The separate Studio exercise checked the project ticket and related notice in desktop and mobile layouts. All test operators remain under common control.
 
-## Next evidence after 1.3
+## Iteration 13 · Contributions outside the core checkout
+
+The [starter trial](starter.md) separates the contract, component and blueprint. Three locally controlled signing keys publish the releases. The consumer must still review executable code, and a nested package can preserve parent bindings. The value adapter rejects capabilities with actions or events. The [runtime decision](decisions/0005-runtime.md) and [separate consumer test](../qualification/portable/README.md) cover distribution and offline updates. The [IT demo](../examples/it-kit/README.md) provides a prefilled project with two local approvals, a Git commit, one ticket and the corresponding team notice. A second project remains empty for manual use. All fixtures share one administrator.
+
+## Next evidence after 1.4
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure how long a withdrawal takes to reach operators and how a restored site detects superseded policy. Seek independent security review before using untrusted native code.

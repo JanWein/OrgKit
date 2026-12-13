@@ -12,7 +12,7 @@ Each command requires a fresh directory with an existing parent. It writes one c
 
 ## Try three local publishers
 
-Run these commands from a checkout after `npm ci`. Use an unused `.orgkit/trial` directory and disposable keys. In a real exchange each publisher holds its own private key and the operator [reviews the publisher independently](market.md).
+Run these commands from a checkout after `npm ci`. With the [portable runtime](../START.md), work in a separate private folder and substitute the full path to `bin/orgkit.js`. Use an unused `.orgkit/trial` directory and disposable keys. In a real exchange each publisher holds its own private key and the operator [reviews the publisher independently](market.md).
 
 ### 1. Describe the data
 
@@ -60,7 +60,7 @@ Add `tools` to `sources`. The complete trial policy is now
 }
 ```
 
-The generator rejects capabilities with actions, including read actions, or events. Implement those operations explicitly with the [provider protocol](providers.md). For HTTP reads see the [OpenAPI generator](openapi.md).
+The generator rejects capabilities with actions, including read actions, or events. Implement those operations explicitly with the [provider protocol](providers.md). For HTTP reads see the [OpenAPI generator](openapi.md). The component input adds one level around the capability value. If that would exceed the schema depth limit of ten, design a shallower input mapping in your own component.
 
 ### 3. Compose and test the project
 

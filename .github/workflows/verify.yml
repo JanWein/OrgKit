@@ -185,7 +185,7 @@ jobs:
       - run: python -m pip_audit -r examples/revocations/requirements.txt --disable-pip --no-deps
       - id: sbom
         run: |
-          npm sbom --sbom-format=cyclonedx --omit=dev > orgkit.cdx.json
+          npm sbom --sbom-format=cyclonedx --include=dev > orgkit.cdx.json
           echo "name=dependencies-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -302,10 +302,73 @@ jobs:
         env:
           ORGKIT_LOAD_SECONDS: 420
 
+  portable:
+    name: Rebuild and run the portable ZIP on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      archive: ${{ steps.package.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - id: package
+        run: |
+          python -B scripts/portable.py package
+          python -B scripts/portable.py "$RUNNER_TEMP/rebuild"
+          RUNTIME="orgkit-runtime-$(node -p "require('./package.json').version")"
+          cmp "package/$RUNTIME.zip" "$RUNNER_TEMP/rebuild/$RUNTIME.zip"
+          echo "name=runtime-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/run here"
+          unzip -q "package/$RUNTIME.zip" -d "$RUNNER_TEMP/run here"
+          cd "$RUNNER_TEMP/run here"
+          test "$("./$RUNTIME/orgkit" --version)" = "${RUNTIME#orgkit-runtime-}"
+          chmod -R a-w "$RUNTIME"
+          node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
+          node "$RUNTIME/examples/it-kit/studio.mjs" --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: package/orgkit-runtime-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  portable-windows:
+    name: Run the Linux-built ZIP on Windows
+    needs: portable
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.portable.outputs.archive }}
+      - shell: pwsh
+        run: |
+          $zip = Get-Item -Path 'orgkit-runtime-*.zip'
+          $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'run here')
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
+          $runtime = Join-Path $base $zip.BaseName
+          $version = & "$runtime\orgkit.cmd" --version
+          if ($LASTEXITCODE -or "orgkit-runtime-$version" -ne $zip.BaseName) { throw 'Incorrect runtime' }
+          node "$runtime/qualification/portable/verify.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/examples/it-kit/studio.mjs" --check
+
   provenance:
-    name: Attest the source archive
+    name: Attest verified release downloads
     if: startsWith(github.ref, 'refs/tags/v1.') && github.event_name == 'push'
-    needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer]
+    needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer, portable, portable-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -327,6 +390,13 @@ jobs:
           name: ${{ needs.exchange.outputs.archive }}
           path: ${{ runner.temp }}/exchange
       - run: cp "$RUNNER_TEMP/exchange/orgkit-interop.zip" orgkit-interop.zip
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.portable.outputs.archive }}
+          path: ${{ runner.temp }}/runtime
+      - run: |
+          VERSION=$(node -p "require('./package.json').version")
+          cp "$RUNNER_TEMP/runtime/orgkit-runtime-$VERSION.zip" "orgkit-runtime-$VERSION.zip"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |

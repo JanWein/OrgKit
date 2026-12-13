@@ -11,7 +11,7 @@ The verifier is a single file with only Node built-in imports. You can copy `ver
 ## What the run checks
 
 1. A temporary publisher uses `create` to generate a capability, component, blueprint and signing identity. It signs an adapter using the provider SDK, exports a reviewed offline mirror, publishes a changed component locally and exports a second mirror. The publisher directory is then removed.
-2. A separate consumer composes its own blueprint around the published suite. It rejects a wrong fingerprint, verifies the initial mirror and confirms that trust alone grants no permission to execute code. It compares staged adapter bytes with the expected source and checks that approval fails after a deliberate edit.
+2. A separate consumer rejects a wrong fingerprint and verifies the initial mirror. It generates a blueprint around the published suite using `starter blueprint` and compares the draft with the expected design. Trust alone grants no permission to execute code. The consumer compares staged adapter bytes with the expected source and checks that approval fails after a deliberate edit.
 3. The consumer restores the exact reviewed bytes, approves the adapter, locks version 1.0.0, reviews the plan, deploys and verifies output and health. After a reviewed snapshot update, the old lock still works. The new release needs explicit approval before a new lock and deployment can change the output to the 1.1.0 value.
 4. The installed CLI starts Studio on loopback. The verifier checks the HTML, linked JavaScript and CSS against the installed assets and reads the consumer blueprint from the workspace API. It then stops Studio, destroys the deployment and checks for an empty status.
 

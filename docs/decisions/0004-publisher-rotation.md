@@ -1,6 +1,6 @@
 # 0004 · Separate publisher key changes from release withdrawals
 
-**Status** · Accepted for the development branch after 1.3.0
+**Status** · Accepted for 1.4.0
 
 ## Context
 

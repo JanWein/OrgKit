@@ -4,6 +4,8 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 
 The [signed catalog trial](../qualification/catalog/README.md) exercises two registries near their per-namespace limits, remote discovery, reviewed updates, invalid signatures and revocation during an outage. Run `node qualification/catalog/verify.mjs` separately from the unit tests.
 
+The [portable runtime exercise](../qualification/portable/README.md) tests the downloadable installation outside a core checkout. The [starter tests](../tests/starter.test.js) create a value contract, an adapter and a nested blueprint with separate keys. The [interactive project exercise](../examples/it-kit/README.md) checks two approval decisions and reads back both records for the same commit. The tests use disposable identities under common control.
+
 | Goal | Reproducible evidence |
 | --- | --- |
 | 1. Publish a new component without a core patch | [CLI test](../tests/cli.test.js) runs the generator in a separate working directory, publishes a second component version and deploys a locked consumer. |

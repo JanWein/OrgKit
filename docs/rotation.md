@@ -1,6 +1,6 @@
 # Change a publisher key without granting new execution rights
 
-A trusted publisher can prepare new signatures over existing packages. A consumer chooses the new key separately and reviews the effect on its own policy. The commands in this guide are available on the development branch after 1.3.0. Use matching readers for the Hub, workers, CLI, Studio, standby and recovery tools before enabling the new policy fields. The registry files and v1 signatures retain their existing formats.
+A trusted publisher can prepare new signatures over existing packages. A consumer chooses the new key separately and reviews the effect on its own policy. The commands in this guide require OrgKit 1.4.0 or later. Use matching readers for the Hub, workers, CLI, Studio, standby and recovery tools before enabling the new policy fields. The registry files and v1 signatures retain their existing formats.
 
 ## Choose a procedure
 

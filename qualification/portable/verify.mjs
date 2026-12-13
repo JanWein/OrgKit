@@ -67,11 +67,11 @@ const root = {
   apiVersion: 'orgkit/v1',
   kind: 'Blueprint',
   name: 'local/project',
-  title: 'Local project',
+  title: 'project',
   version: '1.0.0',
-  nodes: { desk: { use: 'acme/notice-suite@1.0.0' } },
+  nodes: { source: { use: 'acme/notice-suite@1.0.0' } },
   provides: { value: 'acme/notice-value@1.0.0' },
-  exports: { value: 'desk.value' },
+  exports: { value: 'source.value' },
 }
 
 async function produce(location) {
@@ -206,10 +206,22 @@ async function studio(policy) {
 }
 
 async function consume(fingerprint) {
-  await write(join(consumer, 'root.json'), root)
   const trust = (identity) => use('trust', 'initial/listing.json', identity, 'trusted.json', '--mirror')
   await denied(trust('0'.repeat(64)), /Verify publisher fingerprint/)
   assert.equal((await trust(fingerprint)).providerGrantsAdded, 0)
+  const { manifest } = await use(
+    'starter',
+    'blueprint',
+    'local/project',
+    'composition',
+    '--from',
+    'acme/notice-suite@1.0.0',
+    '--policy',
+    'trusted.json',
+  )
+  const generated = await read(manifest)
+  assert.deepEqual(generated, root)
+  await write(join(consumer, 'root.json'), generated)
   await denied(use('plan', 'root.json', '--policy', 'trusted.json'), /Provider denied/)
   const first = await deploy('trusted.json', fingerprint)
   const update = [

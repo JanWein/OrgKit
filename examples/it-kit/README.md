@@ -1,6 +1,27 @@
 # Engineering and software inventory
 
-From the 1.3.0 checkout, with Node.js 22.13 or newer, npm and Git installed, run the exercise once.
+## Try the IT workspace
+
+From the extracted OrgKit runtime, use Node.js 22.13 or newer and Git on your PATH. In a source checkout, first run `npm ci --ignore-scripts` and `npm run build`.
+
+```sh
+node examples/it-kit/studio.mjs --example
+```
+
+Open [Studio](http://127.0.0.1:4381) and the private `demo-access.txt` file whose path appears in the terminal. Use disposable data only. This exercise runs the bundled native adapters as your OS user. All services bind to loopback. Git, a SQLite issue tracker and a private team log run locally. A local HTTP fixture simulates Gitea and Nextcloud versions. No account or network connection to those products is needed.
+
+1. Paste the **Operator** token, choose **it**, and open **Workspace operations → Actions**. Invoke `engineering · queue.recent` with `{}`. Compare the first ticket's commit with the message returned by `engineering · channel.recent`. The launcher made both delivery decisions in this disposable workspace.
+2. To make your own decisions, sign out and choose **project** with the Operator token. Open the same URL in a second tab using the **Planner** token and select **project** there too. This project has its own empty ticket and message stores.
+3. As Planner choose **Propose → Submit proposal**. As Operator open **Workspace operations → Proposals** and review the three resources before choosing **Approve deployment**.
+4. Open **Deliveries**, check the Git revision, approve `review`, refresh activity and choose **Process due deliveries**. Use **Revisions → Reconcile now**. Then inspect and decide on the separate `notify` delivery. After approval, refresh and process again. Look up `tracker · queue.recent` and `team · channel.recent` in **Actions** to compare the receipts.
+
+Use **Ctrl+C** for normal shutdown. The launcher removes its temporary project, keys, login file and records. An abrupt process termination can leave the private directory behind. Start a new session after 24 hours when the generated listings expire. Each session signs eight sample listings under one operator, including three offline mirrors. The example uses its own generated fingerprints. A real operator must verify publisher keys independently.
+
+Omit `--example` to start with every deployment empty. Choose `--port 4500` to change the first of three consecutive ports. The fixture uses an additional ephemeral port. For an automated check, run `node examples/it-kit/studio.mjs --check`. It reads both records back, checks access denials and health, disconnects all five resources, and prints counts without creating a login file. This check uses HTTP and the Hub API. It does not automate a browser.
+
+## Test recovery in a full source checkout
+
+Use Node.js 22.13 or newer, npm and Git.
 
 ```sh
 npm ci

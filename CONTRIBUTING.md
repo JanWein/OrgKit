@@ -10,7 +10,9 @@ For a working design, [prepare a release in Studio or the CLI](docs/sharing.md).
 
 ## 1. Start a publisher
 
-After `npm ci`, run the following from the OrgKit repository. Use a fresh project directory on local storage. All examples below use `../my-publisher`.
+For a single contribution, [start from an existing verified release](docs/starter.md) or define a contract of your own. For a complete local example with signing keys and an approved demonstration adapter, follow the commands below.
+
+Run them from the [extracted runtime](START.md) or from an OrgKit checkout after `npm ci`. Use a fresh private directory on local storage. All examples below use `../my-publisher`.
 
 ```sh
 node bin/orgkit.js create acme/notice ../my-publisher
