@@ -11,6 +11,28 @@ const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
 const refOf = (m) => m.name + '@' + m.version
 export const fingerprint = (key) => sha(key.export({ type: 'spki', format: 'der' }))
+export function publicFingerprint(bytes) {
+  const expected = 'Expected one PEM-encoded Ed25519 public key (SPKI)'
+  ensure(bytes.length <= 4096, expected)
+  const pem = bytes.toString('utf8').trim().replaceAll('\r\n', '\n')
+  // createPublicKey also accepts private keys and ignores trailing PEM objects.
+  const match = /^-----BEGIN PUBLIC KEY-----\n([A-Za-z0-9+/\n]+={0,2})\n-----END PUBLIC KEY-----$/.exec(
+    pem,
+  )
+  ensure(match, expected)
+  let key
+  try {
+    key = createPublicKey(pem)
+  } catch {
+    throw new Error(expected)
+  }
+  ensure(key.asymmetricKeyType === 'ed25519', expected)
+  ensure(
+    key.export({ type: 'spki', format: 'der' }).toString('base64') === match[1].replaceAll('\n', ''),
+    expected,
+  )
+  return fingerprint(key)
+}
 export async function publisherKeys(base, source) {
   return Promise.all(
     [source.publicKey, ...(source.previousKeys || [])].map(async (path) => {
@@ -144,7 +166,10 @@ async function retrieve(base, source, file) {
     headers.Authorization = 'Bearer ' + process.env[tokenEnv]
   }
   const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(8000) })
-  ensure(response.ok && response.body, 'Registry returned HTTP ' + response.status)
+  if (!response.ok || !response.body) {
+    await response.body?.cancel().catch(() => {})
+    throw new Error('Registry returned HTTP ' + response.status)
+  }
   const chunks = []
   let size = 0
   for await (const chunk of response.body) {
@@ -216,32 +241,37 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
       'Expired publisher trust: ' + namespace,
     )
     const keys = mirror ? [mirror.key] : await publisherKeys(base, source)
-    function accept(entry, bytes, expected) {
+    function check(entry, expected) {
       const key = verifyAny(entry, namespace, keys)
       const ref = refOf(entry)
       ensure(!expected || expected === ref, 'Cache label mismatch')
       ensure(!packages.has(ref), 'Duplicate ' + ref)
-      ensure(!source.revoked?.includes(entry.sha256), 'Revoked release ' + ref)
+      if (source.revoked?.includes(entry.sha256)) {
+        ensure(!lock, 'Revoked release ' + ref)
+        return null
+      }
       ensure(
         !source.snapshot || source.snapshot[ref] === entry.sha256,
         'Release outside snapshot ' + ref,
       )
+      if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
+      return { ref, entry, signer: fingerprint(key) }
+    }
+    function accept({ ref, entry, signer }, bytes) {
       ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)
       if (mirror) {
         mirrorBytes += bytes.length
         ensure(mirrorBytes <= 32 * MAX_BYTES, 'Mirror exceeds 32 MiB')
       }
-      if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
       const m = validateManifest(parse(bytes, ref))
       ensure(refOf(m) === ref, 'Mislabeled package ' + ref)
-      const signer = fingerprint(key)
       packages.set(ref, { manifest: m, sha256: entry.sha256, signer })
       proofs.set(ref, { entry, bytes: bytes.toString('base64') })
     }
     if (lock && cacheDir) {
       for (const ref of selected) {
         const cached = await optional(resolve(cacheDir, wanted.get(ref) + '.json'), null)
-        if (cached) accept(cached.entry, Buffer.from(cached.bytes, 'base64'), ref)
+        if (cached) accept(check(cached.entry, ref), Buffer.from(cached.bytes, 'base64'))
       }
       if (selected.every((ref) => packages.has(ref))) continue
     }
@@ -256,7 +286,9 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
         index.packages.length === Object.keys(source.snapshot).length,
         'Mirror index must match the listing',
       )
+    // Validate the entire selected index before requesting any manifest.
     const seen = new Set()
+    const pending = []
     for (const entry of index.packages) {
       const ref = refOf(entry)
       if (lock && !wanted.has(ref)) continue
@@ -264,13 +296,19 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
       ensure(!seen.has(ref), 'Duplicate ' + ref)
       seen.add(ref)
       if (packages.has(ref)) continue
-      verifyAny(entry, namespace, keys)
-      if (source.revoked?.includes(entry.sha256) && !lock) continue
-      ensure(
-        !source.snapshot || source.snapshot[ref] === entry.sha256,
-        'Release outside snapshot ' + ref,
-      )
-      accept(entry, await get(entry.sha256 + '.json'))
+      const checked = check(entry)
+      if (checked) pending.push(checked)
+    }
+    // Bound per-read concurrency and preserve index order, including errors.
+    // Finish each batch before returning or starting any further requests.
+    const width = 4
+    for (let i = 0; i < pending.length; i += width) {
+      const batch = pending.slice(i, i + width)
+      const files = await Promise.allSettled(batch.map(({ entry }) => get(entry.sha256 + '.json')))
+      for (const [j, file] of files.entries()) {
+        if (file.status === 'rejected') throw file.reason
+        accept(batch[j], file.value)
+      }
     }
     if (!lock && source.snapshot)
       for (const [ref, hash] of Object.entries(source.snapshot))

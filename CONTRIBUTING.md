@@ -14,6 +14,7 @@ After `npm ci`, run the following from the OrgKit repository. Use a fresh projec
 
 ```sh
 node bin/orgkit.js create acme/notice ../my-publisher
+node bin/orgkit.js fingerprint ../my-publisher/keys/acme.pub
 node bin/orgkit.js check ../my-publisher/capability.json
 node bin/orgkit.js check ../my-publisher/component.json
 node bin/orgkit.js check ../my-publisher/blueprint.json
@@ -32,6 +33,10 @@ Inspect the files the generator wrote.
 | `keys/acme.pub` | Public Ed25519 verification key. Share its fingerprint through a separate trusted channel. |
 | `keys/acme.key` | Private signing key. Keep it private and outside the served tree. |
 | `policy.json` | Example operator decisions, relative to this project. The generator pins the local adapter for testing. |
+
+Send the `fingerprint` value and registry address through a channel your consumers already trust. A consumer with a separately obtained copy of the public key can run the same command and [compare the result before accepting a listing](docs/market.md). The `hash` command measures raw file bytes, which change with PEM line endings.
+
+Commit the generated `.gitattributes` and `.gitignore`. To preserve signed bytes in an older starter, add `registries/** -text` and `/adapter.mjs -text` on separate lines in its `.gitattributes`. Start from known good files, then check the signed registry and adapter against the existing lock in a fresh checkout. Check staged files individually before sharing. Ignore rules have no effect on files already tracked.
 
 Use `node bin/orgkit.js studio ../my-publisher/blueprint.json --policy ../my-publisher/policy.json --port 4320` after `npm run build` to edit the new project visually.
 

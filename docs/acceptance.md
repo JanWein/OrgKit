@@ -2,6 +2,8 @@
 
 Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisites and example commands](../README.md) include the interpreter and browser requirements. The test runner creates temporary deployment directories. Network fixtures bind to loopback. No external publication, cloud credentials or live customer records are required.
 
+The [signed catalog trial](../qualification/catalog/README.md) exercises two registries near their per-namespace limits, remote discovery, reviewed updates, invalid signatures and revocation during an outage. Run `node qualification/catalog/verify.mjs` separately from the unit tests.
+
 | Goal | Reproducible evidence |
 | --- | --- |
 | 1. Publish a new component without a core patch | [CLI test](../tests/cli.test.js) runs the generator in a separate working directory, publishes a second component version and deploys a locked consumer. |

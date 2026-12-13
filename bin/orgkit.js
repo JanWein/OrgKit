@@ -4,7 +4,14 @@ import { dirname, resolve } from 'node:path'
 import { ensure, pretty, read, write, sha } from '../core/io.js'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { validateManifest, validatePolicy } from '../core/schema.js'
-import { openCatalog, keygen, publish, cacheSelections, executionPin } from '../core/registry.js'
+import {
+  openCatalog,
+  keygen,
+  publish,
+  cacheSelections,
+  executionPin,
+  publicFingerprint,
+} from '../core/registry.js'
 import { compose } from '../core/compose.js'
 import { runtime } from '../core/runtime.js'
 import { demo, examples, scaffold } from '../core/setup.js'
@@ -28,6 +35,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit endorse <statement.json> --key <verifier.key>    sign a separately reviewed report
   orgkit evidence <envelope.json> <blueprint> <port> --public-key <verifier.pub> --policy <file> [--input <fixtures>]
   orgkit hash <file>                       SHA-256 for an operator policy
+  orgkit fingerprint <publisher.pub>       SHA-256 of an Ed25519 public key's SPKI DER
   orgkit pin <provider> --policy <file>    print the worker execution pin
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
@@ -187,6 +195,9 @@ async function main() {
     }
     case 'hash':
       return { sha256: sha(await readFile(a)) }
+    case 'fingerprint':
+      ensure(a && b === undefined, 'Use fingerprint <publisher.pub>')
+      return { fingerprint: publicFingerprint(await readFile(a)) }
     case 'publish': {
       ensure(a && b && v.key, 'Expected manifest, directory and --key path')
       const { checkReview } = await import('../core/pins.js')

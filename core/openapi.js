@@ -302,6 +302,7 @@ export async function generate(document, mapping, folder, policy) {
   await write(resolve(bundle, 'operation.json'), operation)
   await copyFile(new URL('../sdk/openapi.mjs', import.meta.url), resolve(bundle, 'entry.mjs'))
   await copyFile(new URL('../LICENSE', import.meta.url), resolve(dir, 'LICENSE.orgkit'))
+  await writeFile(resolve(dir, '.gitattributes'), '* text=auto eol=lf\nbuild/** -text\n')
   await writeFile(
     resolve(dir, '.gitignore'),
     '*.key\n*.secret\n.env\n.orgkit/\ndeployment/\n*.sqlite*\n',

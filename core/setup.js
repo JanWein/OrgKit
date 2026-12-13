@@ -74,6 +74,14 @@ export async function scaffold(name, folder) {
   const [ns, slug] = name.split('/')
   const base = resolve(folder)
   await mkdir(base, { mode: 0o700 })
+  await writeFile(
+    resolve(base, '.gitignore'),
+    '*.key\n*.secret\n.orgkit/\ndeployment/\n.env\n*.sqlite*\n',
+  )
+  await writeFile(
+    resolve(base, '.gitattributes'),
+    '* text=auto eol=lf\nregistries/** -text\n/adapter.mjs -text\n',
+  )
   const policy = { sources: {}, providers: {} }
   await addPublisher(base, ns, policy)
   const shared = { apiVersion: 'orgkit/v1', version: '1.0.0' }
@@ -110,7 +118,6 @@ export async function scaffold(name, folder) {
     await write(resolve(base, m.kind.toLowerCase() + '.json'), m)
     await publish(m, resolve(base, policy.sources[ns].location), resolve(base, 'keys', ns + '.key'))
   }
-  await writeFile(resolve(base, '.gitignore'), 'keys/*.key\n.orgkit/\ndeployment/\n.env\n*.sqlite*\n')
   await writeFile(
     resolve(base, 'adapter.mjs'),
     `import {readFileSync,writeFileSync,existsSync,rmSync} from 'node:fs'

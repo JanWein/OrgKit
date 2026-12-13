@@ -78,8 +78,16 @@ In the original planner, four of the first five results for two directory output
 
 The [1.3 transfer](../qualification/handoff/README.md) moves nine signed records between two clean installations with separate data, approvals and provider files. Local runs exercised both phases, two commits, retained ticket history and an upgrade from blueprint 1.0.0 to 1.1.0. The CI jobs require different boot identifiers. Both are still under one maintainer's control. The [public sample](mirrors.md) combines three signed namespaces and the [standalone Python implementation](../examples/interop/README.md) reads the same registry files. A separate [contract comparison](evolution.md) flags potential migration risks. Windows passed all 78 Node tests. The Python trial accepted 15 releases from the CLI and rejected eight malformed cases. No outside operator participated.
 
+## Iteration 11 · Publisher onboarding and verified catalogs
+
+The [1.3.0 tag run](https://github.com/JanWein/OrgKit/actions/runs/49134543106) passed 12 jobs including the 78 Node tests, the separate-host handoff, the live Git and Matrix flow and provenance. The Hub served 27,180 requests over 420 seconds without errors. A fresh Windows installation from the named release assets read the three public sample listings over HTTPS, rebuilt both adapters and recovered the five-system IT example after a simulated outage. The three namespaces share one operator.
+
+After 1.3.0, [a Git checkout test](../tests/checkout.test.js) reproduced two failures under `core.autocrlf=true`. New starters preserve registry objects and adapter bytes. Existing projects need the [attribute rules](../CONTRIBUTING.md) and reviewed original bytes. The [fingerprint command](market.md) computes the same publisher identifier for public PEM keys with LF or CRLF. Verification still requires a trusted channel.
+
+The [catalog trial](../qualification/catalog/README.md) traversed 21 pages of 1,022 small synthetic releases from two loopback registries. A previous read fetched 511 manifests before discovering a bad signature at the end of the first index. The new reader validates selected index signatures first. That rejection now costs zero manifest requests. A Windows run with Node 25.2.1 read all 1,022 in 4,056 ms, then 1,023 after recovery in 3,582 ms. Two locked releases needed 50 ms online and 12 ms from the verified offline cache. Revocation still blocked a cached release. These observations cover one client on one machine.
+
 ## Next evidence after 1.3
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Validate real key rotation, revocation delivery, workload identities and isolation across administrative domains. Seek independent security review before using untrusted native code.
-3. Exercise larger verified registries, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.
+3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Retain the previous snapshot, approvals and application checkpoint. Validate any migration under each operator's policy.

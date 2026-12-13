@@ -68,6 +68,8 @@ node bin/orgkit.js search indexes.json "acme component" --listing LISTING_DIGEST
 
 Use the exact `listing` digest of a reviewed match. Resolve any warnings about conflicting keys or releases directly with the publisher. Independently confirm the SPKI fingerprint **and** the registry location before granting trust. For a private registry confirm ownership of the destination before allowing it to receive its own read token. A signed profile from an unknown source cannot establish this relationship by itself.
 
+Obtain the publisher's public key through a channel you already trust. Run `node bin/orgkit.js fingerprint publisher.pub` and compare its `fingerprint` field with the search result. This command accepts one PEM-encoded Ed25519 public key and computes SHA-256 over its SPKI DER. A raw file hash is different. If either the fingerprint or the address disagrees, stop and check with the publisher. Computing the fingerprint alone grants no permissions.
+
 ```sh
 node bin/orgkit.js trust selected.json CONFIRMED_KEY_FINGERPRINT operator.json --snapshot
 node bin/orgkit.js catalog --policy operator.json
