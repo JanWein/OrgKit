@@ -537,11 +537,11 @@ try {
   const project = await launchOffice(resolve(base, 'projects'), undefined, projects)
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
-    async function signIn(role) {
+    async function signIn(role, name = 'project') {
       await page.goto(project.url)
       await page.getByLabel('Access token').fill(process.env['ORGKIT_' + role])
       await click('Continue')
-      await click('project')
+      await click(name)
       await page.getByText('Blueprint valid').waitFor()
     }
     await signIn('PLANNER')
@@ -618,6 +618,37 @@ try {
     assert.deepEqual(errors, [])
     assert.equal(rejected.length, 2)
     console.log('Git review, ticket approval and team notice verified in Studio')
+    const { root } = await project.api('operator', 'enterprise')('workspace')
+    await project.apply('enterprise', root)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signIn('OPERATOR', 'enterprise')
+    await click('Workspace operations')
+    await click('Actions')
+    await click('office · overview.read')
+    await click('Invoke action')
+    await actionResult.getByText('Request completed').waitFor()
+    const metrics = actionResult.locator('.output-metrics')
+    assert.deepEqual(await metrics.locator('dd').allTextContents(), ['3', '2', '3', '2', '1'])
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await shots('action-metrics-' + width)
+      const tiles = await metrics.locator('dt').evaluateAll((labels) =>
+        labels.map((label) => {
+          const text = document.createRange()
+          text.selectNodeContents(label)
+          return {
+            lines: text.getClientRects().length,
+            stacked:
+              label.getBoundingClientRect().bottom <=
+              label.nextElementSibling.getBoundingClientRect().top,
+          }
+        }),
+      )
+      assert.deepEqual(tiles, Array(5).fill({ lines: 1, stacked: true }))
+      assert.ok(await metrics.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    }
+    assert.deepEqual(errors, [])
+    console.log('Enterprise action metrics passed on desktop and mobile')
     await page.close()
   } finally {
     await project.close()

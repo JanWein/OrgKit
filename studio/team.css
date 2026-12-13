@@ -199,17 +199,17 @@
   padding: 12px 14px;
   line-height: 1.55;
 }
-.action-result dl > div {
+.action-result li dl > div {
   display: grid;
   grid-template-columns: minmax(0, 17%) minmax(0, 1fr);
   gap: 12px;
 }
-.action-result dl > div + div {
+.action-result li dl > div + div {
   border-top: 1px solid var(--line);
   margin-top: 10px;
   padding-top: 10px;
 }
-.action-result dt {
+.action-result li dt {
   font-weight: 550;
 }
 .action-result code {
@@ -218,7 +218,7 @@
     monospace;
 }
 @media (max-width: 580px) {
-  .action-result dl > div {
+  .action-result li dl > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
   }
