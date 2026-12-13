@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "orgkit/openapi-v1"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,38}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 70
+    },
+    "version": {
+      "default": "1.0.0",
+      "type": "string"
+    },
+    "operationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 150
+    },
+    "select": {
+      "default": "",
+      "type": "string",
+      "maxLength": 512
+    },
+    "fields": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 512
+      }
+    },
+    "contract": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "limit": {
+      "default": 100,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    }
+  },
+  "required": [
+    "apiVersion",
+    "name",
+    "title",
+    "operationId",
+    "fields"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,45 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "inventory/version",
+  "version": "1.0.0",
+  "title": "Reported application version",
+  "description": "Display the service-reported application version verbatim. Versions are opaque identifiers. Do not compare them across products.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 96
+      }
+    },
+    "required": ["version"],
+    "additionalProperties": false
+  },
+  "metadata": {
+    "orgkit.domain": {
+      "@context": {
+        "schema": "https://schema.org/",
+        "version": "schema:softwareVersion"
+      },
+      "@id": "urn:example:inventory:software",
+      "@type": "schema:SoftwareApplication"
+    },
+    "orgkit.behavior": {
+      "apiVersion": "orgkit/behavior-v1",
+      "cases": [
+        {
+          "id": "reported-version",
+          "inputs": {},
+          "expected": {
+            "version": {
+              "$fixture": "reported"
+            }
+          },
+          "events": []
+        }
+      ]
+    }
+  }
+}

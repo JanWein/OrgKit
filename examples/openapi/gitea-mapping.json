@@ -1,0 +1,10 @@
+{
+  "apiVersion": "orgkit/openapi-v1",
+  "name": "readers/gitea",
+  "title": "Gitea version",
+  "operationId": "getVersion",
+  "fields": {
+    "version": "/version"
+  },
+  "contract": "inventory/version@1.0.0"
+}

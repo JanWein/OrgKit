@@ -15,6 +15,12 @@ def run(provider):
     with tempfile.TemporaryDirectory(prefix="orgkit-office-trial-") as folder:
         root = Path(folder)
         with provider(root, password) as (port, calendar, _):
+            if provider is nextcloud:
+                status, raw = request(port, "GET", "/status.php")
+                if status != 200:
+                    raise RuntimeError("Nextcloud status unavailable")
+                subprocess.run(["node", "qualification/openapi.mjs", "nextcloud", str(port),
+                                json.loads(raw)["versionstring"], folder], check=True, timeout=90)
             address = (f"/{ACCOUNT}/people/" if provider is radicale else
                        f"/remote.php/dav/addressbooks/users/{ACCOUNT}/people/")
             archive = f"/remote.php/dav/files/{ACCOUNT}/Reports/"

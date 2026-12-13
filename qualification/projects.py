@@ -96,6 +96,9 @@ def run():
             (root / (name + ".secret")).write_text(value, encoding="utf-8")
         (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
         subprocess.run(["node", "qualification/projects.mjs", directory], timeout=120, check=True)
+        reported = request(gp, "/api/v1/version")["version"]
+        subprocess.run(["node", "qualification/openapi.mjs", "gitea", str(gp),
+                        reported, directory], timeout=90, check=True)
         issues = request(gp, repo + "issues?state=all&type=issues", auth=basic)
         assert len(issues) == 1 and commit in issues[0]["body"]
         events = request(mp, room + "messages?dir=b&limit=20", auth=bearer)["chunk"]

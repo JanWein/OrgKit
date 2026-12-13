@@ -1,0 +1,41 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "nextcloud version endpoint, example subset",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/status.php": {
+      "get": {
+        "operationId": "getStatus",
+        "responses": {
+          "200": {
+            "description": "Service identification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Service": {
+        "type": "object",
+        "properties": {
+          "versionstring": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        },
+        "required": ["versionstring"]
+      }
+    }
+  }
+}

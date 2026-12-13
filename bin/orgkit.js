@@ -20,6 +20,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit demo                              initialize three local demo registries
   orgkit studio [blueprint.json]           local visual builder (--port 4317) [--indexes <file>]
   orgkit create <publisher/name> <dir>     standalone signed starter project
+  orgkit openapi <openapi.json> <mapping.json> <new-dir> [--policy <file>]    generate a read adapter
   orgkit check <manifest.json>             validate shape & data schemas
   orgkit verify <blueprint> --state <new-dir> [--cases <actions.json>]   exercise test lifecycle
   orgkit exercise <blueprint> <port> --policy <file> --state <new-dir> [--input <fixtures>]
@@ -161,6 +162,10 @@ async function main() {
       return keygen(a)
     case 'create':
       return scaffold(a, b)
+    case 'openapi': {
+      const { generate } = await import('../core/openapi.js')
+      return generate(a, await read(b), c, v.policy)
+    }
     case 'hash':
       return { sha256: sha(await readFile(a)) }
     case 'publish':

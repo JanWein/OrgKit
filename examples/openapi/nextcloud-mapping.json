@@ -1,0 +1,10 @@
+{
+  "apiVersion": "orgkit/openapi-v1",
+  "name": "readers/nextcloud",
+  "title": "Nextcloud version",
+  "operationId": "getStatus",
+  "fields": {
+    "version": "/versionstring"
+  },
+  "contract": "inventory/version@1.0.0"
+}

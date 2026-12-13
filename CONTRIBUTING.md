@@ -4,6 +4,8 @@ You can [choose a role in the exchange trial](docs/exchange.md#participate-indep
 
 You can distribute an OrgKit package without submitting a change here. A consumer chooses the publisher key, registry location and provider bindings. Each publisher can use its own repository, release cadence and license.
 
+Already have a JSON read API? [Start with an OpenAPI mapping](docs/openapi.md) and generate a component, provider and reusable blueprint. Share [portable test vectors](docs/behavior.md) with other implementers.
+
 ## 1. Start a publisher
 
 After `npm ci`, run the following from the OrgKit repository. Use a fresh project directory on local storage. All examples below use `../my-publisher`.

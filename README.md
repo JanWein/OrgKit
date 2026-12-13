@@ -14,6 +14,8 @@ Try [the five-repository exchange](docs/exchange.md) with `npm run exchange`. A 
 
 In Studio choose **Design from requirements** in the project menu to [compare executable architectures](docs/requirements.md). The same search works from a [requirements file](examples/requirements.json), the Hub API and MCP.
 
+Contributors can [generate a read adapter from OpenAPI](docs/openapi.md) and [exercise a shared contract](docs/behavior.md) against different implementations.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

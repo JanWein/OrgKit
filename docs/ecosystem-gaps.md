@@ -39,3 +39,7 @@ The [controlled exchange](exchange.md) passed on Windows with five separate loca
 ## Iteration 4 · Contract behavior and evidence
 
 [Portable suites](behavior.md) check port values, read-only requests, emitted events, replay, health and teardown. The five-repository run passed with two Git implementations and the same two independent contract cases. Three focused tests passed on Windows, including altered digests, expired evidence, denied writes, unexpected events and changes to expected business values. Scoped reports can be signed separately and matched against a fresh resolution. There is no independent assessor yet. A meaningful next step is to generate an adapter and its mapping from an external API and test the result against these contracts.
+
+## Iteration 5 · Generate providers from existing interfaces
+
+The [OpenAPI importer](openapi.md) turns fixed GET operations into standalone bundles with explicit field mappings and an optional shared contract. [Local trials](../tests/openapi.test.js) projected two differently shaped service responses into the same behavior suite. The bearer-protected list exercise rejected wrong types, excess records, redirects and a changed path. It retained only mapped output fields. The [integration trial](../qualification/openapi.mjs) runs on the real services in CI. The importer covers a limited read profile. Semantic equivalence and safe execution require separate review. Next expose publisher-defined meanings and provenance across connected applications.
