@@ -8,6 +8,8 @@ import { serve } from '../core/studio.js'
 import { examples, demo } from '../core/setup.js'
 import { launch } from './team.js'
 import { officeStudio } from '../examples/office/setup.mjs'
+import { projects } from '../examples/projects/setup.mjs'
+import { launchOffice } from './office-stack.js'
 import { profile } from '../core/ecosystem.js'
 import { write } from '../core/io.js'
 
@@ -272,6 +274,56 @@ try {
     )
   } finally {
     await new Promise((ok) => office.close(ok))
+  }
+  const project = await launchOffice(resolve(base, 'projects'), undefined, projects)
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    async function signIn(role) {
+      await page.goto(project.url)
+      await page.getByLabel('Access token').fill(process.env['ORGKIT_' + role])
+      await click('Continue')
+      await click('project')
+      await page.getByText('Blueprint valid').waitFor()
+    }
+    await signIn('PLANNER')
+    await page.getByLabel('Component layer').selectOption('IT projects')
+    await button('Add Review desk').waitFor()
+    await shots('projects')
+    await click('Propose')
+    await click('Submit proposal')
+    await page.getByText(/Submitted for review/).waitFor()
+    await signIn('OPERATOR')
+    await click('Workspace operations')
+    await click('Proposals')
+    await click('planner · 3 resources')
+    await click('Approve deployment')
+    await page.getByText('Request completed').waitFor()
+    for (const name of ['review', 'notify']) {
+      await click('Deliveries')
+      await page.getByText(name + ' · waiting').waitFor()
+      if (name === 'notify') await shots('team-notice')
+      await click('approve')
+      await page.getByText('Request completed').waitFor()
+      await click('Refresh activity')
+      await click('Process due deliveries')
+      await page.getByText('Request completed').waitFor()
+      assert.match(await page.locator('dialog pre').textContent(), /"done"/)
+      if (name === 'review') {
+        await click('Revisions')
+        await click('Reconcile now')
+        await page.getByText('Request completed').waitFor()
+      }
+    }
+    await click('Actions')
+    await click('team · channel.recent')
+    await click('Invoke action')
+    await page.getByText('Request completed').waitFor()
+    assert.match(await page.locator('dialog pre').textContent(), /Review ticket #1 opened for commit/)
+    assert.deepEqual(errors, [])
+    assert.equal(rejected.length, 2)
+    console.log('Git review, ticket approval and team notice verified in Studio')
+  } finally {
+    await project.close()
   }
 } finally {
   await browser?.close()

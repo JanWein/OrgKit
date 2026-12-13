@@ -141,6 +141,7 @@ async function invoke(db) {
     record = { project: input.project, commit: input.commit, number }
   } else {
     const text = message(input)
+    check(text === input.text)
     let reference = 'local-' + delivery
     if (matrix) {
       await checkRoom()
@@ -186,7 +187,8 @@ async function apply(db, previous) {
     for (const row of db
       .prepare('SELECT * FROM receipts WHERE emitted=0 ORDER BY rowid LIMIT 100')
       .all()) {
-      events.push({ port: 'queue', event: 'created', data: dbJSON(row) })
+      const ticket = dbJSON(row)
+      events.push({ port: 'queue', event: 'created', data: { ...ticket, text: message(ticket) } })
       db.prepare('UPDATE receipts SET emitted=1 WHERE id=?').run(row.id)
     }
   }

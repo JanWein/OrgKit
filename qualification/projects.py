@@ -42,7 +42,7 @@ def request(port, path, body=None, auth=None):
 
 @contextlib.contextmanager
 def service(image, port, check, *options):
-    container = docker("run", "--rm", "-d", "-p", f"127.0.0.1::{port}", *options, image)
+    container = docker("run", "-d", "-p", f"127.0.0.1::{port}", *options, image)
     try:
         address = int(docker("port", container, f"{port}/tcp").split(":")[-1])
         for _ in range(90):
@@ -56,6 +56,8 @@ def service(image, port, check, *options):
         yield container, address
     finally:
         docker("stop", container)
+        # Wait for removal before releasing the temporary Synapse volume.
+        docker("rm", "-v", container)
 
 
 def run():

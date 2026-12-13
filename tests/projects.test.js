@@ -39,6 +39,10 @@ test('Git, tickets and team notices work across local and nested project bluepri
       const [notice] = await owner('deliveries')
       assert.equal(notice.name, 'notify')
       assert.equal(notice.input.number, 1)
+      assert.equal(
+        notice.input.text,
+        'project-demo · Review ticket #1 opened for commit ' + result.outputs.head.commit + '.',
+      )
       assert.deepEqual((await agent('invoke', messages)).output, [])
       await owner('decide', { id: notice.id, decision: 'approve' })
       assert.equal((await owner('dispatch', {}))[0].status, 'done')

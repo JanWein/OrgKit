@@ -44,12 +44,18 @@
           "number": {
             "type": "integer",
             "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
           }
         },
         "required": [
           "project",
           "commit",
-          "number"
+          "number",
+          "text"
         ],
         "additionalProperties": false
       },
