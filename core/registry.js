@@ -9,6 +9,16 @@ import { request, secret as registrySecret } from './http.js'
 const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
 const refOf = (m) => m.name + '@' + m.version
+export const fingerprint = (key) => sha(key.export({ type: 'spki', format: 'der' }))
+export async function publisherKeys(base, source) {
+  return Promise.all(
+    [source.publicKey, ...(source.previousKeys || [])].map(async (path) => {
+      const key = createPublicKey(await readFile(resolve(base, path)))
+      ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
+      return key
+    }),
+  )
+}
 // Preserve the entry-only v1 pin for adapters without optional bindings.
 // Inventory, image, target and worker identity are execution inputs as well.
 export function executionPin(grant) {
@@ -77,7 +87,7 @@ function verifyAny(entry, namespace, keys) {
   for (const key of keys) {
     try {
       verifyRelease(entry, namespace, key)
-      return
+      return key
     } catch (e) {
       error = e
     }
@@ -174,24 +184,23 @@ export async function openCatalog(policyPath, lock, cacheDir) {
       !source.expires || Date.parse(source.expires) > Date.now(),
       'Expired publisher trust: ' + namespace,
     )
-    const keys = await Promise.all(
-      [source.publicKey, ...(source.previousKeys || [])].map(async (path) => {
-        const key = createPublicKey(await readFile(resolve(base, path)))
-        ensure(key.asymmetricKeyType === 'ed25519', 'Expected an Ed25519 publisher key')
-        return key
-      }),
-    )
+    const keys = await publisherKeys(base, source)
     function accept(entry, bytes, expected) {
-      verifyAny(entry, namespace, keys)
+      const key = verifyAny(entry, namespace, keys)
       const ref = refOf(entry)
       ensure(!expected || expected === ref, 'Cache label mismatch')
       ensure(!packages.has(ref), 'Duplicate ' + ref)
       ensure(!source.revoked?.includes(entry.sha256), 'Revoked release ' + ref)
+      ensure(
+        !source.snapshot || source.snapshot[ref] === entry.sha256,
+        'Release outside snapshot ' + ref,
+      )
       ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)
       if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
       const m = validateManifest(parse(bytes, ref))
       ensure(refOf(m) === ref, 'Mislabeled package ' + ref)
-      packages.set(ref, { manifest: m, sha256: entry.sha256 })
+      const signer = fingerprint(key)
+      packages.set(ref, { manifest: m, sha256: entry.sha256, signer })
       proofs.set(ref, { entry, bytes: bytes.toString('base64') })
     }
     if (lock && cacheDir) {
@@ -211,13 +220,24 @@ export async function openCatalog(policyPath, lock, cacheDir) {
     for (const entry of index.packages) {
       const ref = refOf(entry)
       if (lock && !wanted.has(ref)) continue
+      if (source.snapshot && !Object.hasOwn(source.snapshot, ref)) continue
       ensure(!seen.has(ref), 'Duplicate ' + ref)
       seen.add(ref)
       if (packages.has(ref)) continue
       verifyAny(entry, namespace, keys)
       if (source.revoked?.includes(entry.sha256) && !lock) continue
+      ensure(
+        !source.snapshot || source.snapshot[ref] === entry.sha256,
+        'Release outside snapshot ' + ref,
+      )
       accept(entry, await get(entry.sha256 + '.json'))
     }
+    if (!lock && source.snapshot)
+      for (const [ref, hash] of Object.entries(source.snapshot))
+        ensure(
+          source.revoked?.includes(hash) || packages.get(ref)?.sha256 === hash,
+          'Missing reviewed release ' + ref,
+        )
   }
   for (const ref of wanted.keys()) ensure(packages.has(ref), 'Missing locked release ' + ref)
   return { policy, base, packages, proofs }

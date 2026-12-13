@@ -86,6 +86,10 @@
             "type": "string",
             "minLength": 1
           },
+          "indexes": {
+            "type": "string",
+            "minLength": 1
+          },
           "trustedLocal": {
             "default": false,
             "type": "boolean"

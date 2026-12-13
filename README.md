@@ -8,6 +8,8 @@ OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects ver
 
 The onboarding example reads contacts from SQLite, segments them, prepares welcome drafts and writes a CSV. You can [swap in an existing service](docs/providers.md#connect-an-existing-system), [publish a new capability](CONTRIBUTING.md) or [connect an agent with project permissions](docs/hub.md#agent-access).
 
+**Development preview** · On this branch, run `npm ci` and `npm run market` to [search across independent indexes](docs/market.md), compare release digests and add a verified match to a draft. The [ecosystem acceptance ledger](docs/ecosystem-gaps.md) separates reproducible tests from open questions and external validation.
+
 ![OrgKit Studio showing the four-node onboarding graph and its audience configuration](docs/studio.png)
 
 ## Run the project workflow

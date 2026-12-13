@@ -12,12 +12,13 @@ import { serve } from '../core/studio.js'
 import { registry, publishAdapter, fetchAdapter } from '../core/distribution.js'
 import { worker } from '../core/worker.js'
 import { client } from '../core/client.js'
-import { profile, discover, trust, bundle, install } from '../core/ecosystem.js'
+import { profile, discover, trust, bundle, install, updateSnapshot } from '../core/ecosystem.js'
 import { backup, restore } from '../core/artifacts.js'
+import { market, search } from '../core/market.js'
 
 const help = `OrgKit • Enterprise as Code
   orgkit demo                              initialize three local demo registries
-  orgkit studio [blueprint.json]           local visual builder (--port 4317)
+  orgkit studio [blueprint.json]           local visual builder (--port 4317) [--indexes <file>]
   orgkit create <publisher/name> <dir>     standalone signed starter project
   orgkit check <manifest.json>             validate shape & data schemas
   orgkit verify <blueprint> --state <new-dir> [--cases <actions.json>]   exercise test lifecycle
@@ -25,11 +26,14 @@ const help = `OrgKit • Enterprise as Code
   orgkit pin <provider> --policy <file>    print the worker execution pin
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
-  orgkit profile <details.json> --policy <file> --key <private.key>
+  orgkit profile <details.json> --policy <file> --key <private.key> [--detailed]
   orgkit discover <directory.json> [search]
-  orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>]
+  orgkit market <config.json>              serve a curated marketplace index
+  orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
+  orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot]
+  orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>]
   orgkit bundle <name> <version> <build-dir> <registry> --key <private.key> --provenance <file>
-  orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>]
+  orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>] [--replace]
   orgkit backup <stores.json> <new-directory>
   orgkit restore <snapshot> <new-directory> --review <backup-digest>
   orgkit worker <config.json>              run approved adapters on a separate host
@@ -78,9 +82,16 @@ async function main() {
           'url',
           'project',
           'cases',
+          'indexes',
+          'listing',
+          'save',
+          'offset',
         ].map((k) => [k, { type: 'string' }]),
       ),
       yes: { type: 'boolean' },
+      detailed: { type: 'boolean' },
+      snapshot: { type: 'boolean' },
+      replace: { type: 'boolean' },
       prune: { type: 'boolean' },
       standby: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
@@ -97,15 +108,30 @@ async function main() {
       return { provider: a, workerPin: executionPin(grant) }
     }
     case 'profile':
-      return profile(v.policy, a, v.key)
+      return profile(v.policy, a, v.key, v.detailed)
+    case 'search':
+      ensure(!!v.listing === !!v.save, 'Use --listing and --save together')
+      return search(
+        a,
+        b,
+        Number(v.offset || 0),
+        v.listing ? { listing: v.listing, file: v.save } : undefined,
+      )
+    case 'market': {
+      const server = await market(a)
+      console.log('OrgKit market listening on port ' + server.address().port + ' at /v1/profiles')
+      return
+    }
     case 'discover':
       return discover(a, b)
     case 'trust':
-      return trust(a, b, c, v.policy, v['token-env'])
+      return trust(a, b, c, v.policy, v['token-env'], v.snapshot)
+    case 'update-snapshot':
+      return updateSnapshot(v.policy, a, b, v.review)
     case 'bundle':
       return bundle(a, b, c, d, v.key, v['token-env'], v.provenance)
     case 'install':
-      return install(v.policy, a, b, c, v.review)
+      return install(v.policy, a, b, c, v.review, v.replace)
     case 'backup':
       return backup(a, b)
     case 'restore':
@@ -169,7 +195,13 @@ async function main() {
     if (!v.policy) await demo(base)
     const port = Number(v.port || 4317)
     ensure(Number.isInteger(port) && port > 0 && port < 65536, 'Invalid port')
-    const server = await serve({ policy, state, root: a || resolve(examples, 'onboarding.json'), port })
+    const server = await serve({
+      policy,
+      state,
+      root: a || resolve(examples, 'onboarding.json'),
+      port,
+      indexes: v.indexes,
+    })
     console.log('OrgKit Studio is running at http://127.0.0.1:' + server.address().port)
     return
   }

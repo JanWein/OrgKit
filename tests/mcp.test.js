@@ -5,11 +5,36 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { launch } from './team.js'
 import { scratch } from './support.js'
+import { profile } from '../core/ecosystem.js'
+import { write } from '../core/io.js'
 
 test('official MCP client discovers, plans, proposes and invokes only project-authorized actions', async (t) => {
-  const team = await launch(await scratch(t))
+  const dir = await scratch(t)
+  const team = await launch(dir, { indexes: 'indexes.json' })
   const client = new Client({ name: 'test-client', version: '1.0.0' })
   try {
+    const details = resolve(dir, 'details.json')
+    await write(details, {
+      owner: 'Atlas',
+      namespace: 'atlas',
+      license: 'MIT',
+      source: 'https://example.org/atlas',
+      location: 'https://example.org/registry',
+      expires: '2099-01-01',
+    })
+    await write(
+      resolve(dir, 'offers.json'),
+      await profile(
+        resolve(dir, 'demo/policy.json'),
+        details,
+        resolve(dir, 'demo/keys/atlas.key'),
+        true,
+      ),
+    )
+    await write(resolve(dir, 'indexes.json'), {
+      apiVersion: 'orgkit/indexes-v1',
+      indexes: { public: { file: 'offers.json' } },
+    })
     const { root } = await team.owner('workspace')
     await team.owner('apply', { review: (await team.owner('plan', { root })).review })
     await client.connect(
@@ -20,7 +45,13 @@ test('official MCP client discovers, plans, proposes and invokes only project-au
       }),
     )
     const { tools } = await client.listTools()
-    assert(!tools.some((t) => /apply|destroy|search/.test(t.name)))
+    assert(!tools.some((t) => /apply|destroy|contacts_search|install|trust/.test(t.name)))
+    const found = await client.callTool({
+      name: 'orgkit_search',
+      arguments: { query: 'capability atlas/contacts' },
+    })
+    assert.equal(found.structuredContent.matches[0].kind, 'Capability')
+    assert.equal(found.structuredContent.total, 1)
     const summary = tools.find((t) => t.name.startsWith('orgkit_export_file_summary_'))
     assert(summary.outputSchema)
     const result = await client.callTool({ name: summary.name, arguments: { input: {} } })

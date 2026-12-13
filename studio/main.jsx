@@ -30,6 +30,7 @@ import '@fontsource-variable/inter'
 import './style.css'
 import './responsive.css'
 import './team.css'
+import { DirectoryExplorer } from './market'
 import { SignIn, BlueprintSettings, Operations } from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
@@ -63,87 +64,6 @@ function Modal({ title, children, close, busy }) {
     </dialog>
   )
 }
-function DirectoryExplorer() {
-  const [results, setResults] = useState(null)
-  const [query, search] = useState('')
-  const [error, setError] = useState('')
-  async function load(file) {
-    if (!file) return
-    setError('')
-    setResults(null)
-    search('')
-    try {
-      if (file.size > 1024 * 1024) throw Error('Choose a directory smaller than 1 MiB.')
-      setResults(await api('discover', { profiles: JSON.parse(await file.text()) }))
-    } catch (e) {
-      setError(e.message)
-    }
-  }
-  const found = results?.matches.filter((item) =>
-    [item.title, item.name, item.publisher.owner, ...item.offers]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  )
-  return (
-    <details className="publisher-directory">
-      <summary>Compare independent publishers</summary>
-      <p>
-        Choose a signed publisher profile or a JSON array of profiles. This checks signatures on this
-        server. Verify ownership separately before trusting a key.
-      </p>
-      <input
-        type="file"
-        aria-label="Publisher directory"
-        accept=".json,application/json"
-        onChange={(e) => load(e.target.files[0])}
-      />
-      {error && <p role="alert">{error}</p>}
-      {results && (
-        <>
-          <input
-            type="search"
-            aria-label="Search publisher offers"
-            placeholder="Search capabilities or publishers"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          <p>
-            {found.length} {found.length === 1 ? 'match' : 'matches'} · {results.errors.length} invalid{' '}
-            {results.errors.length === 1 ? 'profile' : 'profiles'} · No trust changes
-          </p>
-          {results.errors.map((e) => (
-            <p key={e.index}>
-              Profile {e.index + 1} · {e.error}
-            </p>
-          ))}
-          {found.slice(0, 50).map(({ publisher: p, name, version, title, offers, requires }, i) => (
-            <article key={i}>
-              <strong>
-                {title} · {version}
-              </strong>
-              <span>
-                {name} · {p.owner} · {p.license}
-              </span>
-              <span>Provides {offers.join(', ') || 'no public ports'}</span>
-              <span>Requires {requires.join(', ') || 'no bindings'}</span>
-              <details>
-                <summary>Source and fingerprint</summary>
-                <div>{p.location}</div>
-                <div>{p.source}</div>
-                <div>{p.compatibility || 'No compatibility report supplied'}</div>
-                <div>Expires {p.expires}</div>
-                <code>SHA-256 {p.fingerprint}</code>
-              </details>
-            </article>
-          ))}
-          {found.length > 50 && <p>Showing the first 50 results. Refine your search to see more.</p>}
-        </>
-      )}
-    </details>
-  )
-}
-
 function WorkflowEditor({ root, catalog, edit, close }) {
   const events = [],
     actions = []
@@ -308,6 +228,7 @@ function validJSON(text) {
 }
 function App({ data }) {
   const { root: initial, sources, storage, draft } = data
+  const [records, setRecords] = useState(data.packages)
   const [available, setAvailable] = useState(data.catalog)
   const [activeLock, setLock] = useState(data.lock)
   const [upgrade, setUpgrade] = useState(false)
@@ -324,6 +245,7 @@ function App({ data }) {
   const [version, setVersion] = useState(data.revision)
   async function refresh() {
     const active = await api('workspace')
+    setRecords(active.packages)
     setAvailable(
       active.packages.map((p) => p.manifest).sort((a, b) => semver.rcompare(a.version, b.version)),
     )
@@ -765,7 +687,15 @@ function App({ data }) {
       {modal === 'sources' && (
         <Modal title="Verified sources" close={close}>
           <div className="body">
-            <DirectoryExplorer />
+            <DirectoryExplorer
+              enabled={data.hasIndexes}
+              records={records}
+              inspect={show}
+              add={(m) => {
+                add(m)
+                close()
+              }}
+            />
             <p>
               Each publisher has a separate signing key in your local policy. Select a release to inspect
               its manifest.

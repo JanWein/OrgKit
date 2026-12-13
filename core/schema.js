@@ -21,7 +21,13 @@ function validate(check, value, label) {
 }
 
 export function validatePolicy(value) {
-  return validate(policy, inspect(value), 'Operator policy')
+  const parsed = validate(policy, inspect(value), 'Operator policy')
+  for (const [ns, s] of Object.entries(parsed.sources))
+    ensure(
+      Object.keys(s.snapshot || {}).every((ref) => ref.startsWith(ns + '/')),
+      'Snapshot namespace mismatch',
+    )
+  return parsed
 }
 
 // A bounded structural profile keeps remote references, custom code and regexes

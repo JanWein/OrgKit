@@ -60,6 +60,8 @@ No one has to maintain a global account. The same signed files can be hosted on 
 
 ## Unresolved challenges
 
+The [independent indexes decision](decisions/0001-independent-indexes.md) records the first follow-up on discovery, namespace conflicts and snapshot policies. The [acceptance ledger](ecosystem-gaps.md) tracks the remaining evidence.
+
 * Signed, mirrorable directories support discovery. Credibility, independent build evidence and publisher identity still need external verification.
 * Which changes to a business object are semantically compatible? Require domain-specific test vectors and migration policies from contract communities.
 * How can secrets, subject identity and tenant-specific authorization travel across nested workflows? Hub grants are project-scoped. The worker trusts the calling service and lacks end-user delegation. Stronger workload identity and execution isolation remain open.

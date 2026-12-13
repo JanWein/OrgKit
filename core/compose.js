@@ -5,7 +5,7 @@ import { treeDigest } from './artifacts.js'
 import { readFile } from 'node:fs/promises'
 import { digest, ensure, inspect, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
-import { resolver, executionPin } from './registry.js'
+import { resolver, executionPin, publisherKeys, fingerprint } from './registry.js'
 import { serviceURL, secret } from './http.js'
 
 export async function authorize(catalog, provider, name) {
@@ -25,6 +25,13 @@ export async function authorize(catalog, provider, name) {
       'Untrusted or expired adapter source',
     )
     ensure(!source.revoked?.includes(grant.origin.release), 'Revoked adapter release')
+    if (source.snapshot)
+      ensure(Object.values(source.snapshot).includes(grant.origin.release), 'Adapter outside snapshot')
+    if (grant.origin.signer)
+      ensure(
+        (await publisherKeys(catalog.base, source)).some((k) => fingerprint(k) === grant.origin.signer),
+        'Retired adapter signer',
+      )
   }
   if (grant.runner === 'remote') {
     serviceURL(grant.endpoint)

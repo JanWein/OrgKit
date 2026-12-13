@@ -8,6 +8,7 @@ import { compose } from './compose.js'
 import { runtime } from './runtime.js'
 import { validateManifest } from './schema.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
+import { browse } from './market.js'
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -40,7 +41,7 @@ async function body(req) {
   return parse(Buffer.concat(chunks))
 }
 
-export async function serve({ policy, state, root, port = 0 }) {
+export async function serve({ policy, state, root, port = 0, indexes }) {
   const initial = validateManifest(await read(root))
   ensure(initial.kind === 'Blueprint', 'Choose a Blueprint')
   await openCatalog(policy)
@@ -68,11 +69,19 @@ export async function serve({ policy, state, root, port = 0 }) {
           lock: await optional(resolve(state, 'studio-lock.json'), null),
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
+          hasIndexes: !!indexes,
         })
       }
       if (
         req.method === 'POST' &&
-        ['/api/plan', '/api/apply', '/api/status', '/api/check', '/api/discover'].includes(url)
+        [
+          '/api/plan',
+          '/api/apply',
+          '/api/status',
+          '/api/check',
+          '/api/discover',
+          '/api/search',
+        ].includes(url)
       ) {
         if (
           req.headers.origin !== 'http://' + host ||
@@ -80,6 +89,7 @@ export async function serve({ policy, state, root, port = 0 }) {
         )
           return send(403, { error: 'Same-origin JSON required' })
         const data = await body(req)
+        if (url === '/api/search') return send(200, await browse(indexes, data))
         if (url === '/api/discover') return send(200, inspectDirectory(data.profiles, data.query))
         if (url === '/api/check') {
           ensure(data.root?.kind === 'Blueprint', 'Choose a Blueprint')

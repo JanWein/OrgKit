@@ -121,6 +121,8 @@ Keep package-specific logic under `examples/` or in your own repository. For a p
 
 ## Exchange with another publisher
 
+Publish a [signed listing](docs/market.md#publisher) to advertise your capability definitions, components, blueprints and adapters. Anyone can operate an [independent index](docs/market.md#index-operator). Review the [decision and alternatives](docs/decisions/0001-independent-indexes.md) before proposing a change to the protocol.
+
 Follow the [profile and bundle tutorial](docs/preview.md#compare-publishers) to describe an offer, verify an independent key and stage code for review. Include expected action results, supported versions and migration limits. The [independent trial](docs/preview.md#independent-trial) describes how to record interoperability without sharing keys or customer records.
 
 ## Describe a component layer

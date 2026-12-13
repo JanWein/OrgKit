@@ -41,6 +41,7 @@ export const hubSchema = z.strictObject({
     z.strictObject({
       policy: nonempty,
       root: nonempty,
+      indexes: nonempty.optional(),
       trustedLocal: z.boolean().default(false),
       dualControl: z.boolean().default(false),
       reconcileSeconds: z.number().int().min(5).max(86400).optional(),

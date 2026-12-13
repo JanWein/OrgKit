@@ -15,8 +15,14 @@ import { write } from '../core/io.js'
 
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
+const indexes = resolve(base, 'indexes.json')
+await write(indexes, {
+  apiVersion: 'orgkit/indexes-v1',
+  indexes: { community: { file: 'catalog.json' } },
+})
 const server = await serve({
   policy,
+  indexes,
   state: resolve(base, 'state'),
   root: resolve(examples, 'onboarding.json'),
 })
@@ -72,6 +78,10 @@ try {
     expires: '2099-01-01T00:00:00Z',
   })
   const publisher = await profile(policy, details, resolve(base, 'keys/atlas.key'))
+  await write(
+    resolve(base, 'catalog.json'),
+    await profile(policy, details, resolve(base, 'keys/atlas.key'), true),
+  )
   await click('3 verified sources')
   await page.getByText('Compare independent publishers').click()
   await page.getByLabel('Publisher directory').setInputFiles({
@@ -89,6 +99,17 @@ try {
   await click('Close')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await checkConnections()
+  await click('3 verified sources')
+  await page.getByText('Compare independent publishers').click()
+  await page.getByLabel('Search publisher offers').fill('contact-list')
+  await click('Search indexes')
+  await page.getByText('Key and release match your catalog').waitFor()
+  await shots('market')
+  await click('Add atlas/contact-list@1.0.0 to blueprint')
+  await page.getByText('5 nodes', { exact: false }).waitFor()
+  await click('Undo')
+  await page.getByText('4 nodes', { exact: false }).waitFor()
+  await page.locator('.react-flow__node[data-id="audience"]').click()
   await page.getByLabel('Lifecycle stage').selectOption({ label: 'Lead' })
   await click('Deploy')
   await click('Confirm deployment')

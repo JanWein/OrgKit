@@ -14,10 +14,12 @@ import { runtime } from './runtime.js'
 import { asset } from './studio.js'
 import { jobs, allowRoutes } from './workflows.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
+import { browse } from './market.js'
 
 const permissions = {
   workspace: 'catalog',
   discover: 'catalog',
+  search: 'catalog',
   check: 'plan',
   plan: 'plan',
   apply: 'deploy',
@@ -262,6 +264,8 @@ function projectService(project, options, base, storage, log) {
   }
   async function handle(actor, scope, route, data) {
     switch (route) {
+      case 'search':
+        return browse(options.indexes && resolve(base, options.indexes), data)
       case 'discover':
         return inspectDirectory(data.profiles, data.query)
       case 'deliveries':
@@ -276,6 +280,7 @@ function projectService(project, options, base, storage, log) {
           root,
           packages: publicCatalog(catalog),
           sources: Object.keys(catalog.policy.sources),
+          hasIndexes: !!options.indexes,
           project,
           actor,
           permissions: scope.permissions,
@@ -413,7 +418,7 @@ function projectService(project, options, base, storage, log) {
   return {
     handle(actor, scope, route, data) {
       const request = () => handle(actor, scope, route, data)
-      return ['history', 'audit', 'metrics', 'discover', 'check'].includes(route)
+      return ['history', 'audit', 'metrics', 'discover', 'search', 'check'].includes(route)
         ? request()
         : enqueue(request)
     },
@@ -488,6 +493,9 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
         return send(200, {
           actor: account.id,
           projects: Object.keys(account.projects),
+          searchable: Object.keys(account.projects).filter(
+            (id) => config.projects[id].indexes && allowed(account.projects[id], 'catalog'),
+          ),
           grants: account.projects,
         })
       const match = /^\/v1\/projects\/([a-z][a-z0-9-]{0,47})\/([a-z]+)$/.exec(req.url)
