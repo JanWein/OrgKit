@@ -337,7 +337,7 @@ async function share(command, { dir, teams }, outbox) {
   return preview
 }
 
-async function adopt(command, { dir, file, teams }, outbox, { sha256, fingerprints }) {
+async function adopt(command, { dir, file, teams }, outbox, { sha256, fingerprints }, deny) {
   const publisher = fingerprints.werkstatt
   const args = (digest = sha256, sender = publisher) => [
     'adopt',
@@ -375,6 +375,15 @@ async function adopt(command, { dir, file, teams }, outbox, { sha256, fingerprin
   phase = 'incorrect adoption confirmation'
   await refuse(...args(), '--review', different(preview.review))
   const approve = [...args(), '--review', preview.review]
+  if (deny) {
+    phase = 'recipient withdrawal after import review'
+    await deny(async () => {
+      await assert.rejects(command(...approve), (e) =>
+        /Revoked release forge\/tickets@1\.0\.0/.test(e.stderr),
+      )
+      await absent(dir)
+    })
+  }
   phase = 'archive changed after review'
   const archive = join(outbox, 'blueprint.json')
   const bytes = await readFile(archive)
@@ -386,6 +395,45 @@ async function adopt(command, { dir, file, teams }, outbox, { sha256, fingerprin
   }
   phase = 'reviewed adoption'
   await command(...approve)
+}
+
+// Exercise the operator baseline only in a disposable trial with no configured list.
+// Never change an existing operator setting or write to an operator-provided file.
+async function trialBaseline(options, outbox) {
+  if (options.env.ORGKIT_REVOCATIONS !== undefined) return
+  const baseline = join(options.cwd, 'Local withdrawals.json')
+  const archive = JSON.parse(await readFile(join(outbox, 'blueprint.json'), 'utf8'))
+  const { sha256 } = archive.records.find((r) => r.entry.name === 'forge/tickets').entry
+  const unrelated = 'a'.repeat(64)
+  const update = (revoked) =>
+    writeFile(
+      baseline,
+      JSON.stringify(
+        {
+          apiVersion: 'orgkit/revocations-v1',
+          publishers: [
+            {
+              namespace: 'forge',
+              fingerprint: '13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b',
+              revoked,
+            },
+          ],
+        },
+        null,
+        2,
+      ) + '\n',
+      { mode: 0o600 },
+    )
+  await update([unrelated])
+  options.env.ORGKIT_REVOCATIONS = baseline
+  return async (verify) => {
+    await update([unrelated, sha256])
+    try {
+      await verify()
+    } finally {
+      await update([unrelated])
+    }
+  }
 }
 
 async function proof(temp) {
@@ -452,7 +500,8 @@ async function proof(temp) {
   }
   const receiver = await setup(options, 'receiver')
   if (sender) assert.equal(new Set([...sender.heads, ...receiver.heads].map((h) => h.commit)).size, 4)
-  await adopt(command, receiver, outbox, released)
+  const deny = await trialBaseline(options, outbox)
+  await adopt(command, receiver, outbox, released, deny)
   phase = 'checking the local adapter publisher and the original signatures'
   const installed = JSON.parse(
     await readFile(join(receiver.dir, 'installation/betrieb-policy.json'), 'utf8'),
@@ -465,14 +514,32 @@ async function proof(temp) {
     assert.equal(grant.origin.signer, installed.sources.local.fingerprint)
   }
   await session(options, receiver, true)
-  const forwarded = await share(command, receiver, join(temp, 'Shared again'))
+  const copy = join(temp, 'Shared again')
+  const forwarded = await share(command, receiver, copy)
   assert.equal(forwarded.sha256, released.sha256)
   assert.equal(forwarded.fingerprints.werkstatt, released.fingerprints.werkstatt)
   assert.equal(forwarded.fingerprints.forge, installed.sources.forge.fingerprint)
   if (sender) assert.deepEqual(forwarded.fingerprints, released.fingerprints)
+  if (deny) {
+    phase = 'local withdrawals stay private'
+    assert.deepEqual(installed.sources.forge.revoked, ['a'.repeat(64)])
+    const shared = JSON.parse(await readFile(join(copy, 'trust.json'), 'utf8'))
+    assert.equal(shared.sources.forge.revoked, undefined)
+    phase = 'recipient withdrawal after export review'
+    const target = join(temp, 'Withdrawn')
+    const args = ['share', receiver.dir, target]
+    const preview = JSON.parse((await command(...args)).stdout)
+    await deny(async () => {
+      await assert.rejects(command(...args, '--review', preview.review), (e) =>
+        /Revoked release forge\/tickets@1\.0\.0/.test(e.stderr),
+      )
+      await absent(target)
+    })
+  }
   return {
     adopted: true,
     identicalExport: true,
+    localRevocationsTested: Boolean(deny),
     sha256: forwarded.sha256,
     publisher: forwarded.fingerprints.werkstatt,
     localAdapters: true,

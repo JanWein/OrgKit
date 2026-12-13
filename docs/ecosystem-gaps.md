@@ -160,6 +160,8 @@ The original multi-repository exercise ended with teardown and used a fixed proj
 
 The receiving organization verifies the sender's key and digest, imports twelve signed releases without execution rights and proposes deployment under a local wrapper. Its operator signs local adapter bytes separately. The [test scenarios](acceptance.md#portfolio-with-runtime-1120) include a restart, a recipient ticket and forwarding the original portfolio. The packaging and simulated handoff remain under shared administration. Signer continuity for subsequent releases, revocation after handoff, monitoring active checkouts and a measured migration with live customer data remain open.
 
+The receiver trial uses a private revocation list when no operator list is configured. A withdrawal of the ticket package after preview must block either transfer before any destination appears. An unrelated withdrawal stays in the receiver policy and out of the re-export. This test simulates policy changes locally. It does not measure delivery of revocations to operators.
+
 ## Next evidence after Portfolio 1.0
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.

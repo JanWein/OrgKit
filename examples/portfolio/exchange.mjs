@@ -35,7 +35,11 @@ async function publishers(base, policy) {
       source.publicKey === 'key-' + ns + '.pub' ||
         (ns === 'werkstatt' && source.publicKey === 'werkstatt.pub'),
     )
-    assert.deepEqual(Object.keys(source).sort(), ['fingerprint', 'location', 'publicKey', 'snapshot'])
+    // The runtime validates and enforces local revocations when packing. They
+    // belong to this operator and must stay out of the recipient's trust file.
+    const fields = ['fingerprint', 'location', 'publicKey', 'snapshot']
+    if (Object.hasOwn(source, 'revoked')) fields.push('revoked')
+    assert.deepEqual(Object.keys(source).sort(), fields.sort())
     // Re-encode public keys only, never copy editable files into a recipient's package.
     const key = createPublicKey(await readFile(join(base, source.publicKey)))
     assert.equal(key.asymmetricKeyType, 'ed25519')

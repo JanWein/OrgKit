@@ -115,6 +115,20 @@ Deployment still requires two roles. Use the new private login file. As **Planne
 
 To pass the original signed portfolio on unchanged, run `node portfolio.mjs share Received NextOutbox`. Check the digest against `HASH`, then repeat with `--review` and the new preview's `review` value. The local wrapper, adapters and credentials stay on the receiving computer.
 
+### Keep withdrawals local
+
+If you use an [operator revocation list](https://github.com/JanWein/OrgKit/blob/v1.12.0/docs/revocation.md), set `ORGKIT_REVOCATIONS` to its absolute path for each command. A withdrawal of a required package blocks both import and export, including after a preview. Unrelated withdrawals stay local. The recipient maintains a separate list. There is no automatic delivery of withdrawals between installations.
+
+## Try the published example
+
+The optional `orgkit-portfolio-example-1.0.0.zip` contains a signed design for `billing` (`Billing_v2.4-x`) and `stock` (`2_Stock.eu`). Use the same provenance command with this filename. Extract the example and locate `Outbox`. Use the digest and fingerprint in the [release notes](https://github.com/JanWein/OrgKit/releases/tag/portfolio-v1.0.0) to run the following command with the absolute folder path. This trial creates disposable Git repositories, exercises the receiving operator and re-exports the signed portfolio. It leaves the original files unchanged.
+
+```sh
+node configured.mjs receive "ABSOLUTE_PATH_TO_OUTBOX" HASH FINGERPRINT
+```
+
+The example and its published values share one administrator. For real deployments, confirm both values through a separate trusted channel.
+
 ## Reproduce the checks
 
 ```sh

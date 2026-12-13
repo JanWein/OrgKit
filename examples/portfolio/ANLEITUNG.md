@@ -115,6 +115,20 @@ Die Bereitstellung erfordert weiterhin zwei Rollen. Nutze die neue private Zugan
 
 Um das ursprünglich signierte Portfolio unverändert weiterzugeben, rufe `node portfolio.mjs share Received NextOutbox` auf. Vergleiche die Prüfsumme mit `HASH` und wiederhole den Befehl mit `--review` und dem Wert von `review` aus der neuen Vorschau. Der lokale Blueprint, die Adapter und die Zugangsdaten bleiben auf dem Zielrechner.
 
+### Lokale Sperrlisten
+
+Wenn du eine [Sperrliste](https://github.com/JanWein/OrgKit/blob/v1.12.0/docs/revocation.md) verwendest, setze `ORGKIT_REVOCATIONS` für jeden Befehl auf den absoluten Dateipfad. Die Sperre eines benötigten Pakets verhindert den Import und Export auch nach der Vorschau. Sperren anderer Pakete bleiben lokal. Der Empfänger führt eine eigene Liste. Sperren werden zwischen den Installationen nicht automatisch zugestellt.
+
+## Veröffentlichtes Beispiel ausprobieren
+
+Das optionale Paket `orgkit-portfolio-example-1.0.0.zip` enthält einen signierten Entwurf für `billing` (`Billing_v2.4-x`) und `stock` (`2_Stock.eu`). Prüfe die Herkunft wie oben mit diesem Dateinamen. Entpacke das Beispiel und suche den Ordner `Outbox`. Nutze seinen absoluten Pfad sowie die Prüfsumme und den Fingerabdruck aus den [Versionshinweisen](https://github.com/JanWein/OrgKit/releases/tag/portfolio-v1.0.0). Der Test erstellt temporäre Git-Projekte, führt den Betrieb beim Empfänger aus und exportiert das signierte Portfolio erneut. Die Originaldateien bleiben unverändert.
+
+```sh
+node configured.mjs receive "ABSOLUTER_PFAD_ZU_OUTBOX" HASH FINGERPRINT
+```
+
+Das Beispiel und die veröffentlichten Prüfwerte stehen unter gemeinsamer Verwaltung. Lass dir für den Echtbetrieb beide Werte über einen getrennten, vertrauenswürdigen Kanal bestätigen.
+
 ## Prüfungen wiederholen
 
 ```sh
