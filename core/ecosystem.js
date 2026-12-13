@@ -1,13 +1,22 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
-import { resolve, dirname, extname } from 'node:path'
+import { readFile, mkdir, writeFile, lstat } from 'node:fs/promises'
+import { resolve, dirname, extname, isAbsolute } from 'node:path'
 import { createPublicKey, sign, verify } from 'node:crypto'
 import semver from 'semver'
 import { z } from 'zod'
-import { read, pretty, digest, ensure, sha } from './io.js'
-import { openCatalog, publish, fingerprint as keyId, publisherKeys } from './registry.js'
+import { createReadStream } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
+import { read, pretty, digest, ensure, sha, MAX_BYTES, parse } from './io.js'
+import {
+  openCatalog,
+  publish,
+  fingerprint as keyId,
+  publisherKeys,
+  localMirror,
+  mirrorSource,
+} from './registry.js'
 import { inventory, treeDigest } from './artifacts.js'
 import { validatePolicy } from './schema.js'
-import { serviceURL } from './http.js'
+import { bounded, serviceURL } from './http.js'
 
 const text = z.string().min(1).max(500)
 const offer = z.strictObject({
@@ -63,6 +72,16 @@ function validate(profile) {
   return p
 }
 const signed = (p) => Buffer.from(p.apiVersion + '\n' + digest(p))
+function describe({ manifest: m, sha256 }, detailed) {
+  return {
+    name: m.name,
+    version: m.version,
+    title: m.title,
+    offers: Object.values(m.provides || {}),
+    requires: Object.values(m.requires || {}),
+    ...(detailed && { kind: m.kind, sha256, ...(m.description && { description: m.description }) }),
+  }
+}
 export async function profile(policy, description, keyFile, detailed = false) {
   const config = await read(description)
   const cat = await openCatalog(policy)
@@ -79,14 +98,7 @@ export async function profile(policy, description, keyFile, detailed = false) {
         m.name.startsWith(config.namespace + '/') &&
         (detailed || ['Component', 'Blueprint'].includes(m.kind)),
     )
-    .map(({ manifest: m, sha256 }) => ({
-      name: m.name,
-      version: m.version,
-      title: m.title,
-      offers: Object.values(m.provides || {}),
-      requires: Object.values(m.requires || {}),
-      ...(detailed && { kind: m.kind, sha256, ...(m.description && { description: m.description }) }),
-    }))
+    .map((record) => describe(record, detailed))
   const data = validate({
     ...config,
     apiVersion: detailed ? 'orgkit/listing-v1' : 'orgkit/publisher-v1',
@@ -147,8 +159,85 @@ function snapshot(p) {
   ensure(p.apiVersion === 'orgkit/listing-v1' && p.packages.length, 'Use a nonempty detailed listing')
   return Object.fromEntries(p.packages.map((m) => [m.name + '@' + m.version, m.sha256]))
 }
-export async function trust(file, fingerprint, destination, policy, tokenEnv, freeze = false) {
-  const item = await read(file)
+const readListing = async (file) => parse(await bounded(createReadStream(file)), 'Listing')
+
+function checkMirror(catalog, p) {
+  ensure(Date.parse(p.expires) > Date.now(), 'Expired profile')
+  for (const offer of p.packages) {
+    const ref = offer.name + '@' + offer.version
+    const record = catalog.packages.get(ref)
+    ensure(
+      record?.signer === p.fingerprint && isDeepStrictEqual(describe(record, true), offer),
+      'Listing does not match the reviewed release ' + ref,
+    )
+  }
+}
+
+// Standard registry files only. Preserve signed bytes even for publishers
+// using different JSON formatting. Omit untrusted fields from index records.
+export async function mirror(policy, file, directory, approval) {
+  const item = await readListing(file)
+  const p = inspectProfile(item)
+  const { fingerprint, ...data } = p
+  const catalog = await mirrorSource(policy, p.namespace, snapshot(p), fingerprint)
+  checkMirror(catalog, p)
+  const entries = [],
+    files = new Map()
+  for (const m of p.packages) {
+    const { entry, bytes } = catalog.proofs.get(m.name + '@' + m.version)
+    const { name, version, sha256, signature } = entry
+    entries.push({
+      name,
+      version,
+      sha256,
+      signature: Buffer.from(signature, 'base64').toString('base64'),
+    })
+    files.set(sha256 + '.json', Buffer.from(bytes, 'base64'))
+  }
+  const index = JSON.stringify({ apiVersion: 'orgkit/v1', packages: entries })
+  const listing = JSON.stringify({
+    data,
+    publicKey: createPublicKey(item.publicKey).export({ format: 'pem', type: 'spki' }),
+    signature: Buffer.from(item.signature, 'base64').toString('base64'),
+  })
+  ensure(
+    Buffer.byteLength(index) <= MAX_BYTES && Buffer.byteLength(listing) <= MAX_BYTES,
+    'Oversized mirror index',
+  )
+  const destination = resolve(directory)
+  const summary = {
+    namespace: p.namespace,
+    fingerprint,
+    expires: p.expires,
+    advertisedLocation: p.location,
+    listing: sha(listing),
+    index: sha(index),
+    releases: p.packages.map(({ name, version, kind, sha256 }) => ({ name, version, kind, sha256 })),
+    adapters: p.packages.filter((m) => m.kind === 'Adapter').length,
+    bytes: [...files.values()].reduce((sum, b) => sum + b.length, 0),
+    destination,
+  }
+  const review = digest(summary)
+  if (approval === undefined) return { ...summary, review }
+  ensure(review === approval, 'Mirror review changed')
+  await mkdir(destination, { mode: 0o700 })
+  for (const [name, bytes] of files) await create(resolve(destination, name), bytes)
+  await create(resolve(destination, 'index.json'), index)
+  await create(resolve(destination, 'listing.json'), listing)
+  return { ...summary, review, exported: true }
+}
+
+export async function trust(
+  file,
+  fingerprint,
+  destination,
+  policy,
+  tokenEnv,
+  freeze = false,
+  offline = false,
+) {
+  ensure(!offline || tokenEnv === undefined, 'Offline mirrors cannot use registry credentials')
+  const item = offline ? await readListing(file) : await read(file)
   const p = inspectProfile(item)
   ensure(p.fingerprint === fingerprint, 'Verify publisher fingerprint independently')
   const current = policy ? validatePolicy(await read(policy)) : { sources: {}, providers: {} }
@@ -158,36 +247,52 @@ export async function trust(file, fingerprint, destination, policy, tokenEnv, fr
   const publicKey = p.namespace + '-' + p.fingerprint.slice(0, 12) + '.pub'
   current.sources[p.namespace] = {
     publicKey,
-    location: p.location,
+    location: offline ? dirname(resolve(file)) : p.location,
     expires: p.expires,
     ...(tokenEnv ? { tokenEnv } : {}),
-    ...(freeze ? { snapshot: snapshot(p) } : {}),
+    ...(freeze || offline ? { snapshot: snapshot(p) } : {}),
   }
   validatePolicy(current)
-  await create(
-    resolve(folder, publicKey),
-    createPublicKey(item.publicKey).export({ format: 'pem', type: 'spki' }),
-  )
+  if (offline) {
+    const source = current.sources[p.namespace]
+    checkMirror(
+      await localMirror(source.location, p.namespace, source, createPublicKey(item.publicKey)),
+      p,
+    )
+  }
+  const keyFile = resolve(folder, publicKey)
+  const pem = createPublicKey(item.publicKey).export({ format: 'pem', type: 'spki' })
+  ensure(keyFile !== resolve(destination), 'Choose a separate policy file')
+  try {
+    await create(keyFile, pem)
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e
+    // Retrying after a conflicting policy filename must not replace a key.
+    const info = await lstat(keyFile)
+    ensure(
+      info.isFile() && info.size === Buffer.byteLength(pem) && (await readFile(keyFile, 'utf8')) === pem,
+      'Conflicting publisher key file',
+    )
+  }
   await create(destination, pretty(current))
   return { namespace: p.namespace, destination, providerGrantsAdded: 0 }
 }
 
 // Only the current key can expand a reviewed snapshot. A new endpoint, removed
 // version or changed digest requires a separate trust decision by the operator.
-export async function updateSnapshot(policy, file, destination, approval) {
-  const p = inspectProfile(await read(file))
+export async function updateSnapshot(policy, file, destination, approval, offline = false) {
+  const p = inspectProfile(offline ? await readListing(file) : await read(file))
   const current = validatePolicy(await read(policy))
   const base = dirname(resolve(policy))
   ensure(dirname(resolve(destination)) === base, 'Keep new policy beside original')
   const source = current.sources[p.namespace]
   ensure(
-    source?.snapshot && source.location === p.location,
+    source?.snapshot &&
+      (offline ? isAbsolute(source.location) && !source.tokenEnv : source.location === p.location),
     'Expected same registry and snapshot policy',
   )
-  ensure(
-    keyId((await publisherKeys(base, source))[0]) === p.fingerprint,
-    'Current publisher key required',
-  )
+  const [key] = await publisherKeys(base, source)
+  ensure(keyId(key) === p.fingerprint, 'Current publisher key required')
   const next = snapshot(p)
   for (const [ref, hash] of Object.entries(source.snapshot))
     ensure(next[ref] === hash, 'Removed or changed reviewed release ' + ref)
@@ -197,10 +302,19 @@ export async function updateSnapshot(policy, file, destination, approval) {
     additions.every((m) => !source.revoked?.includes(m.sha256)),
     'Revoked release in update',
   )
+  const location = offline ? dirname(resolve(file)) : p.location
+  if (offline) {
+    ensure(location !== source.location, 'Use a separate directory for the new mirror')
+    checkMirror(
+      await localMirror(location, p.namespace, { ...source, snapshot: next, expires: p.expires }, key),
+      p,
+    )
+  }
   const summary = {
     namespace: p.namespace,
     fingerprint: p.fingerprint,
-    location: p.location,
+    location,
+    ...(offline && { previousLocation: source.location, advertisedLocation: p.location }),
     previousPolicy: digest(current),
     previousExpiry: source.expires,
     expires: p.expires,
@@ -210,6 +324,7 @@ export async function updateSnapshot(policy, file, destination, approval) {
   const review = digest(summary)
   if (!approval) return { ...summary, review }
   ensure(approval === review, 'Snapshot review changed')
+  source.location = location
   source.snapshot = next
   source.expires = p.expires
   await create(destination, pretty(validatePolicy(current)))

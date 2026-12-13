@@ -1,0 +1,31 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "operations/tools",
+  "version": "1.0.0",
+  "title": "Project software inventory",
+  "description": "Read both service versions through one version contract. Bind addresses at deployment.",
+  "icon": "layers",
+  "nodes": {
+    "gitservice": {
+      "use": "readers/gitea@1.0.0"
+    },
+    "cloud": {
+      "use": "readers/nextcloud@1.0.0"
+    }
+  },
+  "provides": {
+    "gitea": "inventory/version@1.0.0",
+    "nextcloud": "inventory/version@1.0.0"
+  },
+  "exports": {
+    "gitea": "gitservice.data",
+    "nextcloud": "cloud.data"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "IT projects",
+      "Integration"
+    ]
+  }
+}

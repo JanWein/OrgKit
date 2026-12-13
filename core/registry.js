@@ -1,10 +1,11 @@
 import { generateKeyPairSync, sign, verify, createPublicKey } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import semver from 'semver'
 import { ensure, exclusive, MAX_BYTES, optional, parse, pretty, read, sha, write } from './io.js'
 import { validateManifest, validatePolicy } from './schema.js'
-import { request, secret as registrySecret } from './http.js'
+import { bounded, request, secret as registrySecret } from './http.js'
 
 const signatureData = ({ name, version, sha256 }) =>
   Buffer.from(`orgkit/v1\n${name}\n${version}\n${sha256}\n`)
@@ -125,9 +126,7 @@ export async function acceptRelease(
 async function retrieve(base, source, file) {
   const { location, tokenEnv } = source
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(location)) {
-    const bytes = await readFile(resolve(base, location, file))
-    ensure(bytes.length <= MAX_BYTES, 'Registry file exceeds 1 MiB')
-    return bytes
+    return bounded(createReadStream(resolve(base, location, file)))
   }
   const url = new URL(location.replace(/\/?$/, '/') + file)
   ensure(
@@ -161,6 +160,38 @@ async function retrieve(base, source, file) {
 export async function openCatalog(policyPath, lock, cacheDir) {
   const base = dirname(resolve(policyPath))
   const policy = validatePolicy(await read(policyPath))
+  return readCatalog(base, policy, lock, cacheDir)
+}
+
+// Inspect just one already-approved source. Only release references from the
+// signed listing are requested. Never follow its advertised registry address.
+export async function mirrorSource(policyPath, namespace, snapshot, signer) {
+  const base = dirname(resolve(policyPath))
+  const source = validatePolicy(await read(policyPath)).sources[namespace]
+  ensure(source, 'Publisher is missing from operator policy')
+  const [key] = await publisherKeys(base, source)
+  ensure(fingerprint(key) === signer, 'Current publisher key required for export')
+  for (const [ref, hash] of Object.entries(snapshot)) {
+    ensure(!source.snapshot || source.snapshot[ref] === hash, 'Release outside snapshot ' + ref)
+    ensure(!source.revoked?.includes(hash), 'Revoked release ' + ref)
+  }
+  const selected = { ...source, snapshot }
+  return readMirror(base, namespace, selected, { key, exactIndex: false })
+}
+
+// Verify the files beside a listing before creating any local trust files.
+// The caller has already checked the signing key against an independent pin.
+export async function localMirror(base, namespace, source, key) {
+  return readMirror(base, namespace, { ...source, location: '.' }, { key, exactIndex: true })
+}
+
+function readMirror(base, namespace, source, options) {
+  const policy = validatePolicy({ sources: { [namespace]: source }, providers: {} })
+  return readCatalog(base, policy, undefined, undefined, options)
+}
+
+async function readCatalog(base, policy, lock, cacheDir, mirror) {
+  let mirrorBytes = 0
   for (const [provider, pin] of Object.entries(lock?.providers || {})) {
     const grant = policy.providers[provider]
     ensure(
@@ -184,7 +215,7 @@ export async function openCatalog(policyPath, lock, cacheDir) {
       !source.expires || Date.parse(source.expires) > Date.now(),
       'Expired publisher trust: ' + namespace,
     )
-    const keys = await publisherKeys(base, source)
+    const keys = mirror ? [mirror.key] : await publisherKeys(base, source)
     function accept(entry, bytes, expected) {
       const key = verifyAny(entry, namespace, keys)
       const ref = refOf(entry)
@@ -196,6 +227,10 @@ export async function openCatalog(policyPath, lock, cacheDir) {
         'Release outside snapshot ' + ref,
       )
       ensure(bytes.length <= MAX_BYTES && sha(bytes) === entry.sha256, 'Digest mismatch for ' + ref)
+      if (mirror) {
+        mirrorBytes += bytes.length
+        ensure(mirrorBytes <= 32 * MAX_BYTES, 'Mirror exceeds 32 MiB')
+      }
       if (lock) ensure(wanted.get(ref) === entry.sha256, 'Lock digest mismatch for ' + ref)
       const m = validateManifest(parse(bytes, ref))
       ensure(refOf(m) === ref, 'Mislabeled package ' + ref)
@@ -216,6 +251,11 @@ export async function openCatalog(policyPath, lock, cacheDir) {
       index.apiVersion === 'orgkit/v1' && Array.isArray(index.packages) && index.packages.length <= 512,
       'Invalid index for ' + namespace,
     )
+    if (mirror?.exactIndex)
+      ensure(
+        index.packages.length === Object.keys(source.snapshot).length,
+        'Mirror index must match the listing',
+      )
     const seen = new Set()
     for (const entry of index.packages) {
       const ref = refOf(entry)

@@ -12,7 +12,7 @@ import { serve } from '../core/studio.js'
 import { registry, publishAdapter, fetchAdapter } from '../core/distribution.js'
 import { worker } from '../core/worker.js'
 import { client } from '../core/client.js'
-import { profile, discover, trust, bundle, install, updateSnapshot } from '../core/ecosystem.js'
+import { profile, discover, trust, bundle, install, updateSnapshot, mirror } from '../core/ecosystem.js'
 import { backup, restore } from '../core/artifacts.js'
 import { market, search } from '../core/market.js'
 
@@ -22,6 +22,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit create <publisher/name> <dir>     standalone signed starter project
   orgkit openapi <openapi.json> <mapping.json> <new-dir> [--policy <file>]    generate a read adapter
   orgkit check <manifest.json>             validate shape & data schemas
+  orgkit compare-capabilities <before.json> <after.json>   review a proposed contract change
   orgkit verify <blueprint> --state <new-dir> [--cases <actions.json>]   exercise test lifecycle
   orgkit exercise <blueprint> <port> --policy <file> --state <new-dir> [--input <fixtures>]
   orgkit endorse <statement.json> --key <verifier.key>    sign a separately reviewed report
@@ -34,8 +35,9 @@ const help = `OrgKit • Enterprise as Code
   orgkit discover <directory.json> [search]
   orgkit market <config.json>              serve a curated marketplace index
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
-  orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot]
-  orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>]
+  orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
+  orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot] [--mirror]
+  orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>] [--mirror]
   orgkit bundle <name> <version> <build-dir> <registry> --key <private.key> --provenance <file>
   orgkit install <component@version> <adapter@version> <staging> --policy <file> [--review <hash>] [--replace]
   orgkit backup <stores.json> <new-directory>
@@ -99,6 +101,7 @@ async function main() {
       yes: { type: 'boolean' },
       detailed: { type: 'boolean' },
       snapshot: { type: 'boolean' },
+      mirror: { type: 'boolean' },
       replace: { type: 'boolean' },
       prune: { type: 'boolean' },
       standby: { type: 'boolean' },
@@ -109,6 +112,10 @@ async function main() {
     console.log(help)
     return
   }
+  ensure(
+    !v.mirror || ['trust', 'update-snapshot'].includes(cmd),
+    'Use --mirror with trust or update-snapshot',
+  )
   switch (cmd) {
     case 'pin': {
       const grant = validatePolicy(await read(v.policy)).providers[a]
@@ -132,10 +139,13 @@ async function main() {
     }
     case 'discover':
       return discover(a, b)
+    case 'mirror':
+      ensure(a && b && v.policy, 'Use mirror <listing.json> <new-directory> --policy <approved>')
+      return mirror(v.policy, a, b, v.review)
     case 'trust':
-      return trust(a, b, c, v.policy, v['token-env'], v.snapshot)
+      return trust(a, b, c, v.policy, v['token-env'], v.snapshot, v.mirror)
     case 'update-snapshot':
-      return updateSnapshot(v.policy, a, b, v.review)
+      return updateSnapshot(v.policy, a, b, v.review, v.mirror)
     case 'bundle':
       return bundle(a, b, c, d, v.key, v['token-env'], v.provenance)
     case 'install':
@@ -160,6 +170,13 @@ async function main() {
       return demo(resolve('.orgkit'))
     case 'check':
       return { valid: true, manifest: validateManifest(await read(a)) }
+    case 'compare-capabilities': {
+      const { compareCapabilities } = await import('../core/evolution.js')
+      const report = compareCapabilities(await read(a), await read(b))
+      if (['breaking', 'review'].includes(report.impact) || report.version !== 'sufficient')
+        process.exitCode = 2
+      return report
+    }
     case 'keygen':
       return keygen(a)
     case 'create':

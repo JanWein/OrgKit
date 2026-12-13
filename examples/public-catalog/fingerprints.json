@@ -1,0 +1,9 @@
+{
+  "expires": "2027-12-13T00:00:00Z",
+  "fingerprints": {
+    "inventory": "2b00a9683e1421cfe8957d639f68d89f6e012e0b1e1ee9f1f1f62c8fd94b3cb1",
+    "readers": "6a4aab3dd5ed0f92052d4fa73d0696f40488b431a100f5d610c3070e0c827add",
+    "operations": "e7b049539b909f7e324fa965e9856093717f150f32b0813c8d57f66acd184998"
+  },
+  "releases": 6
+}

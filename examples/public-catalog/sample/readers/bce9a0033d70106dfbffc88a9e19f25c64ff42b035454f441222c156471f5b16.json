@@ -1,0 +1,27 @@
+{
+  "apiVersion": "orgkit/v1",
+  "version": "1.0.0",
+  "kind": "Component",
+  "name": "readers/nextcloud",
+  "title": "Nextcloud version",
+  "provider": "readers/nextcloud",
+  "inputs": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "provides": {
+    "data": "inventory/version@1.0.0"
+  },
+  "metadata": {
+    "orgkit.openapi": {
+      "operationId": "getStatus",
+      "document": "6baea587df535371bf87873d250b2cd045374ab480ffe08f171e3089a249cc5e",
+      "path": "/status.php"
+    },
+    "orgkit.layers": [
+      "Integration"
+    ]
+  }
+}

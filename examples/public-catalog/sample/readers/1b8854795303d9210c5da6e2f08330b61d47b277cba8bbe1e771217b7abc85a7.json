@@ -1,0 +1,27 @@
+{
+  "apiVersion": "orgkit/v1",
+  "version": "1.0.0",
+  "kind": "Component",
+  "name": "readers/gitea",
+  "title": "Gitea version",
+  "provider": "readers/gitea",
+  "inputs": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "provides": {
+    "data": "inventory/version@1.0.0"
+  },
+  "metadata": {
+    "orgkit.openapi": {
+      "operationId": "getVersion",
+      "document": "309dcbe3bd4328f4d59d1669996e9feeacce569a155e7b4c4181b58ffec94c60",
+      "path": "/api/v1/version"
+    },
+    "orgkit.layers": [
+      "Integration"
+    ]
+  }
+}

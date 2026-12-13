@@ -1,6 +1,6 @@
 # Renewable worker credentials
 
-Development feature after 1.2.0. Use a matching Hub and worker build. The existing per-client environment secret still works. For deployments with an OAuth authorization server, a separate local agent can deliver short-lived worker access tokens through a protected file. OrgKit does not obtain or refresh tokens itself.
+Use a matching Hub and worker build from version 1.3.0 or later. The existing per-client environment secret still works. For deployments with an OAuth authorization server, a separate local agent can deliver short-lived worker access tokens through a protected file. OrgKit does not obtain or refresh tokens itself.
 
 ## Worker setup
 

@@ -1,0 +1,14 @@
+{
+  "apiVersion": "orgkit/indexes-v1",
+  "indexes": {
+    "inventory": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.3.0/examples/public-catalog/sample/inventory/listing.json"
+    },
+    "readers": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.3.0/examples/public-catalog/sample/readers/listing.json"
+    },
+    "operations": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.3.0/examples/public-catalog/sample/operations/listing.json"
+    }
+  }
+}

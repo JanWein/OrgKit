@@ -27,7 +27,7 @@ The [JSON schema](../spec/requirements.schema.json) identifies the optional `org
 | Field | Interpretation |
 | --- | --- |
 | `title`, `needs` | A human title and one to ten named outputs. Each output specifies an exact, caret or tilde capability version request. |
-| `outputSources` | Optional per-output package and port requirements, available on the development branch after 1.2.0. |
+| `outputSources` | Optional per-output package and port requirements, available since 1.3.0. |
 | `allowedPublishers` | Restrict namespaces of selected components, nested blueprints, contracts and recorded adapter origins. The execution policy remains authoritative for local grants. |
 | `allowedExecution` | Any subset of `native`, `container`, `wasm`, `remote`. A remote worker can execute native code. Review that worker separately. |
 | `exclude`, `prefer` | Exclusions are hard constraints across all selected dependencies. Preferences are optional package names. Unfulfilled preferences are reported per option. |

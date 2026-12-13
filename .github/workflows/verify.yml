@@ -181,6 +181,7 @@ jobs:
       - run: zizmor --offline --persona auditor .github/workflows
       - run: ruff check --select E9,F,S examples/external/caldav.py examples/office/providers/carddav.py sdk/orgkit_provider.py
       - run: python -m pip_audit -r qualification/requirements.txt --disable-pip --no-deps
+      - run: python -m pip_audit -r examples/interop/requirements.txt --disable-pip --no-deps
       - id: sbom
         run: |
           npm sbom --sbom-format=cyclonedx --omit=dev > orgkit.cdx.json
@@ -193,6 +194,8 @@ jobs:
 
   exchange:
     name: Five repositories and cross-organization reuse
+    outputs:
+      archive: ${{ steps.package.outputs.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -208,11 +211,72 @@ jobs:
           python-version: "3.12"
       - run: npm ci --no-fund --ignore-scripts
       - run: npm run exchange -- exchange.json
+      - run: python -m pip install --only-binary=:all: -r examples/interop/requirements.txt
+      - run: python -B examples/interop/test_verify.py
+      - run: python -B examples/interop/roundtrip.py
+      - run: python -B examples/interop/trial.py . --mirror
+      - id: package
+        run: |
+          python -B examples/interop/pack.py orgkit-interop.zip
+          echo "name=exchange-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Verify the embedded static catalog before releasing
+        if: startsWith(github.ref, 'refs/tags/v1.')
+        run: npm run catalog:try
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: exchange-${{ github.run_attempt }}
-          path: exchange.json
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            exchange.json
+            orgkit-interop.zip
           retention-days: 7
+  producer:
+    name: Publish reviewed engineering blueprints
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      anchor: ${{ steps.prepare.outputs.anchor }}
+      artifact: ${{ steps.prepare.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - id: prepare
+        run: |
+          node qualification/handoff/produce.mjs "$RUNNER_TEMP/handoff.json"
+          echo "artifact=handoff-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.prepare.outputs.artifact }}
+          path: ${{ runner.temp }}/handoff.json
+          if-no-files-found: error
+          retention-days: 1
+  consumer:
+    name: Verify and upgrade on a separate host
+    needs: producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.producer.outputs.artifact }}
+          path: ${{ runner.temp }}/exchange
+      - run: node qualification/handoff/consume.mjs "$RUNNER_TEMP/exchange/handoff.json" "$ORGKIT_HANDOFF_ANCHOR"
+        env:
+          ORGKIT_HANDOFF_ANCHOR: ${{ needs.producer.outputs.anchor }}
+
   workload:
     name: Exercise concurrent projects
     if: github.event_name == 'push'
@@ -234,7 +298,7 @@ jobs:
   provenance:
     name: Attest the source archive
     if: startsWith(github.ref, 'refs/tags/v1.') && github.event_name == 'push'
-    needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange]
+    needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -251,6 +315,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.supply-chain.outputs.sbom }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.exchange.outputs.archive }}
+          path: ${{ runner.temp }}/exchange
+      - run: cp "$RUNNER_TEMP/exchange/orgkit-interop.zip" orgkit-interop.zip
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |

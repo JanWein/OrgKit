@@ -32,6 +32,16 @@ Use `npm ci`, `npm test` and `npm run test:ui` on a clean checkout. [Prerequisit
 | Isolation | [Container test](../tests/container.js) runs a provider as a non-root user and checks interfaces and mounts on Linux in CI. |
 | Distribution quality | [CI](../.github/workflows/verify.yml) checks generated schemas, tests the release on Linux, packs the CLI and runs a deployment inside a read-only container. |
 
+## 1.3 registry portability and contract evolution
+
+| Area | Evidence |
+| --- | --- |
+| [Static mirrors](mirrors.md) | [CLI tests](../tests/mirror.test.js) check export and import without inherited authority, failure on changed bytes, migration between reviewed directories and continued access to the first snapshot. |
+| [Contract evolution](evolution.md) | [Comparisons](../tests/capability-evolution.test.js) check requests and responses in their respective directions and test changes to examples, semantics and behavior suites. |
+| [Two hosts](../qualification/handoff/README.md) | Separate jobs transfer public records and compare an independent job output digest before parsing. The receiving machine deploys a larger organization with its own local provider grants. |
+| [Alternative toolchain](../examples/interop/README.md) | A standalone Python reader verifies static registries from the CLI and the Python publisher. The kit includes a test of signed, expired metadata. |
+| [Public example](mirrors.md#try-a-complete-consumer) | [A fresh build](../tests/public-catalog.test.js) creates separate keys and reconstructs both adapter bundles. The tag workflow also checks the fixed signed sample from the release. |
+
 ## 1.2 discovery, composition and exchange
 
 The [retained-data check](../qualification/upgrade-v1.mjs) uses a separate 1.1.0 checkout with `npm ci --omit=dev --ignore-scripts` installed. Run `node qualification/upgrade-v1.mjs ../OrgKit-1.1.0`. It edits an isolated SQLite record under 1.1.0, creates a checkpoint, applies the original root and lock under the current client, verifies health, rejects a changed root and restores into separate storage for readback using 1.1.0. This verifies recovery from the earlier checkpoint. Changes made after the checkpoint would require a separate transfer.

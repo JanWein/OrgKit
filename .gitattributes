@@ -2,3 +2,4 @@
 *.woff2 binary
 *.wasm binary
 *.png binary
+examples/public-catalog/sample/** -text

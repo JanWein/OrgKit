@@ -1,0 +1,37 @@
+# Read a signed OrgKit snapshot in Python
+
+Use `verify.py` to compare a local registry with its signed `orgkit/listing-v1` document and an independently confirmed Ed25519 publisher fingerprint. It reads files offline, runs no adapter and changes no policy. The [wire format](https://github.com/JanWein/OrgKit/blob/v1.2.0/docs/market.md#wire-contract-and-limits) and [registry format](https://github.com/JanWein/OrgKit/blob/v1.2.0/docs/spec.md) are public. The reader uses [cryptography](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/) and the Python standard library. The code and examples use the MIT license.
+
+## Quick start
+
+In this directory or the extracted kit, use Python 3.11 or newer in a fresh virtual environment. For offline installation, supply a preapproved local wheel directory using `--no-index --find-links DIR`. The OpenSSL 3 command is needed only for the round trip. Set `OPENSSL_BIN` to a trusted executable path if needed.
+
+```sh
+python -m pip install --only-binary=:all: -r requirements.txt
+python -B test_verify.py
+python -B roundtrip.py
+```
+
+The round trip generates temporary keys, runs the Python publisher from the exchange example and verifies two Git contracts. The reader also rejects a freshly signed listing with an expired date. Both sides are controlled fixtures. No OrgKit installation is required.
+
+## Verify your own copy
+
+Use a protected, stable directory containing `index.json` and each referenced `<sha256>.json` file. Supply one signed listing. Ask the publisher for its namespace and confirm its public key fingerprint over a separate channel you trust. Use lowercase SHA-256 of SPKI DER. An optional reviewed listing ID from `orgkit search` fixes the exact listing, including metadata and expiration.
+
+```sh
+python verify.py ./registry ./listing.json NAMESPACE FINGERPRINT --listing-digest LISTING_ID
+```
+
+Replace the three uppercase arguments with the actual values. Omit the final option and its argument for a first inspection. Success prints the publisher fingerprint, listing ID, expiration and exact release hashes. A failed verification exits with status 1 and prints no partial report. Retain the approved values separately and recheck the files before use.
+
+## Compare with the OrgKit CLI
+
+Install dependencies with `npm ci` in a trusted full checkout or unpacked [OrgKit 1.2.0 source archive](https://github.com/JanWein/OrgKit/releases/tag/v1.2.0). Run `python -B trial.py /path/to/OrgKit` here. The trial uses only the public CLI to generate three disposable registries. It compares all advertised release hashes and listing IDs with CLI search, then checks eight negative cases and the restored original. On a checkout supporting `orgkit mirror`, add `--mirror` to exercise reviewed exports.
+
+From the root of a source checkout, `python -B examples/interop/pack.py orgkit-interop.zip` builds a standalone archive in a new file. It includes the reader, both trials, unit tests, the example publisher with its two contract definitions and the license. Install the dependency separately.
+
+## Scope
+
+This example accepts one nonempty listing, one key, stable three-part versions with at most nine digits per part, canonical SPKI PEM with LF and padded base64 signatures. It requires a timestamp with UTC offset or `Z` and an ASCII registry address. It checks up to 512 releases, 1 MiB per file and 32 MiB of manifest bytes. Listing field order is reconstructed according to the schema. Manifest hashes cover the exact bytes. Directory contents unrelated to the index are ignored.
+
+A verified snapshot establishes signature and digest agreement plus selected manifest metadata, including port summaries. Full manifest validation, executable safety, publisher identity checks, rotation, revocation and behavioral conformance require separate review. An unexpired signed listing can be replayed. A listing ID fixes what you reviewed without proving it is the latest version. Protect local files against concurrent changes and untrusted parent paths. The controlled trials provide no evidence of adoption by separate organizations.
