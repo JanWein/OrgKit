@@ -316,6 +316,8 @@ The [checked project](../tests/project-checked.test.js) rechecks the default bra
 
 ## Reusable project directory in 1.31.0
 
+The [organisation form](../examples/project-directory/configure.html) exports private team settings for the installer. Its [browser test](../tests/browser-organisation.js) checks destination collisions and passes the exported file to the installer with separate synthetic credentials. This covers two teams in a controlled environment.
+
 The 1.30.0 project roots could only be transferred in a prepared parent. They had no project parameter for an enclosing organisation. The CI issue writer required the original short paths. The [project directory](../examples/project-directory/README.md) contains separately pinned projects and desks that preserve a required project code through two more publication layers. The [catalog exercise](../qualification/project-directory.mjs) accepts a desk on its own and a complete organisation. The [receiver](../examples/project-directory/activate.mjs) checks the imported definitions and binds the recipient's local team IDs, credentials and service destinations.
 
 The [twelve-team check](../tests/organisation-rule.test.js) covers configuration and grant separation. The [two-team service trial](../qualification/projects.py) covers the specific engineering, Gitea, CI and Matrix combination. Twelve simultaneous live teams and independent administrators remain unverified. The other designs have different requirements. Their availability in a catalog does not demonstrate operation as a nested deployment.

@@ -486,6 +486,9 @@
       <div class="line logo"><i class="mark"></i> OrgKit</div>
       <nav>
         <a href="#reuse" data-de="Katalog">Catalog</a>
+        <a id="organisation" href="../project-directory/configure.html" data-de="Organisation einrichten"
+          >Set up an organisation</a
+        >
         <a href="../../docs/projects.md" data-de="Projekte">Projects</a>
         <a href="../../docs/commit-status.md" data-de="CI-Prüfung">CI checks</a>
         <a href="../../docs/git-nachlauf.md" lang="de">Git-Nachlauf</a>
@@ -739,9 +742,21 @@ node bin/orgkit.js team ../stack</pre>
             The sample keys share one administrator. For your own releases, verify each publisher
             independently.
           </p>
-          <a href="../project-directory/README.md" data-de="Katalog, Studio und Betrieb"
-            >Catalog, Studio and operations</a
+          <p id="deployment"></p>
+          <a
+            id="operate"
+            href="../project-directory/configure.html"
+            data-de="Eigene Teamdatei für die Organisation erstellen"
+            >Prepare the organisation team file</a
           >
+          <p>
+            <a
+              id="catalogGuide"
+              href="../project-directory/README.md"
+              data-de="Katalog, Studio und Betrieb"
+              >Catalog, Studio and operations</a
+            >
+          </p>
         </div>
       </section>
     </main>
@@ -880,6 +895,23 @@ node bin/orgkit.js team ../stack</pre>
           ? 'forge/' + deskName + '@1.1.0'
           : layer + '/' + variant + (layer === 'forge' ? '@1.1.0' : '@1.0.0')
         put('selectedRelease', selected)
+        const ready = selected === 'organisations/engineering-gitea-ci-matrix@1.0.0'
+        show('operate', ready)
+        put(
+          'deployment',
+          ready
+            ? t(
+                'Use the separate team file to install this organisation. The download above configures only a single project.',
+                'Nutze für diese Organisation die separate Teamdatei. Der Download oben richtet nur ein Einzelprojekt ein.',
+              )
+            : t(
+                'This catalog selection is for design and export. Organisation setup requires engineering with Gitea, CI and Matrix.',
+                'Diese Katalogauswahl ist für Entwurf und Export gedacht. Für eine Organisation im Betrieb wähle Engineering mit Gitea, CI und Matrix.',
+              ),
+        )
+        el('catalogGuide').href = '../project-directory/' + t('README.md', 'START-DE.md')
+        el('operate').href = el('organisation').href =
+          '../project-directory/configure.html' + t('', '#de')
         put(
           'layerHint',
           part

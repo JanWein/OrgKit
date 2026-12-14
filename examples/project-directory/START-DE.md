@@ -46,12 +46,14 @@ Zum Weitergeben nutze [den Export](../../docs/transfer.md) mit der Richtlinie de
 
 Die Einrichtung für verschachtelte Organisationen unterstützt den geprüften Engineering-Aufbau mit Gitea, CI und Matrix. Für ein einzelnes Projekt mit lokaler Arbeitskopie nutze die [Einzelprojekteinrichtung](../../docs/git-nachlauf.md#eigenes-projekt-mit-ticketdienst-und-teamprotokoll).
 
-1. Lege die [private Teamdatei](../../docs/projektziele.md#dateien-für-den-betrieb-vorbereiten) mit ein bis zwölf Teams an. Jedes Team braucht ein eigenes Repository, einen eigenen Raum und getrennte Zugänge für Leser, Ticketdienst und Matrix. Verwende einen neuen Ordner außerhalb von Git und der Cloud-Synchronisierung.
+Der [Offline-Konfigurator für Organisationen](configure.html#de) erzeugt direkt die private Datei für den Installer. Trage je Team die ID, den Projektcode, die Gitea- und Matrix-Adressen sowie den CI-Kontext und den CI-Benutzernamen ein. Prüfe die Vorschau. Speichere die Datei als `../private/teams.json` und lege die drei angezeigten Zugangsdateien je Team separat an. Die Datei eines Einzelprojekts hat ein anderes Format.
+
+1. Alternativ lege die [private Teamdatei](../../docs/projektziele.md#dateien-für-den-betrieb-vorbereiten) mit ein bis zwölf Teams an. Jedes Team braucht ein eigenes Repository, einen eigenen Raum und getrennte Zugänge für Leser, Ticketdienst und Matrix. Verwende einen neuen Ordner außerhalb von Git und der Cloud-Synchronisierung.
 2. Wähle einen der folgenden Befehle. Der erste verwendet die Vorlage der geprüften Laufzeit. Der zweite verwendet ein separat geprüftes, lokales Register. Ersetze `POLICY_SHA256` durch die bestätigte Prüfsumme der Empfängerrichtlinie. Die Einrichtung startet keine Dienste.
 
 ```sh
-node examples/project-directory/activate.mjs ../private/stack ../private/connections.json --port 4360
-node examples/project-directory/activate.mjs ../private/stack ../private/connections.json --policy ../received/policy.json --sha256 POLICY_SHA256 --port 4360
+node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --port 4360
+node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --policy ../received/policy.json --sha256 POLICY_SHA256 --port 4360
 ```
 
 Prüfe `company.json`, `policy.json`, `worker/policy.json`, `worker/check/rule.json` und `worker/issues/rule.json` im neuen Ordner. Vergleiche bei jedem Team insbesondere die vollständigen Pfade und Ziele. Für das Team `web` lautet der Ticketpfad `projects/web/imported/imported/desk/tracker`.

@@ -1,0 +1,668 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>IT organisation · OrgKit</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #153637;
+        background: #f6f7f2;
+        font:
+          16px/1.5 'Segoe UI',
+          system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      header {
+        background: #fff;
+        border-bottom: 1px solid #d5ded9;
+      }
+      nav,
+      main {
+        width: min(92%, 1140px);
+        margin: auto;
+      }
+      nav,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      nav {
+        padding: 18px 0;
+        font-size: 14px;
+      }
+      .brand {
+        font-size: 22px;
+        letter-spacing: -0.7px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        padding-left: 4px;
+      }
+      .brand::before {
+        content: '';
+        width: 13px;
+        height: 13px;
+        border: 6px solid #006a58;
+        border-radius: 7px;
+        transform: rotate(30deg);
+        box-shadow: 4px 2px #e6b153;
+      }
+      main {
+        padding: 38px 0 54px;
+      }
+      h1,
+      h2,
+      p,
+      pre,
+      ol {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(32px, 4vw, 48px);
+        letter-spacing: -0.045em;
+        line-height: 1.12;
+        margin: 7px 0 14px;
+      }
+      h2 {
+        font-size: 22px;
+        letter-spacing: -0.03em;
+        line-height: 1.25;
+      }
+      .cap {
+        color: #006652;
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      p {
+        color: #435f5e;
+        max-width: 76ch;
+      }
+      a {
+        color: #006652;
+        font-weight: 600;
+        text-underline-offset: 0.2em;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+        gap: 22px;
+        margin-top: 24px;
+        align-items: start;
+      }
+      fieldset,
+      aside,
+      section {
+        background: white;
+        border: 1px solid #d5ded9;
+        border-radius: 17px;
+        padding: 24px;
+        min-width: 0;
+        margin: 0;
+      }
+      form {
+        min-width: 0;
+      }
+      fieldset {
+        margin-bottom: 16px;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .wide {
+        grid-column: 1/-1;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        border: 1px solid #aebebb;
+        border-radius: 8px;
+        color: inherit;
+        min-width: 0;
+        padding: 10px 12px;
+        background: white;
+      }
+      input {
+        display: block;
+        width: 100%;
+        margin-top: 5px;
+        font-weight: 400;
+        font-size: 16px;
+      }
+      input::placeholder {
+        color: #637b79;
+      }
+      label {
+        font-weight: 650;
+        font-size: 14px;
+        min-width: 0;
+      }
+      small {
+        display: block;
+        font-weight: 400;
+        color: #466362;
+        font-size: 13px;
+        margin-top: 4px;
+      }
+      button {
+        font-weight: 650;
+        color: #006652;
+        cursor: pointer;
+      }
+      button:enabled:hover {
+        background: #edf6f1;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .remove {
+        border: 0;
+        font-size: 14px;
+        padding: 7px 0;
+      }
+      :focus-visible {
+        outline: 3px solid #b96616;
+        outline-offset: 3px;
+      }
+      [aria-invalid='true'] {
+        border-color: #ad4523;
+      }
+      aside {
+        display: grid;
+        gap: 15px;
+        position: sticky;
+        top: 16px;
+      }
+      aside p {
+        font-size: 14px;
+      }
+      #download {
+        background: #006652;
+        border-color: #006652;
+        color: white;
+        width: 100%;
+      }
+      #download:enabled:hover {
+        background: #004e41;
+      }
+      #status {
+        background: #fff5da;
+        border-radius: 10px;
+        color: #774212;
+        padding: 12px;
+      }
+      #status.ready {
+        background: #e8f5ed;
+        color: #085944;
+      }
+      code,
+      pre {
+        font:
+          14px/1.55 ui-monospace,
+          Consolas,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        background: #edf3f1;
+        border-radius: 9px;
+        margin: 10px 0;
+        padding: 14px;
+      }
+      #preview {
+        max-height: 250px;
+        overflow: auto;
+      }
+      summary {
+        cursor: pointer;
+        color: #006652;
+        font-weight: 600;
+      }
+      section {
+        margin-top: 24px;
+      }
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin: 14px 0;
+      }
+      li::marker {
+        font-weight: 700;
+        color: #006652;
+      }
+      @media (max-width: 850px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          position: static;
+        }
+      }
+      @media (max-width: 560px) {
+        main {
+          padding: 22px 0;
+        }
+        fieldset,
+        aside,
+        section {
+          padding: 16px;
+        }
+        .fields {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .brand {
+          font-size: 19px;
+        }
+        nav {
+          gap: 9px;
+        }
+        nav a {
+          order: 3;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong class="brand">OrgKit</strong>
+        <a id="single" href="../projects/configure.html" data-de="Einzelprojekt und Katalog"
+          >Single project and catalog</a
+        >
+        <select id="language" aria-label="Language / Sprache">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </nav>
+    </header>
+    <main>
+      <div class="cap" data-de="Organisation · Engineering">Organisation · Engineering</div>
+      <h1 data-de="Projekte mit Teams verbinden">Connect projects to teams</h1>
+      <p
+        data-de="Verbinde pro Team ein Gitea-Repository, eine CI-Prüfung und einen Matrix-Raum. Die Seite erstellt eine lokale Datei für bis zu zwölf Teams. Gib hier keine Zugangsdaten ein."
+      >
+        Assign one Gitea repository, CI check and Matrix room per team. Create a local file for up to
+        twelve teams. Keep credentials out of this form.
+      </p>
+      <div class="grid">
+        <form autocomplete="off" spellcheck="false">
+          <div id="teams"></div>
+          <button type="button" id="addTeam" data-de="+ Team hinzufügen">+ Add team</button>
+        </form>
+        <aside>
+          <div class="cap" data-de="Privater Entwurf">Private draft</div>
+          <h2 id="count"></h2>
+          <p id="status" role="status"></p>
+          <details>
+            <summary data-de="Verbindungsdatei prüfen">Review connection file</summary>
+            <pre id="preview"></pre>
+          </details>
+          <button type="button" id="download" disabled data-de="teams.json speichern">
+            Save teams.json
+          </button>
+          <p
+            data-de="Deine Eingaben bleiben in diesem Tab, bis du die Datei speicherst. Die Datei enthält Zieladressen und lokale Dateinamen. Lege sie außerhalb von Git und der Cloud-Synchronisierung ab."
+          >
+            Your entries stay in this tab until you save. The file contains destinations and local
+            filenames. Keep it outside Git and cloud sync.
+          </p>
+          <a href="#setup" data-de="Weiter zur Einrichtung">Go to setup</a>
+        </aside>
+      </div>
+      <section id="setup">
+        <h2 data-de="Eine neue Organisation einrichten">Set up a new organisation</h2>
+        <ol>
+          <li>
+            <span
+              data-de="Lege neben dem entpackten Laufzeitordner einen privaten Ordner private an. Speichere dort teams.json und lege darin den Unterordner secrets an. Verwende je Team drei getrennte, zugriffsgeschützte Dateien."
+              >Create a private folder called private beside the extracted runtime. Save teams.json there
+              and create a secrets subfolder inside private. Use three separate access-restricted files
+              per team.</span
+            >
+            <pre id="files"></pre>
+            <span
+              data-de="git darf das Repository lesen und Tickets anlegen. ci liest nur den Git-Stand und die Prüfergebnisse. matrix braucht ein Raumkonto mit Leserechten für den Raumstatus und Senderechten. Beginne mit Testzielen."
+              >git can read the repository and create issues. ci only reads revisions and check results.
+              matrix needs a room member who can read room state and send messages. Start with test
+              destinations.</span
+            >
+          </li>
+          <li>
+            <span
+              data-de="Öffne im Laufzeitordner ein Terminal mit Node.js 24. Der Befehl verwendet die signierte Beispielvorlage und einen neuen Ordner stack. Er startet keine Dienste."
+              >Open a terminal with Node.js 24 in the runtime directory. This uses the bundled signed
+              template and a new stack folder. It starts no services.</span
+            >
+            <pre>
+node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --port 4360</pre>
+          </li>
+          <li>
+            <span
+              data-de="Prüfe für jedes Team die Adressen und Berechtigungen in company.json, policy.json und den Regeln unter worker. Starte erst danach."
+              >Review each team's destinations and permissions in company.json, policy.json and the rules
+              under worker before starting.</span
+            >
+            <pre>node bin/orgkit.js team ../private/stack</pre>
+            <span
+              data-de="Öffne portfolio mit getrennten Konten für Planung und Betrieb. Ticket und Nachricht brauchen jeweils eine eigene Freigabe und können für andere sichtbar werden."
+              >Open portfolio with separate planner and operator accounts. Each issue and message needs
+              its own approval and may be visible to others.</span
+            >
+          </li>
+        </ol>
+        <a id="guide" href="README.md" data-de="Vorlage prüfen und eigene Quellen verwenden"
+          >Review the template and use your own sources</a
+        >
+      </section>
+    </main>
+    <template id="row">
+      <fieldset class="team">
+        <div class="row">
+          <h2></h2>
+          <button class="remove" type="button" data-de="Entfernen">Remove</button>
+        </div>
+        <div class="fields">
+          <label
+            ><span data-de="Team-ID">Team ID</span><input name="id" placeholder="web" required /><small
+              data-de="Beginne mit a–z. Danach a–z, 0–9 und Bindestrich, insgesamt bis zu 48 Zeichen."
+              >Start with a–z. Use a–z, 0–9 and hyphens, up to 48 characters.</small
+            ></label
+          >
+          <label
+            ><span data-de="Projektcode">Project code</span
+            ><input name="project" placeholder="Web-01" required /><small
+              data-de="Beginne mit A–Z, a–z oder 0–9. Danach auch Punkt, Unterstrich und Bindestrich. Maximal 48 Zeichen."
+              >Start with A–Z, a–z or 0–9. Dots, underscores and hyphens can follow. Up to 48
+              characters.</small
+            ></label
+          >
+          <label class="wide"
+            ><span data-de="Gitea-API des Repositorys">Gitea repository API URL</span
+            ><input
+              name="git"
+              inputmode="url"
+              placeholder="https://code.example.org/api/v1/repos/acme/web/"
+              required
+            /><small>/api/v1/repos/…/…/</small></label
+          >
+          <label
+            ><span data-de="CI-Kontext">CI context</span
+            ><input name="context" placeholder="ci/main" required
+          /></label>
+          <label
+            ><span data-de="CI-Benutzer">CI creator</span
+            ><input name="creator" placeholder="build-bot" required
+          /></label>
+          <label class="wide"
+            ><span data-de="Matrix-API des Raums">Matrix room API URL</span
+            ><input
+              name="room"
+              inputmode="url"
+              placeholder="https://chat.example.org/_matrix/client/v3/rooms/%21web%3Aexample.org/"
+              required
+            /><small
+              data-de="Ein eigener unverschlüsselter Raum, z. B. /_matrix/client/v3/rooms/%21web%3Aexample.org/"
+              >A dedicated unencrypted room, e.g. /_matrix/client/v3/rooms/%21web%3Aexample.org/</small
+            ></label
+          >
+        </div>
+      </fieldset>
+    </template>
+    <script>
+      'use strict'
+      const el = (id) => document.getElementById(id)
+      const text = (id, value) => {
+        el(id).textContent = value
+      }
+      const t = (en, de) => (el('language').value === 'de' ? de : en)
+      const rows = () => Array.from(el('teams').children)
+      function translate() {
+        document.documentElement.lang = el('language').value
+        document.title = t('IT organisation', 'IT-Organisation') + ' · OrgKit'
+        el('guide').href = t('README.md', 'START-DE.md')
+        el('single').href = '../projects/configure.html' + t('', '#de')
+        for (const item of document.querySelectorAll('[data-de]')) {
+          item.dataset.en ??= item.textContent
+          item.textContent = t(item.dataset.en, item.dataset.de)
+        }
+        refresh()
+      }
+
+      // Compare destinations as the installer does, but preserve their exact spelling in the file.
+      function endpoint(value, room) {
+        let url
+        try {
+          url = new URL(value)
+        } catch {
+          return null
+        }
+        if (
+          value.length > 512 ||
+          value !== url.origin + url.pathname ||
+          url.hostname.endsWith('.') ||
+          url.port === '0' ||
+          !(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1'))
+        )
+          return null
+        if (!room) {
+          const match = /^((?:\/[\w.~-]+)*\/api\/v1\/repos\/)([\w.-]+\/[\w.-]+)\/$/.exec(url.pathname)
+          return match && url.origin + match[1] + match[2].toLowerCase()
+        }
+        const match =
+          /^((?:\/[\w.~-]+)*\/_matrix\/client\/v3\/rooms\/)((?:!|%21)[\w.~-]+)(?:(?::|%3A)([\w.-]+)(?:(?::|%3A)(\d{1,5}))?)?\/$/.exec(
+            url.pathname,
+          )
+        if (!match) return null
+        const [, prefix, id, host, port] = match
+        if (host && host.split('.').some((part) => !part)) return null
+        if (port && (port.startsWith('0') || Number(port) > 65535)) return null
+        return (
+          url.origin +
+          prefix +
+          decodeURIComponent(id) +
+          (host ? ':' + host.toLowerCase() : '') +
+          (port ? ':' + port : '')
+        )
+      }
+
+      function configuration(groups) {
+        const ids = new Set(['constructor', 'prototype'])
+        const projects = new Set()
+        const destinations = new Set()
+        const teams = groups.map((group, index) => {
+          const fields = group.elements
+          function requireField(key, valid, en, de) {
+            if (valid) return
+            const field = fields.namedItem(key)
+            if (field.value) field.setAttribute('aria-invalid', 'true')
+            field.setAttribute('aria-describedby', 'status')
+            throw new Error('Team ' + (index + 1) + ' · ' + t(en, de))
+          }
+          function unique(key, set, value, en, de) {
+            requireField(key, value && !set.has(value), en, de)
+            set.add(value)
+          }
+          const value = (name) => fields.namedItem(name).value
+          const id = value('id'),
+            project = value('project'),
+            git = value('git'),
+            room = value('room')
+          const context = value('context'),
+            creator = value('creator')
+          unique(
+            'id',
+            ids,
+            /^[a-z][a-z0-9-]{0,47}$/.test(id) && id,
+            'Choose a valid, unique team ID.',
+            'Wähle eine gültige, eindeutige Team-ID.',
+          )
+          unique(
+            'project',
+            projects,
+            /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/.test(project) && project,
+            'Choose a valid, unique project code.',
+            'Wähle einen gültigen, eindeutigen Projektcode.',
+          )
+          unique(
+            'git',
+            destinations,
+            endpoint(git, false),
+            'Use a distinct Gitea API address with HTTPS and a trailing slash.',
+            'Nutze eine eigene Gitea-API-Adresse mit HTTPS und abschließendem Schrägstrich.',
+          )
+          requireField(
+            'context',
+            /^[\x20-\x7e]{1,100}$/.test(context) && context === context.trim(),
+            'Enter the exact check name, up to 100 printable ASCII characters without outer spaces.',
+            'Gib den genauen Namen der Prüfung ein. Bis zu 100 druckbare ASCII-Zeichen, außen keine Leerzeichen.',
+          )
+          requireField(
+            'creator',
+            /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(creator),
+            'Enter the CI creator. Use letters A–Z, a–z or digits, followed by letters, digits, dots, underscores or hyphens, up to 100 characters.',
+            'Gib den CI-Benutzernamen ein. Beginne mit A–Z, a–z oder 0–9. Danach auch Punkt, Unterstrich und Bindestrich. Bis zu 100 Zeichen.',
+          )
+          unique(
+            'room',
+            destinations,
+            endpoint(room, true),
+            'Use a distinct Matrix room API address with HTTPS and a trailing slash.',
+            'Nutze eine eigene Matrix-Raumadresse mit HTTPS und abschließendem Schrägstrich.',
+          )
+          const secret = (role) => 'secrets/' + id + '-' + role + '.secret'
+          return {
+            id,
+            project,
+            gitea: { url: git, credentialFile: secret('git') },
+            commitStatus: { context, creator, credentialFile: secret('ci') },
+            matrix: { url: room, credentialFile: secret('matrix') },
+          }
+        })
+        return { teams }
+      }
+      function refresh() {
+        const groups = rows()
+        const size = groups.length
+        text(
+          'count',
+          size + (size === 1 ? ' Team' : ' Teams') + ' · ' + 4 * size + t(' resources', ' Ressourcen'),
+        )
+        el('addTeam').disabled = size >= 12
+        groups.forEach((group, i) => {
+          const title = 'Team ' + (i + 1)
+          group.querySelector('h2').textContent = title
+          group.setAttribute('aria-label', title)
+          const remove = group.querySelector('.remove')
+          remove.hidden = size === 1
+          remove.setAttribute('aria-label', title + t(' · Remove', ' entfernen'))
+          for (const field of group.querySelectorAll('input')) {
+            field.removeAttribute('aria-invalid')
+            field.removeAttribute('aria-describedby')
+          }
+        })
+        el('download').disabled = true
+        el('status').classList.remove('ready')
+        text(
+          'preview',
+          t('Complete all teams to review the file.', 'Fülle alle Teams aus, um die Datei zu prüfen.'),
+        )
+        text(
+          'files',
+          t(
+            'Filenames appear here when the form is complete.',
+            'Nach vollständiger Eingabe erscheinen hier die Dateinamen.',
+          ),
+        )
+        let config
+        try {
+          config = configuration(groups)
+        } catch (error) {
+          text('status', error.message)
+          return
+        }
+        const json = JSON.stringify(config, null, 2) + '\n'
+        text('preview', json)
+        text(
+          'files',
+          config.teams
+            .map((team) =>
+              [team.gitea, team.commitStatus, team.matrix]
+                .map((account) => account.credentialFile)
+                .join('\n'),
+            )
+            .join('\n\n'),
+        )
+        text(
+          'status',
+          t(
+            'Review the destinations before saving. Setup checks the credential files separately.',
+            'Prüfe die Ziele vor dem Speichern. Die Einrichtung prüft die Zugangsdateien separat.',
+          ),
+        )
+        el('status').classList.add('ready')
+        el('download').disabled = false
+        return json
+      }
+      function addTeam(focus) {
+        if (rows().length >= 12) return
+        const group = el('row').content.firstElementChild.cloneNode(true)
+        group.querySelector('.remove').addEventListener('click', () => {
+          if (rows().length === 1) return
+          const next = group.nextElementSibling || group.previousElementSibling
+          group.remove()
+          refresh()
+          next.querySelector('input').focus()
+        })
+        el('teams').append(group)
+        translate()
+        if (focus) group.querySelector('input').focus()
+      }
+      el('language').addEventListener('change', translate)
+      el('teams').addEventListener('input', refresh)
+      document.querySelector('form').addEventListener('submit', (e) => e.preventDefault())
+      el('addTeam').addEventListener('click', () => addTeam(true))
+      el('download').addEventListener('click', () => {
+        const json = refresh()
+        if (!json) return
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+        link.download = 'teams.json'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 3000)
+        text(
+          'status',
+          t(
+            'Check the filename and save location. Follow the setup steps below.',
+            'Prüfe Dateinamen und Speicherort. Folge dann den Schritten zur Einrichtung unten.',
+          ),
+        )
+      })
+      if (location.hash === '#de') el('language').value = 'de'
+      addTeam(false)
+    </script>
+  </body>
+</html>

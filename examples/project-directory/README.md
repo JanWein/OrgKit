@@ -54,13 +54,15 @@ For an automated comparison run `node qualification/project-directory.mjs --onli
 
 This deployment profile accepts **only** the reviewed engineering organisation with Gitea, CI and Matrix. The other combinations are available for design and export. The [single-project installer](../../docs/projects.md) remains available for individual connections. It uses its own 1.0.0 definitions.
 
-1. Prepare the [private team configuration](../../docs/project-destinations.md#prepare-the-operator-files) in `../private/connections.json`. Use separate credentials per role, distinct repositories and rooms, and a private folder outside source control and sync. The single-project file has a different shape. The team ID identifies a position in the installation. The local project code must start with an ASCII letter or digit and use at most 48 ASCII letters, digits, periods, underscores or hyphens.
+Use the [offline organisation form](configure.html) for a direct installation. Enter each team ID, project code, Gitea and Matrix endpoints and CI context and creator. Review the preview and save `../private/teams.json`. Prepare the three separate credential files shown per team.
+
+1. Alternatively, prepare the [private team configuration](../../docs/project-destinations.md#prepare-the-operator-files) in `../private/teams.json`. Use separate credentials per role, distinct repositories and rooms, and a private folder outside source control and sync. The single-project file has a different shape. The team ID identifies a position in the installation. The local project code must start with an ASCII letter or digit and use at most 48 ASCII letters, digits, periods, underscores or hyphens.
 2. Run **one** of the commands below. The first uses the approved sample in your runtime. For the second, inspect your local, read-only import policy, obtain its approved SHA-256 separately and replace `APPROVED_SHA256`. A file hash alone does not establish trust.
 3. Review `company.json`, `policy.json`, `worker/policy.json`, `worker/check/rule.json` and `worker/issues/rule.json`. Match each full path and credential assignment to your intended project. Setup starts no services.
 
 ```sh
-node examples/project-directory/activate.mjs ../private/stack ../private/connections.json --port 4360
-node examples/project-directory/activate.mjs ../private/stack ../private/connections.json --policy ../received/policy.json --sha256 APPROVED_SHA256 --port 4360
+node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --port 4360
+node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --policy ../received/policy.json --sha256 APPROVED_SHA256 --port 4360
 ```
 
 After review, use `node bin/orgkit.js team ../private/stack` and open **portfolio**. The planner requests a deployment and the operator reviews the resources and destinations. For team `web`, the tracker is `projects/web/imported/imported/desk/tracker`. A check regression after approval stops the first write. Recovery retries the same delivery. Sending the message needs a separate decision. Read [the dispatch limits](../../docs/commit-status.md#before-the-first-issue-write). Use disposable destinations first. Native code runs with your OS permissions and approved writes can be visible to others.

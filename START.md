@@ -25,7 +25,7 @@ Use the local access details printed by the launcher. Open [Studio](http://127.0
 
 ## Start from a signed project template
 
-Open [Catalog in the configurator](examples/projects/configure.html#reuse) to create a draft for a team, project, department or organisation. With Node.js 24 you can also run `node qualification/project-directory.mjs` to check a signed transfer offline. Follow [the project directory](examples/project-directory/README.md) to review a design or configure a new installation. [Deutsch](examples/project-directory/START-DE.md).
+Open [Catalog in the configurator](examples/projects/configure.html#reuse) to create a draft for a team, project, department or organisation. With Node.js 24 you can also run `node qualification/project-directory.mjs` to check a signed transfer offline. Review [the project directory](examples/project-directory/README.md) or [configure one to twelve teams](examples/project-directory/configure.html) offline. [Deutsch](examples/project-directory/START-DE.md).
 
 ## Set up one project
 

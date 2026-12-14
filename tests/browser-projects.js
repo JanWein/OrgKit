@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { read, write } from '../core/io.js'
 import { openCatalog } from '../core/registry.js'
 import { projects } from '../examples/projects/setup.mjs'
+import { browserOrganisation } from './browser-organisation.js'
 
 export async function browserProjects(base, browser) {
   const page = await browser.newPage({ acceptDownloads: true })
@@ -44,6 +45,8 @@ export async function browserProjects(base, browser) {
     const first = await exported('connections.json')
     await select('language', 'de')
     assert.deepEqual(await exported('verbindungen.json'), first)
+    assert.equal(await page.getAttribute('#catalogGuide', 'href'), '../project-directory/START-DE.md')
+    assert((await page.getAttribute('#organisation', 'href')).endsWith('/configure.html#de'))
     await fits(320)
     await select('source', 'gitea')
     for (const invalid of [
@@ -133,6 +136,10 @@ export async function browserProjects(base, browser) {
               )
               assert.deepEqual(release.inputs.required, ['project'])
             }
+            assert.equal(
+              await page.isVisible('#operate'),
+              ref === 'organisations/engineering-gitea-ci-matrix@1.0.0',
+            )
             offered.add(ref)
           }
           assert(!seen.has(name))
@@ -163,4 +170,5 @@ export async function browserProjects(base, browser) {
   } finally {
     await page.close()
   }
+  await browserOrganisation(resolve(base, 'recipient'), browser)
 }
