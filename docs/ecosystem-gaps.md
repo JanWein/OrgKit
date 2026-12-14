@@ -212,9 +212,15 @@ The [public sample](mirrors.md) advertised two outputs and no required bindings.
 
 The [intake command](intake.md) now reports missing branches in one pass, verifies the signed manifests and preserves the exact dependency choices in an optional local parent. The [qualification](acceptance.md#runtime-1180) loaded six releases from three indexes locally and over HTTPS. Both trials withheld execution, detected a changed mapping and reused the same published project twice. The first adapter trial exposed an incorrect argument position that treated the expected kind as a dependency pin. Correcting it restored both valid selections and the wrong-kind rejection. A separate Git exercise verified a behavior proof using the recipient's grant-free catalog.
 
-## Next evidence after 1.18
+## Iteration 32 · Install the reviewed components of a blueprint together
 
-Prioritize the transition from a reviewed catalog to an approved deployment. The recipient still supplies each adapter mapping. Two signed bundles with the same runner can be swapped before a first review even if their semantics differ. Compare independently supplied evidence for the intended contracts with the selected adapter releases before staging code. Evaluate the handoff with multiple components sharing a provider and with a reviewer who has no deployment credentials. Keep installation and execution approval separate.
+The 1.18 single-component installer accepted the ticket release and refused the channel release at the same provider. Combining the names and digests by hand made the evidence comparison pass. [Decision 0021](decisions/0021-blueprint-installation.md) records why a fresh policy is preferable to adding releases to a previously privileged grant.
+
+[Blueprint installation](install-blueprint.md) groups the exact releases and connected input contracts. The checked mode verifies the leaf output behind every tested export. A signed sibling with the same contract cannot supply the missing observation. On Windows the [trial](acceptance.md#runtime-1190) exercised three components, two providers and six cases. A second trial using the same program under two signer identities rejected a swapped mapping and recovered a pending team notice across a Hub restart. The operator approved two separate deliveries. The Hub created one ticket and one message. These are local observations with disposable identities.
+
+## Next evidence after 1.19
+
+The recipient still assembles the check list from operator-approved documents and inspects a private command report. Evaluate how an operator compares a candidate installation with its actual activated policy. Show newly allowed actions, credentials by alias, destination changes and grants shared by several components. Detect a changed draft or inventory before activation. Keep review useful on a workstation without the actual secret files. The read-only proofs do not cover a workflow's write behavior. Verify that independently and keep reviewer identities under consumer control.
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

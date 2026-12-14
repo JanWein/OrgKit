@@ -86,6 +86,8 @@ Verify the SHA-256 fingerprint of the public key's SPKI DER through an independe
 
 ## Review a bundle
 
+For several components using a common provider, use [blueprint installation](install-blueprint.md) with a fresh policy. The single-component procedure below refuses a second binding for the same provider.
+
 Build into a dedicated directory containing only the reviewed runtime files. Include all local imports. For the starter, copy `adapter.mjs` alone to `../my-publisher/build/`. Store build details outside that directory, for example in `../my-publisher/build.json`.
 
 ```json

@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.19.0
+
+From the [portable runtime](../START.md) run `node qualification/install-blueprint.mjs` with Git and Node.js 24. Expect six behavior cases for three ports, two provider grants, no execution at the recipient, and rejection of swapped mappings, incomplete evidence and a wrong approval. The test host's SQLite replay is a separate write test. Each duplicate must leave one record.
+
+Repeat with `--operate`. The [Hub exercise](../qualification/installation-hub.mjs) uses two differently signed adapter releases with identical program bytes. Check that the ordinary installed policy refuses workflow writes, that the planner cannot approve either delivery and that the second Hub process finds the same waiting notification. Verify the approved notice contains the tested Git commit and that all three resources are removed.
+
+Run `node --test tests/install-blueprint*.test.js tests/catalog-evidence.test.js tests/stage.test.js`. Tests include nested aliases, proof coverage for two ports and two versions, withdrawn releases, duplicate inputs, a modified staging tree, existing grants, unexpected files and changed reviews. The [guide](install-blueprint.md) describes the distinction between trusted observations and activation. All roles run under one administrator in these trials.
+
 ## Runtime 1.18.0
 
 Run `node qualification/intake.mjs` from the extracted runtime with Node.js 24. Repeat with `--online` for the public HTTPS sample. Expect three publisher keys, six signed releases, a blocked stale review and four nested resources. The new policy grants no execution. A fresh `plan` must fail before an adapter is authorized. The [operator walkthrough](intake.md) explains how to retain a workspace for review.

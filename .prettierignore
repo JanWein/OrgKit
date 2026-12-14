@@ -12,6 +12,7 @@ spec/registry.schema.json
 spec/publisher.schema.json
 spec/indexes.schema.json
 spec/intake.schema.json
+spec/install-checks.schema.json
 spec/listing.schema.json
 spec/market.schema.json
 spec/requirements.schema.json

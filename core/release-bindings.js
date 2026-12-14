@@ -26,7 +26,7 @@ function release(catalog, ref) {
   return record
 }
 
-function adapterFiles(manifest) {
+export function adapterFiles(manifest) {
   const { runner, metadata } = manifest
   ensure(
     manifest.kind === 'Adapter' && ['node', 'python', 'wasm'].includes(runner),
@@ -51,7 +51,7 @@ function adapterFiles(manifest) {
       ),
     'Invalid adapter payload encoding',
   )
-  const { entry, files } = inspectAdapterFiles(manifest)
+  const { entry, files, payload } = inspectAdapterFiles(manifest)
   // A signed inventory must also describe a tree that can be materialized
   // and accepted by the installer's inventory scan.
   const directories = files.map(([file]) => file + '/')
@@ -66,7 +66,7 @@ function adapterFiles(manifest) {
     files.some(([file, hash]) => file === entry && hash === manifest.sha256),
     'Invalid adapter entry digest',
   )
-  return { entry, inventory: digest(files) }
+  return { entry, inventory: digest(files), files, payload }
 }
 
 // compose independently verifies the installed bytes and policy permissions.

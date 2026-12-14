@@ -376,6 +376,8 @@ jobs:
           (cd "$RUNTIME" && node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js)
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/intake.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME" --operate
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
@@ -422,6 +424,8 @@ jobs:
           node "$runtime/qualification/portable/verify.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/intake.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/install-blueprint.mjs" "$runtime" --operate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/transfer.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

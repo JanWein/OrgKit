@@ -110,20 +110,20 @@ function substitute(v, fixtures) {
 
 // A catalog review has no installed providers. The case locks belong to the
 // test host and are opaque in this mode. Only a full comparison recomputes them.
-async function prepare({ policy, root, port, fixtures = {}, releases }, catalogOnly = false) {
+async function prepare({ policy, root, port, fixtures = {}, releases }, catalogOnly = false, catalog) {
   inspect(root)
   id.parse(port)
   z.record(id, z.union([z.string().max(256), z.boolean(), z.number(), z.null()])).parse(
     inspect(fixtures),
   )
-  const catalog = await openCatalog(policy)
+  catalog ??= await openCatalog(policy)
   const contract = root.provides?.[port]
   const cap = catalog.packages.get(contract)?.manifest
   ensure(cap?.kind === 'Capability', 'Choose an exact contract exported by the test blueprint')
   const spec = cap.metadata?.['orgkit.behavior']
   ensure(spec && Buffer.byteLength(JSON.stringify(spec)) <= 65536, 'Missing or oversized behavior suite')
   const suite = behaviorSchema.parse(spec)
-  let graph, bindings
+  let graph, bindings, target
   if (releases !== undefined)
     ensure(validateManifest(root).kind === 'Blueprint', 'Expected a test blueprint')
   const cases = [],
@@ -163,6 +163,15 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
     }
     const where = (plan || graph).outputs[port]
     const node = (plan?.steps || graph.resources).find((s) => s.id === where.id)
+    if (catalogOnly) {
+      const leaf = {
+        component: node.package + '@' + node.version,
+        port: where.port,
+        provider: node.provider,
+      }
+      ensure(!target || isDeepStrictEqual(leaf, target), 'Cases must cover the same component port')
+      target = leaf
+    }
     const reads = (item.reads || []).map((example) => {
       const op = cap.actions?.[example.action]
       const key = cap.name + '#' + example.action
@@ -235,7 +244,7 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
     return report
   }
   if (bindings && !catalogOnly) statement(new Date().toISOString())
-  return { catalog, cases, contract, statement }
+  return { catalog, cases, contract, statement, target }
 }
 
 export async function exercise(options) {
@@ -330,14 +339,15 @@ function checkReviewer(report, reviewer) {
   )
 }
 
-async function compare(report, options, catalogOnly) {
-  const { statement } = await prepare(options, catalogOnly)
+async function compare(report, options, catalogOnly, catalog) {
+  const { statement, target } = await prepare(options, catalogOnly, catalog)
   ensure(
     isDeepStrictEqual(report, statement(report.predicate.completed, report.predicate.cases)),
     catalogOnly
       ? 'Evidence differs from the reviewed releases, suite or inputs'
       : 'Evidence does not match the selected releases, suite, inputs or execution pins',
   )
+  return target
 }
 
 // Before signing, match all public claims against the reviewer's own catalog.
@@ -384,6 +394,26 @@ const envelopeSchema = z.strictObject({
 })
 
 export async function evidence(envelope, keyFile, options) {
+  const { report } = await verifyEvidence(envelope, keyFile, options)
+  return report
+}
+
+// Installation checks already hold a verified catalog. Keep the comparison
+// and the resolved leaf on that same snapshot, without reopening the policy.
+export async function catalogEvidence(envelope, keyFile, options, catalog) {
+  ensure(catalog?.packages instanceof Map, 'Expected a verified catalog')
+  const { root, port, fixtures, releases, reviewer } = options
+  ensure(releases !== undefined, 'Supply explicit adapter releases')
+  ensure(hex.safeParse(reviewer).success, 'Supply the reviewer fingerprint')
+  return verifyEvidence(
+    envelope,
+    keyFile,
+    { root, port, fixtures, releases, reviewer, catalogOnly: true },
+    catalog,
+  )
+}
+
+async function verifyEvidence(envelope, keyFile, options, catalog) {
   const release = options.releases !== undefined
   const catalogOnly = options.catalogOnly === true
   ensure(release || (!catalogOnly && options.reviewer === undefined), 'Supply explicit adapter releases')
@@ -416,19 +446,22 @@ export async function evidence(envelope, keyFile, options) {
     checkReleaseReport(report)
     checkReviewer(report, verifier)
     ensure(bytes.equals(Buffer.from(JSON.stringify(report))), 'Expected compact UTF-8 release evidence')
-    await compare(report, options, catalogOnly)
+    const target = await compare(report, options, catalogOnly, catalog)
     return {
-      scope: catalogOnly ? 'catalog' : 'installation',
-      verified: true,
-      verifier,
-      executed: false,
-      executionPinsChecked: !catalogOnly,
-      review: digest(report),
-      ...report,
+      report: {
+        scope: catalogOnly ? 'catalog' : 'installation',
+        verified: true,
+        verifier,
+        executed: false,
+        executionPinsChecked: !catalogOnly,
+        review: digest(report),
+        ...report,
+      },
+      ...target,
     }
   }
   statementSchema.parse(report)
   fresh(report.predicate.completed)
   await compare(report, options, false)
-  return { verified: true, verifier: fingerprint(key), ...report }
+  return { report: { verified: true, verifier: fingerprint(key), ...report } }
 }

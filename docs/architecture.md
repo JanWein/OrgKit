@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0021](decisions/0021-blueprint-installation.md) describes how an operator compares observed component outputs with an entire blueprint before installing shared providers.
+
 [Decision 0020](decisions/0020-blueprint-intake.md) covers dependency discovery across registries, operator-selected sources and offline review.
 
 [Decision 0019](decisions/0019-release-evidence.md) separates catalog review of an endorsed behavior report from installation checks.

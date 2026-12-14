@@ -93,6 +93,8 @@ The test host needs an operator policy with the signed releases and reviewed ins
 node bin/orgkit.js exercise harness.json revision --policy operator.json --releases bindings.json --state trial-2 --input fixture.json > statement.json
 ```
 
+When a provider serves multiple components, [install the test blueprint](install-blueprint.md) in one review. An operator can explicitly set up a first isolated test host without previous evidence. The recipient can later require one endorsed observation for every selected component output.
+
 ### Review and endorse
 
 Use your own trusted `sources` in `catalog.json` with `"providers": {}`. The catalog must include the adapter and all selected packages. Registry access can require credentials. The review reads signed package contents including bundled code as data. It requires no provider files, workload credentials or execution grants.

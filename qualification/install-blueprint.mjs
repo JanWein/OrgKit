@@ -1,0 +1,522 @@
+// SPDX-License-Identifier: MIT
+// The recipient verifies the installation without executing it. Only the
+// optional --operate trial activates a separate, provisioned Hub policy.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createHash, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { operateProject } from './installation-hub.mjs'
+
+const { values, positionals } = parseArgs({
+  options: { operate: { type: 'boolean' } },
+  allowPositionals: true,
+})
+assert(positionals.length <= 1, 'Usage: node qualification/install-blueprint.mjs [runtime] [--operate]')
+const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('..', import.meta.url)))
+const operate = !!values.operate
+const revision = operate ? 'head' : 'revision'
+const home = await mkdtemp(join(tmpdir(), 'orgkit installation-'))
+const env = {
+  PATH: process.env.PATH,
+  SystemRoot: process.env.SystemRoot,
+  HOME: home,
+  TEMP: home,
+  TMP: home,
+  TMPDIR: home,
+  GIT_CONFIG_NOSYSTEM: '1',
+}
+const path = (file) => resolve(home, file)
+const read = async (file) => JSON.parse(await readFile(path(file), 'utf8'))
+const save = (file, value) =>
+  writeFile(path(file), typeof value === 'string' ? value : JSON.stringify(value), {
+    flag: 'wx',
+    mode: 0o600,
+  })
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+const apiVersion = 'orgkit/v1'
+const version = '1.0.0'
+const ref = (m) => m.name + '@' + m.version
+const source = 'gitops/source'
+const shared = 'forge/work'
+const adapters = { [source]: 'gitops/reader@1.0.0', [shared]: 'forge/work-code@1.0.0' }
+const policy = 'catalog/policy.json'
+const harness = 'catalog/draft.json'
+const releases = 'catalog/bindings.json'
+
+function command(executable, args, options = {}) {
+  const result = spawnSync(executable, args, {
+    cwd: home,
+    env,
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 90000,
+    ...options,
+  })
+  if (result.error) throw result.error
+  assert.equal(result.signal, null)
+  return result
+}
+function cli(args, refused) {
+  const result = command(process.execPath, [join(runtime, 'bin/orgkit.js'), ...args])
+  assert.equal(result.status, refused ? 1 : 0, args[0] + ' ' + result.stderr)
+  if (refused) return assert.match(result.stderr, refused)
+  return JSON.parse(result.stdout)
+}
+
+async function checkout() {
+  function git(...args) {
+    const result = command('git', args, { cwd: path('checkout') })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout.trim()
+  }
+  await mkdir(path('checkout'))
+  git('init', '--quiet', '--template=')
+  await save('checkout/project.json', { project: 'analytics', task: 'Review the latest revision' })
+  git('add', 'project.json')
+  git(
+    '-c',
+    'user.name=OrgKit trial',
+    '-c',
+    'user.email=trial@example.org',
+    'commit',
+    '-qm',
+    'Project plan',
+  )
+  const commit = git('rev-parse', '--verify', 'HEAD^{commit}')
+  assert.match(commit, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+  await save('checkout.path', path('checkout'))
+  await save('proofs/fixtures.json', { commit })
+  return commit
+}
+
+async function identity(name) {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  await save(name + '.key', privateKey.export({ type: 'pkcs8', format: 'pem' }))
+  await save(name + '.pub', publicKey.export({ type: 'spki', format: 'pem' }))
+  return { privateKey, fingerprint: sha(publicKey.export({ type: 'spki', format: 'der' })) }
+}
+
+// Sign ephemeral local fixture files. No registry service or network is needed.
+async function fixture(namespace, manifests) {
+  const { privateKey, fingerprint } = await identity(namespace)
+  await mkdir(path(namespace))
+  const packages = []
+  for (const manifest of manifests) {
+    const bytes = JSON.stringify(manifest, null, 2) + '\n'
+    const sha256 = sha(bytes)
+    const message = Buffer.from([apiVersion, manifest.name, version, sha256, ''].join('\n'))
+    const signature = sign(null, message, privateKey).toString('base64')
+    packages.push({ name: manifest.name, version, sha256, signature })
+    await save(join(namespace, sha256 + '.json'), bytes)
+  }
+  await save(join(namespace, 'index.json'), { apiVersion, packages })
+  const operator = namespace + '-policy.json'
+  const details = namespace + '-details.json'
+  await save(operator, {
+    sources: { [namespace]: { publicKey: namespace + '.pub', location: namespace } },
+    providers: {},
+  })
+  await save(details, {
+    namespace,
+    owner: 'Local test',
+    license: 'MIT',
+    source: 'https://example.invalid',
+    location: 'https://example.invalid/' + namespace,
+    expires: new Date(Date.now() + 3600000).toISOString(),
+  })
+  const listing = cli([
+    'profile',
+    details,
+    '--policy',
+    operator,
+    '--key',
+    namespace + '.key',
+    '--detailed',
+  ])
+  await save(join(namespace, 'listing.json'), listing)
+  return { fingerprint, location: namespace }
+}
+
+async function receive() {
+  const example = (name) => join(runtime, 'examples', name)
+  const contract = await read(example('exchange/vocab/revision.json'))
+  const git = await read(example('exchange/gitops/source.json'))
+  const project = (name) => read(example('projects/catalog/' + name + '.json'))
+  const [tickets, log, queue, channel] = await Promise.all(
+    ['tickets', 'channel-log', 'queue', 'channel'].map(project),
+  )
+  // The operations trial uses the existing event-producing Git reader. Its
+  // two adapter releases have identical bytes but different publisher keys.
+  if (operate) {
+    git.name = 'forge/git'
+    git.provides = { head: ref(contract) }
+    contract.events = (await project('revision')).events
+    for (const item of contract.metadata['orgkit.behavior'].cases)
+      item.events = [{ event: 'changed', data: item.expected }]
+  }
+  // Keep the original program and package dispatch. These test manifests
+  // share one provider and accept the exchange reader's matching data shape.
+  tickets.provider = log.provider = shared
+  tickets.requires.head = ref(contract)
+  for (const [cap, expected] of [
+    [queue, { opened: 0 }],
+    [channel, { tickets: 0, messages: 0 }],
+  ]) {
+    cap.metadata = {
+      'orgkit.behavior': {
+        apiVersion: 'orgkit/behavior-v1',
+        cases: contract.metadata['orgkit.behavior'].cases.map(({ id, inputs }) => ({
+          id,
+          inputs,
+          expected,
+          events: [],
+          reads: [{ action: 'recent', input: {}, expected: [] }],
+        })),
+      },
+    }
+  }
+  const desk = {
+    apiVersion,
+    kind: 'Blueprint',
+    name: 'forge/desk',
+    version,
+    title: 'Review desk',
+    inputs: git.inputs,
+    nodes: {
+      git: { use: ref(git), inputs: { project: { $input: 'project' } } },
+      issues: { use: ref(tickets), bindings: { head: 'git.' + revision } },
+      log: { use: ref(log), bindings: { queue: 'issues.queue' } },
+    },
+    provides: { [revision]: ref(contract), queue: ref(queue), channel: ref(channel) },
+    exports: { [revision]: 'git.' + revision, queue: 'issues.queue', channel: 'log.channel' },
+  }
+  const adapter = async (provider, file) => {
+    const bytes = await readFile(example(file))
+    return {
+      apiVersion,
+      kind: 'Adapter',
+      name: adapters[provider].split('@')[0],
+      version,
+      title: provider,
+      runner: 'node',
+      sha256: sha(bytes),
+      content: bytes.toString('base64'),
+    }
+  }
+  const reader = await adapter(source, operate ? 'projects/provider.mjs' : 'exchange/gitops/source.mjs')
+  const work = await adapter(shared, 'projects/provider.mjs')
+  const publishers = {
+    vocab: await fixture('vocab', [contract]),
+    gitops: await fixture('gitops', operate ? [reader] : [git, reader]),
+    forge: await fixture('forge', [...(operate ? [git] : []), tickets, log, queue, channel, desk, work]),
+  }
+  const indexes = Object.fromEntries(
+    Object.keys(publishers).map((ns) => [ns, { file: ns + '/listing.json' }]),
+  )
+  await save('indexes.json', { apiVersion: 'orgkit/indexes-v1', indexes })
+  await save('sources.json', { apiVersion: 'orgkit/intake-v1', publishers, adapters })
+  const args = [
+    'intake',
+    ref(desk),
+    'catalog',
+    '--as',
+    'team/desk@1.0.0',
+    '--indexes',
+    'indexes.json',
+    '--anchors',
+    'sources.json',
+  ]
+  const preview = cli(args)
+  assert.deepEqual(preview.issues, [])
+  assert.equal(preview.ready, true)
+  assert.equal(preview.resources.length, 3)
+  assert.equal(preview.providers.length, 2)
+  assert.equal(cli([...args, '--review', preview.review]).output, path(policy))
+  assert.deepEqual((await read(policy)).providers, {})
+  assert.deepEqual(await read(releases), adapters)
+  if (operate) {
+    assert.equal(reader.sha256, work.sha256)
+    const root = await read(harness)
+    root.workflows = {
+      review: {
+        on: 'imported.head.changed',
+        invoke: 'imported.queue.open',
+        approval: true,
+        attempts: 1,
+      },
+      notify: {
+        on: 'imported.queue.created',
+        invoke: 'imported.channel.post',
+        approval: true,
+        attempts: 1,
+      },
+    }
+    await save('project.json', root)
+  }
+  return {
+    [source]: { code: reader, components: [git] },
+    [shared]: { code: work, components: [tickets, log] },
+  }
+}
+
+const hash = (manifest) => sha(JSON.stringify(manifest, null, 2) + '\n')
+const install = (directory, mapping = releases) => [
+  'install-blueprint',
+  operate && directory !== 'test-host' ? 'project.json' : harness,
+  directory,
+  '--policy',
+  policy,
+  '--releases',
+  mapping,
+]
+async function stage(expected, checks) {
+  const directory = checks ? 'recipient' : 'test-host'
+  const mode = checks ? ['--checks', 'proofs/checks.json'] : ['--without-evidence']
+  const args = [...install(directory), ...mode]
+  const preview = cli(args)
+  assert.equal(preview.scope, 'install-blueprint')
+  assert.equal(preview.withoutEvidence, !checks)
+  assert.equal(preview.executionPinsChecked, false)
+  assert.equal(preview.executed, false)
+  assert.equal(preview.output, undefined)
+  assert.match(preview.review, /^[a-f0-9]{64}$/)
+  assert.deepEqual(preview.providers.map((p) => p.provider).sort(), [shared, source])
+  for (const item of preview.providers) {
+    const { code, components } = expected[item.provider]
+    assert.equal(item.adapter, ref(code))
+    assert.deepEqual(item.files, [['adapter.mjs', code.sha256]])
+    assert.equal(item.entry, 'adapter.mjs')
+    assert(item.directory.startsWith(path(directory) + sep))
+    assert.deepEqual(
+      await readFile(join(item.directory, item.entry)),
+      Buffer.from(code.content, 'base64'),
+    )
+    assert.equal(item.components.length, components.length)
+    for (const component of components) {
+      const selected = item.components.find((c) => c.ref === ref(component))
+      const key = createPublicKey(await readFile(path(component.name.split('/')[0] + '.pub')))
+      assert.equal(selected.sha256, hash(component))
+      assert.equal(selected.signer, sha(key.export({ type: 'spki', format: 'der' })))
+    }
+  }
+  if (checks) {
+    if (operate) assert.deepEqual(preview.workflows.map((w) => w.name).sort(), ['notify', 'review'])
+    assert.equal(preview.checks.length, checks.length)
+    for (const check of checks) {
+      const claim = preview.checks.find((c) => c.review === check.review)
+      const component = Object.values(expected)
+        .flatMap((p) => p.components)
+        .find((c) => c.provides[check.port])
+      assert.equal(claim.reviewer, check.reviewer)
+      assert.equal(claim.component, ref(component))
+      assert.equal(claim.port, check.port)
+      assert.equal(claim.contract, component.provides[check.port])
+    }
+    cli([...args, '--review', sha('wrong installation review')], /installation review changed/i)
+  }
+  const approved = cli([...args, '--review', preview.review])
+  assert.equal(approved.review, preview.review)
+  assert.equal(approved.executed, false)
+  assert(isAbsolute(approved.output) && approved.output.startsWith(home + sep))
+  assert.equal(sha(await readFile(approved.output)), preview.installedDigest)
+  const { providers } = await read(approved.output)
+  assert.deepEqual(Object.keys(providers).sort(), [shared, source])
+  for (const item of preview.providers) {
+    const { code, components } = expected[item.provider]
+    const grant = providers[item.provider]
+    assert.equal(resolve(dirname(approved.output), grant.file), join(item.directory, item.entry))
+    assert.equal(grant.origin.release, hash(code))
+    assert.equal(grant.sha256, code.sha256)
+    assert.deepEqual(grant.packages.sort(), components.map((m) => m.name).sort())
+    assert.deepEqual(grant.releases.sort(), components.map(hash).sort())
+    assert.deepEqual(
+      grant.flows.sort(),
+      components.flatMap((m) => Object.values(m.requires || {})).sort(),
+    )
+    assert.deepEqual(grant.actions, [])
+    for (const key of ['secrets', 'secretFiles', 'connections', 'destination'])
+      assert.equal(grant[key], undefined)
+  }
+  assert.deepEqual((await read(policy)).providers, {})
+  return approved.output
+}
+
+// Grant only the reads in the two suites. The local checkout is supplied to
+// the test host alone. Keep both generated installation policies untouched.
+async function withReads(output, testHost) {
+  const config = await read(output)
+  const reads = ['forge/queue#recent', 'forge/channel#recent']
+  config.providers[shared].actions = config.providers[shared].readOnly = reads
+  if (testHost)
+    config.providers[source].secretFiles = {
+      [operate ? 'REPOSITORY' : 'CHECKOUT']: path('checkout.path'),
+    }
+  const file = join(dirname(output), testHost ? 'exercise.json' : 'verification.json')
+  await save(file, config)
+  return file
+}
+
+const request = (port) => [harness, port, '--input', 'proofs/fixtures.json', '--releases', releases]
+async function attest(testHost) {
+  const { fingerprint: reviewer } = await identity('proofs/reviewer')
+  const checks = []
+  for (const port of [revision, 'queue', 'channel']) {
+    const statement = 'proofs/' + port + '-statement.json'
+    const report = cli(['exercise', ...request(port), '--policy', testHost, '--state', 'case-' + port])
+    assert.equal(report.subject.length, 9)
+    assert.equal(report.predicate.adapters.length, 2)
+    assert.equal(report.predicate.cases.length, 2)
+    assert(report.predicate.cases.every((c) => c.reads === (port === revision ? 0 : 1)))
+    await save(statement, report)
+    const result = cli(['review-statement', statement, ...request(port), '--policy', policy])
+    assert.equal(result.executionPinsChecked, false)
+    assert.equal(result.review, sha(JSON.stringify(report)))
+    const evidence = port + '-proof.json'
+    await save(
+      'proofs/' + evidence,
+      cli(['endorse', statement, '--key', 'proofs/reviewer.key', '--review', result.review]),
+    )
+    checks.push({
+      harness: '../' + harness,
+      port,
+      fixtures: 'fixtures.json',
+      ...(port === 'queue' && { releases: '../' + releases }),
+      evidence,
+      publicKey: 'reviewer.pub',
+      reviewer,
+      review: result.review,
+    })
+  }
+  const document = { apiVersion: 'orgkit/install-checks-v1', checks }
+  await save('proofs/checks.json', document)
+  await save('proofs/incomplete.json', { ...document, checks: checks.slice(0, 2) })
+  const wrong = structuredClone(document)
+  wrong.checks[0].review = sha('wrong statement review')
+  await save('proofs/wrong.json', wrong)
+  return checks
+}
+
+async function refusals() {
+  await save('swapped.json', { [source]: adapters[shared], [shared]: adapters[source] })
+  for (const [directory, file, mapping, reason] of [
+    ['swapped', 'checks', 'swapped.json', /Evidence differs|Evidence adapter differs/],
+    ['missing', 'incomplete', releases, /Missing behavior checks/],
+    ['unreviewed', 'wrong', releases, /Behavior evidence review changed/],
+  ]) {
+    cli([...install(directory, mapping), '--checks', 'proofs/' + file + '.json'], reason)
+    assert(!existsSync(path(directory)), 'Refusal must precede staging')
+  }
+}
+
+async function verifyInstallation(output, checks) {
+  const verification = await withReads(output, false)
+  for (const { evidence, reviewer, port, review } of checks) {
+    const result = cli([
+      'evidence',
+      'proofs/' + evidence,
+      ...request(port),
+      '--policy',
+      verification,
+      '--public-key',
+      'proofs/reviewer.pub',
+      '--reviewer',
+      reviewer,
+    ])
+    assert.equal(result.scope, 'installation')
+    assert.equal(result.executed, false)
+    assert.equal(result.executionPinsChecked, true)
+    assert.equal(result.review, review)
+  }
+}
+
+// Separate native protocol trial on the disposable test host. Exercise each
+// write twice using its original delivery ID. These writes are outside the
+// signed read-only suites and never use the recipient's installation.
+async function replay(testHost, commit) {
+  const adapter = (await read(testHost)).providers[shared]
+  const file = resolve(dirname(testHost), adapter.file)
+  assert.equal(sha(await readFile(file)), adapter.sha256)
+  await mkdir(path('tickets'))
+  await mkdir(path('channel-log'))
+  function call(name, message) {
+    const input = JSON.stringify({
+      apiVersion: 'orgkit/provider-v1',
+      package: 'forge/' + name,
+      ...message,
+    })
+    const result = command(process.execPath, [file], { input, cwd: path(name) })
+    assert.equal(result.status, 0)
+    const reply = JSON.parse(result.stdout)
+    assert.equal(reply.ok, true)
+    return reply
+  }
+  function deliver(name, port, action, input) {
+    const request = { op: 'invoke', port, action, input, delivery: sha(action + commit) }
+    const first = call(name, request).output
+    assert.deepEqual(call(name, request).output, first)
+    const rows = call(name, { op: 'invoke', port, action: 'recent', input: {} }).output
+    assert.equal(rows.length, 1)
+    return rows[0]
+  }
+  const head = { project: 'analytics', commit }
+  const observe = { op: 'apply', dependencies: { head } }
+  assert.equal(call('tickets', observe).outputs.queue.opened, 0)
+  const ticket = deliver('tickets', 'queue', 'open', head)
+  assert.deepEqual(ticket, { ...head, number: 1 })
+  const { outputs, events } = call('tickets', observe)
+  assert.equal(outputs.queue.opened, 1)
+  const text = 'analytics · Review ticket #1 opened for commit ' + commit + '.'
+  assert.deepEqual(events, [{ port: 'queue', event: 'created', data: { ...ticket, text } }])
+  const sync = { op: 'apply', dependencies: outputs }
+  call('channel-log', sync)
+  const notice = deliver('channel-log', 'channel', 'post', events[0].data)
+  assert.deepEqual(notice, { text, reference: 'local-' + sha('post' + commit) })
+  assert.deepEqual(call('channel-log', sync).outputs.channel, { tickets: 1, messages: 1 })
+}
+
+try {
+  await mkdir(path('proofs'))
+  const commit = await checkout()
+  const expected = await receive()
+  const testHost = await withReads(await stage(expected), true)
+  const checks = await attest(testHost)
+  await replay(testHost, commit)
+  await refusals()
+  const output = await stage(expected, checks)
+  await verifyInstallation(output, checks)
+  const deployment = operate
+    ? await operateProject({ runtime, home, env, read, save, output, commit, cli })
+    : undefined
+  assert.deepEqual((await read(policy)).providers, {})
+  console.log(
+    JSON.stringify(
+      {
+        passed: true,
+        source: 'local Git',
+        components: 3,
+        providers: 2,
+        checkedPorts: checks.map((c) => c.port),
+        cases: 6,
+        tickets: 1,
+        notices: 1,
+        duplicateDeliveriesSuppressed: 2,
+        swappedAdaptersRejected: true,
+        missingCheckRejected: true,
+        wrongReviewRejected: true,
+        executionPinsChecked: true,
+        recipientExecuted: operate,
+        deployment,
+      },
+      null,
+      2,
+    ),
+  )
+} finally {
+  assert.equal(dirname(home), resolve(tmpdir()))
+  await rm(home, { recursive: true, force: true, maxRetries: 5 })
+}

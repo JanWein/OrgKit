@@ -6,7 +6,18 @@ import { dirname, resolve } from 'node:path'
 import semver from 'semver'
 import { fingerprint, publicFingerprint } from './publisher.js'
 import { loadPolicy } from './baseline.js'
-import { ensure, exclusive, MAX_BYTES, optional, parse, pretty, read, sha, write } from './io.js'
+import {
+  checkedDocument,
+  ensure,
+  exclusive,
+  MAX_BYTES,
+  optional,
+  parse,
+  pretty,
+  read,
+  sha,
+  write,
+} from './io.js'
 import { validateManifest, validatePolicy } from './schema.js'
 import { bounded, request, secret as registrySecret } from './http.js'
 
@@ -186,6 +197,14 @@ export async function openCatalog(policyPath, lock, cacheDir) {
   const base = dirname(resolve(policyPath))
   const policy = await loadPolicy(policyPath)
   return readCatalog(base, policy, lock, cacheDir)
+}
+
+// Installation starts from a recipient-owned policy. Parse it once, before
+// contacting a registry, and keep that same trust snapshot for every proof.
+export async function installationCatalog(policyPath) {
+  const policy = await loadPolicy(policyPath, checkedDocument)
+  ensure(!Object.keys(policy.providers).length, 'Use an installation policy with no provider grants')
+  return readCatalog(dirname(resolve(policyPath)), policy)
 }
 
 // Keep the worker's grant and package checks on the same policy snapshot.
