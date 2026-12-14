@@ -6,6 +6,11 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
     },
+    "resourceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}(/[a-z][a-z0-9-]{0,47}){0,23}$"
+    },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "suiteBinding": {
       "type": "object",
       "properties": {
@@ -227,6 +232,35 @@
             "maxItems": 256,
             "uniqueItems": true
           },
+          "migrationRoutes": {
+            "type": "array",
+            "maxItems": 256,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "resource": { "$ref": "#/$defs/resourceId" },
+                "port": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+                "contract": { "$ref": "#/$defs/exactRelease" },
+                "contractSha256": { "$ref": "#/$defs/sha256" },
+                "from": { "$ref": "#/$defs/exactRelease" },
+                "fromSha256": { "$ref": "#/$defs/sha256" },
+                "to": { "$ref": "#/$defs/exactRelease" },
+                "toSha256": { "$ref": "#/$defs/sha256" }
+              },
+              "required": [
+                "resource",
+                "port",
+                "contract",
+                "contractSha256",
+                "from",
+                "fromSha256",
+                "to",
+                "toSha256"
+              ],
+              "additionalProperties": false
+            }
+          },
           "inventory": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
@@ -287,10 +321,7 @@
             "type": "object",
             "minProperties": 1,
             "maxProperties": 1024,
-            "propertyNames": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,47}(/[a-z][a-z0-9-]{0,47}){0,23}$"
-            }
+            "propertyNames": { "$ref": "#/$defs/resourceId" }
           },
           "durableApply": {
             "type": "array",

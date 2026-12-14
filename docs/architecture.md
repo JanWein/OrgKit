@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0032](decisions/0032-scoped-migrations.md) explains how two operators can agree on the resource, direction and signed releases of a transfer.
+
 [Decision 0031](decisions/0031-shared-vectors.md) covers comparing implementations with identical behavior cases and separate signed evidence.
 
 [Decision 0030](decisions/0030-signed-suites.md) explains how an additional publisher can supply behavior tests for existing signed contracts.

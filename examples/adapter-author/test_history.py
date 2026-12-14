@@ -64,6 +64,28 @@ class HistoryTests(unittest.TestCase):
         path.mkdir()
         os.chdir(path)
 
+    def test_only_history_requires_a_replayable_announcement(self):
+        legacy = apply_request(version="1.0.0")
+        del legacy["operationId"]
+        tickets.apply(legacy)
+        create(receipt(1), "1.0.0")
+        self.assertEqual(len(tickets.apply(legacy)["events"]), 1)
+
+        create(receipt(2), "1.0.0")
+        before = export()
+        unsafe = apply_request(SECOND)
+        del unsafe["operationId"]
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                tickets.apply(unsafe)
+            self.assertEqual(export(), before)
+
+        durable = apply_request(SECOND)
+        batch = tickets.apply(durable)
+        self.assertEqual([event["data"]["number"] for event in batch["events"]], [2])
+        self.assertEqual(tickets.apply(durable), batch)
+        self.assertEqual(tickets.apply(unsafe)["events"], [])
+
     def test_existing_store_upgrade_transfer_and_return(self):
         # 1.0 observed the newer SHA first and left one event for reconciliation.
         old = "1.0.0"

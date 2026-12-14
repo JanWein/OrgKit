@@ -410,10 +410,7 @@ function projectService(project, options, base, storage, log, principal) {
           }
           let result
           if (destroy) result = { removed: await engine.destroy({ beforeRemove: begin }) }
-          else {
-            begin()
-            result = await engine.apply(plan, { review: ticket.review, prune })
-          }
+          else result = await engine.apply(plan, { review: ticket.review, prune, beforeApply: begin })
           if (result.resources) result.resources = result.resources.map(({ directory, ...r }) => r)
           return result
         },

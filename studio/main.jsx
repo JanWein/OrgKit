@@ -48,6 +48,7 @@ import {
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
 import { TransferEditor, TransferReview } from './transfer'
+import { transferBlocked } from './migration'
 import { OfflineRecovery, RecoveryReview } from './recovery'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
@@ -1129,7 +1130,10 @@ function App({ data }) {
             <button
               className="primary"
               disabled={
-                !plan || busy || (!propose && (deliveryBlocked(plan) || (hasRemoval && !can('prune'))))
+                !plan ||
+                busy ||
+                transferBlocked(plan) ||
+                (!propose && (deliveryBlocked(plan) || (hasRemoval && !can('prune'))))
               }
               onClick={deploy}
             >

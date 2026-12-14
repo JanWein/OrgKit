@@ -8,9 +8,9 @@ import { join } from 'node:path'
 const source = 'issues/tickets@1.0.0'
 const component = 'partner/tickets'
 const entry = 'adapter.py'
-const handlerDigest = '54ae6b6e60090f6089ec74124fee143577436497570fa6c6db42f890a062b42e'
+const handlerDigest = 'ef2e849961dfcedd167af4cc44009dee4344a43636f6e6a7449c5034f2aee527'
 // Covers the entry point, SDK, license, generated routes and reviewed implementation.
-const inventory = '88ab1ad41d61803f601782939d7a2a42cf3be56cb0552efb8ef9d5e8712729a6'
+const inventory = 'c87c98ab6e28f78e1168f27ff670375948e019f15073614ee0327e373ab12023'
 
 export async function publishQueue({ runtime, run, git, workspace, publish, read, save, hash, policy }) {
   const { sources, providers } = await read(policy)

@@ -7,6 +7,7 @@ import { digest, ensure, exclusive, optional, write } from './io.js'
 import { authorize, checkComponent, workerCredential } from './compose.js'
 import { conform, conformSnapshot } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
+import { migrationRoute } from './migration-routes.js'
 import { workerBinding } from './connections.js'
 
 // Use the very same aliases and effective read/write classification for a
@@ -160,12 +161,21 @@ async function preview(catalog, plan, resources) {
       )
     }
     const source = transferSource(catalog, resources, s)
+    let route
     if (source) {
       // The snapshot may use an adapter that is absent from the new composition.
       const prior = await authorizeResource(catalog, source)
-      checkStoredComponent(catalog.policy, prior, source)
+      const sourceDigest = checkStoredComponent(catalog.policy, prior, source)
+      route = migrationRoute(catalog, source, s, sourceDigest)
       current.delete(source.key)
     }
+    // Check consent before any earlier step runs or the source is exported.
+    // Pending legacy transfers must also finish under their original terms.
+    if (before?.transferDigest)
+      ensure(
+        before.migrationPin === (route && digest(route)),
+        'Migration route changed during recovery. Restore the reviewed route before retrying.',
+      )
     if (before) current.delete(before.key)
     if (before?.storageId || before?.id !== s.id) {
       const storage = before ? storageKey(before) : resourceKey(s)
@@ -188,6 +198,7 @@ async function preview(catalog, plan, resources) {
       ...(source
         ? {
             from: source.package,
+            ...(route && { migrationRoute: route }),
             retained: true,
             port: s.transfer,
             contract: s.provides[s.transfer],
@@ -255,7 +266,7 @@ export function runtime(catalog, directory, subscriptions) {
   const serialized = (fn) =>
     exclusive(resolve(directory, 'operation.lock'), async () => fn(await load()))
 
-  async function run(r, op, body = {}) {
+  async function run(r, op, body = {}, route) {
     try {
       const grant = await authorizeResource(catalog, r)
       const packageDigest = checkStoredComponent(catalog.policy, grant, r)
@@ -273,7 +284,9 @@ export function runtime(catalog, directory, subscriptions) {
           grant.endpoint,
           await workerCredential(catalog.base, grant),
           {
-            request: payload,
+            // Legacy workers reject migrationPin on the inner request.
+            request: route ? { ...payload, migrationPin: digest(route) } : payload,
+            ...(route && { migrationRoute: route }),
             workerClient: grant.workerClient,
             provider: r.provider,
             instance: r.remote.instance,
@@ -288,9 +301,17 @@ export function runtime(catalog, directory, subscriptions) {
           25000,
         )
         ensure(result?.ok === true, 'Remote provider failed')
+        if (op === 'check-migration')
+          ensure(
+            result.checked === 'migration' && result.route === digest(route),
+            'Worker migration preflight required',
+          )
         if (op === 'check-destroy') ensure(result.checked === 'destroy', 'Worker preflight required')
       } else {
-        ensure(op !== 'check-destroy', 'Remote worker required for preflight')
+        ensure(
+          op !== 'check-destroy' && op !== 'check-migration',
+          'Remote worker required for preflight',
+        )
         const dir = resolve(directory, 'resources', storageKey(r))
         await mkdir(dir, { recursive: true, mode: 0o700 })
         result = await executeLocal(grant, payload, dir)
@@ -299,6 +320,32 @@ export function runtime(catalog, directory, subscriptions) {
     } catch (e) {
       throw new Error(r.id + ' ' + op + ': ' + e.message)
     }
+  }
+  // Check every scoped worker before any provider sees data or a pending
+  // record can be written. The worker repeats its checks on the actual calls.
+  async function preflightTransfers(plan, resources, changes) {
+    const transfers = new Map()
+    for (const [index, s] of plan.steps.entries()) {
+      const route = changes[index].migrationRoute
+      if (!route) continue
+      const { port, contract } = route
+      const source = transferSource(catalog, resources, s)
+      if (source.remote) await run(source, 'check-migration', { port, contract }, route)
+      let instance
+      if (catalog.policy.providers[s.provider].runner === 'remote') {
+        const before = matchResource(plan, resources, s)
+        instance = before?.remote?.instance ?? randomUUID()
+        const target = {
+          ...s,
+          packageDigest: route.toSha256,
+          contracts: { [contract]: route.contractSha256 },
+          remote: { instance },
+        }
+        await run(target, 'check-migration', { port, contract }, route)
+      }
+      transfers.set(s.id, { route, instance })
+    }
+    return transfers
   }
   async function checkRemovals(targets, prune = false) {
     const remote = []
@@ -345,7 +392,7 @@ export function runtime(catalog, directory, subscriptions) {
       await checkRemovals(removed, true)
       return { ...plan, changes, review }
     },
-    apply(plan, { prune = false, review } = {}) {
+    apply(plan, { prune = false, review, beforeApply } = {}) {
       return serialized(async (resources) => {
         ensure(!plan.workflows?.length || subscriptions, 'Deploy workflows through an authorized Hub')
         const proposed = await preview(catalog, plan, resources)
@@ -354,6 +401,9 @@ export function runtime(catalog, directory, subscriptions) {
         if (review) ensure(review === proposed.review, 'Deployment changed. Review the plan again.')
         ensure(prune || !proposed.removed.length, 'Removals require --prune after reviewing plan')
         await checkRemovals(proposed.removed, prune)
+        const transfers = await preflightTransfers(plan, resources, proposed.changes)
+        // The Hub must keep the original workflow routes live on refusal.
+        if (beforeApply) await beforeApply()
         const outputs = new Map(),
           reports = [],
           ordered = []
@@ -362,17 +412,19 @@ export function runtime(catalog, directory, subscriptions) {
           const key = resourceKey(s)
           const existing = matchResource(plan, resources, s)
           const source = transferSource(catalog, resources, s)
+          const scoped = transfers.get(s.id)
           let migration
           if (source) {
             const port = s.transfer,
               contract = s.provides[port]
-            const { snapshot } = await run(source, 'snapshot', { port, contract })
+            const { snapshot } = await run(source, 'snapshot', { port, contract }, scoped?.route)
             conformSnapshot(catalog.packages.get(contract).manifest, snapshot)
             migration = { port, contract, snapshot }
           }
           // A retry must import the same source data. Keep only a fingerprint
           // in the deployment journal, never the private snapshot itself.
-          const transferDigest = migration && digest([source.key, migration])
+          const transferDigest =
+            migration && digest([source.key, migration, ...(scoped ? [scoped.route] : [])])
           if (existing?.transferDigest)
             ensure(
               existing.transferDigest === transferDigest,
@@ -405,6 +457,7 @@ export function runtime(catalog, directory, subscriptions) {
           }
           const address = remoteAddress(catalog.policy.providers[s.provider])
           if (transferDigest) r.transferDigest = transferDigest
+          if (scoped) r.migrationPin = digest(scoped.route)
           if (s.durableApply) {
             r.operationId = existing?.operationId || randomUUID()
             r.workflowDigest = digest(plan.workflows)
@@ -419,7 +472,7 @@ export function runtime(catalog, directory, subscriptions) {
             )
             r.remote = {
               address,
-              instance: existing?.remote?.instance ?? randomUUID(),
+              instance: scoped?.instance ?? existing?.remote?.instance ?? randomUUID(),
               bindings,
               packageDigest: catalog.packages.get(s.package + '@' + s.version).sha256,
               dependencies: Object.fromEntries(
@@ -431,13 +484,18 @@ export function runtime(catalog, directory, subscriptions) {
           else resources.push(r)
           // Journal before side effects so interrupted creates can be retried or destroyed.
           await save(resources)
-          const result = await run(r, 'apply', {
-            previousVersion,
-            ...(r.operationId ? { operationId: r.operationId } : {}),
-            inputs: s.inputs,
-            dependencies: deps,
-            ...(migration ? { migration } : {}),
-          })
+          const result = await run(
+            r,
+            'apply',
+            {
+              previousVersion,
+              ...(r.operationId ? { operationId: r.operationId } : {}),
+              inputs: s.inputs,
+              dependencies: deps,
+              ...(migration ? { migration } : {}),
+            },
+            scoped?.route,
+          )
           const values = result.outputs
           ensure(
             values && typeof values === 'object' && !Array.isArray(values),
@@ -451,15 +509,22 @@ export function runtime(catalog, directory, subscriptions) {
           }
           // Do not publish an event or queue work from an unverified copy.
           if (source) {
-            const copied = await run(r, 'snapshot', {
-              port: migration.port,
-              contract: migration.contract,
-            })
-            conformSnapshot(catalog.packages.get(migration.contract).manifest, copied.snapshot)
-            ensure(
-              digest(copied.snapshot) === digest(migration.snapshot),
-              'Migration verification failed',
+            const copied = await run(
+              r,
+              'snapshot',
+              {
+                port: migration.port,
+                contract: migration.contract,
+              },
+              scoped?.route,
             )
+            // A scoped receiving worker validates the local readback and
+            // returns its digest. It need not export the target's private data.
+            const remoteDigest = !!(scoped && r.remote)
+            if (!remoteDigest)
+              conformSnapshot(catalog.packages.get(migration.contract).manifest, copied.snapshot)
+            const actual = remoteDigest ? copied.snapshotDigest : digest(copied.snapshot)
+            ensure(actual === digest(migration.snapshot), 'Migration verification failed')
           }
           if (result.events !== undefined || r.operationId)
             (await import('./events.js')).emit(
@@ -480,6 +545,7 @@ export function runtime(catalog, directory, subscriptions) {
           delete r.workflowDigest
           delete r.routeDigest
           delete r.transferDigest
+          delete r.migrationPin
           await save(resources)
           ordered.push(r)
           outputs.set(s.id, values)

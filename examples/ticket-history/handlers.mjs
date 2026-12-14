@@ -163,15 +163,17 @@ function importHistory(db, history) {
   check(JSON.stringify(exportHistory(db)) === JSON.stringify(history))
 }
 
-function reconcile(db, head) {
+function reconcile(db, head, canAnnounce) {
   const prefix = head.project + '@'
   const { first, last } = db.prepare('SELECT min(key) AS first, max(key) AS last FROM observed').get()
   if (first !== null) check(first.startsWith(prefix) && last.startsWith(prefix))
   db.prepare('INSERT OR IGNORE INTO observed VALUES(?)').run(signature(head))
+  const rows = db.prepare('SELECT * FROM receipts WHERE emitted=0 ORDER BY rowid LIMIT 100').all()
+  // The Hub can lose the response after commit. Keep pending tickets intact
+  // until the operation journal can replay the entire batch.
+  check(!rows.length || canAnnounce)
   const events = []
-  for (const row of db
-    .prepare('SELECT * FROM receipts WHERE emitted=0 ORDER BY rowid LIMIT 100')
-    .all()) {
+  for (const row of rows) {
     const ticket = receipt(row)
     const text =
       ticket.project + ' · Review ticket #' + ticket.number + ' opened for commit ' + ticket.commit + '.'
@@ -204,7 +206,8 @@ export function apply(request) {
     }
     // Import and read back before the next normal apply can publish pending events.
     if (migration) importHistory(db, migration.snapshot)
-    const events = migration ? [] : reconcile(db, head)
+    const canAnnounce = request.version !== '1.1.0' || !!operationId
+    const events = migration ? [] : reconcile(db, head, canAnnounce)
     const { opened } = db.prepare('SELECT count(*) AS opened FROM receipts').get()
     const { pending } = db.prepare('SELECT count(*) AS pending FROM receipts WHERE emitted=0').get()
     const outputs = { queue: { opened }, history: { pending } }

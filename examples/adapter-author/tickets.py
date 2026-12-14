@@ -185,6 +185,9 @@ def apply(request):
             "SELECT project, revision, number FROM tickets WHERE emitted=0 ORDER BY number LIMIT ?",
             (0 if transfer else 100,),
         ).fetchall()
+        # If the Hub loses our response, it needs the operation journal to replay this batch.
+        if history and rows:
+            _check(operation)
         for project, commit, number in rows:
             data = _ticket(project, commit, number)
             data["text"] = f"{project} · Review ticket #{number} opened for commit {commit}."

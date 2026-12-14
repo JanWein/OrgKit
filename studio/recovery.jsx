@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertTriangle, Activity, History, LogOut } from 'lucide-react'
 import { TransferReview } from './transfer'
+import { sameTransfer } from './migration'
 import './recovery.css'
 
 export function OfflineRecovery({ data, hasRoot, open }) {
@@ -101,15 +102,7 @@ export function RecoveryReview({ plan }) {
   if (!plan.recovery) return null
   const changed = plan.resuming === false
   const previous = (plan.originalTransfers || []).filter(
-    (prior) =>
-      !plan.changes.some(
-        (current) =>
-          current.operation === 'transfer' &&
-          prior.destination === current.destination &&
-          ['id', 'from', 'package', 'version', 'port', 'contract', 'retained', 'separateSnapshot'].every(
-            (key) => prior[key] === current[key],
-          ),
-      ),
+    (prior) => !plan.changes.some((current) => sameTransfer(prior, current)),
   )
   return (
     <>

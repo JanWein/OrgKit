@@ -127,6 +127,12 @@ test('a live 1.0 ticket store upgrades in place and transfers receipts from Node
     await denied(open(100, other))
     await denied(apply(other))
     assert.deepEqual((await target(recent)).output, tickets.slice(-20).reverse().map(receipt))
+    // Missing durableApply must never consume the pending suffix. A retry in
+    // another process must still see the same receipts and observed revisions.
+    const unsafe = apply({ ...current, commit: 'e'.repeat(40) })
+    delete unsafe.operationId
+    await denied(unsafe)
+    await denied(unsafe)
     assert.deepEqual(await snapshot(target), source)
     const next = apply()
     const result = await confirm(target, next)

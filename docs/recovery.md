@@ -86,7 +86,7 @@ Keep the returned `sha256` separately and supply that trusted value for `BACKUP_
 
 ## Try a local interruption
 
-The [local trial](../qualification/portable/recovery.mjs) stops its own worker after the Python tracker commits an import and before Hub verifies the copy. It restores both stores in a temporary directory and checks rejection of the old review. Use a trusted portable runtime or prepared checkout with Node.js 24, Git, Python 3.12 available as `python` and access to local loopback. The trial uses disposable data and simulated identities.
+The [local trial](../qualification/portable/recovery.mjs) first checks that a worker with only the opposite [migration route](migration-routes.md) refuses the plan before the Hub pauses. With matching permissions, it stops its own worker after the Python tracker commits an import and before Hub verifies the copy. It restores both stores in a temporary directory and checks rejection of the old review. Use a trusted portable runtime or prepared checkout with Node.js 24, Git, Python 3.12 available as `python` and access to local loopback. The trial uses disposable data and simulated identities. On retry the receiving worker verifies the local snapshot and returns only its digest for comparison.
 
 | Run from the runtime directory | What to expect |
 | --- | --- |

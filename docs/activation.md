@@ -51,6 +51,7 @@ node bin/orgkit.js review-activation ../workspace/draft.json ../workspace/staged
 | `enabled` | Check every concrete action, contract, effect, workflow and exported alias. Remove unnecessary writes even if the contract permits them. An allowed action with no workflow may still be called directly by an authorized user. |
 | `missing`, `unusedActions`, `ineffectiveReadOnly` | Resolve missing workflow actions, unmatched grants and ineffective read rules. A declared write always remains a write. |
 | `durableApply`, `retainOnPrune`, `migrationContracts`, `container` | Confirm the implementation can honor each lifecycle promise. Check available isolation and the image independently. |
+| `migrationRoutes`, `unusedMigrationRoutes` | Verify the [direction and all three pins](migration-routes.md). Only matching installed endpoints appear. Unmatched entries are counted and block approval. The review does not grant peer consent or authorize a change to the pinned blueprint. |
 
 A report with `ready: true` can still point to the wrong service or allow unnecessary access. The command checks neither credential availability nor service identity. It makes no requests to proposed endpoints, runs no adapters and writes no policy. Compare the report and private candidate with your own requirements.
 

@@ -32,6 +32,10 @@ Der Test prüft vier Commits, vier Tickets, vier Teamnachrichten und acht Freiga
 
 Der [Blueprint](engineering.json) verbindet Git, Tickets und Teamprotokoll. Die [Anleitung für eigene Adapter](../adapter-author/README.md) beschreibt den Einstieg. Beachte vor einem echten Einsatz die [Voraussetzungen und Grenzen](../../docs/ticket-history.md#before-changing-a-deployment). Für bestehende Projekte mit Adapter 1.0 ist zuerst ein geprüftes Update erforderlich. Der Test umfasst je ein lokales Projekt mit höchstens 1.024 beobachteten Revisionen und 1.024 Tickets. Er überträgt keine produktiven Gitea- oder Matrix-Daten.
 
+## Nur ein Team umstellen
+
+Im [Blueprint für Billing und Stock](teams.json) arbeiten beide Teams mit derselben Git-Revision und getrennten Ticketdatenbanken. Starte im Stammverzeichnis `node qualification/portable/history.mjs . --teams --studio`. Lass die Nachricht für Stock offen. Prüfe mit der [deutschen Anleitung](../../docs/migrationswege.md), warum nur der Wechsel für Billing freigegeben ist. Ohne `--studio` prüft das Programm die beiden Nachrichten und den Neustart automatisch.
+
 ## Wiederanlauf nach einem Ausfall
 
 Starte die separate Übung im Ordner der entpackten Laufzeit mit denselben Voraussetzungen wie oben.

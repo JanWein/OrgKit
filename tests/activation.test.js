@@ -15,6 +15,21 @@ const extra = 'other/service#delete'
 const image = 'local/runner@sha256:' + 'a'.repeat(64)
 const approve = (options, report) => reviewActivation({ ...options, approve: report.review })
 
+function migration(installed) {
+  const { snapshot } = installed.sources.forge
+  const from = component + '@1.0.0'
+  return {
+    resource: 'web/desk',
+    port: 'tickets',
+    contract,
+    contractSha256: snapshot[contract],
+    from,
+    fromSha256: snapshot[from],
+    to: 'partner/inbox@3.0.0',
+    toSha256: 'a'.repeat(64),
+  }
+}
+
 async function reinstall(options, root) {
   await write(options.root, root)
   const request = { ...options, destination: options.destination + ' two', review: undefined }
@@ -68,6 +83,8 @@ test('review follows renamed workflow targets and shows all instances sharing th
   assert.deepEqual(row.durableApply, [component])
   assert.deepEqual(row.retainOnPrune, [component])
   assert.deepEqual(row.migrationContracts, [contract])
+  assert(!Object.hasOwn(row, 'migrationRoutes'))
+  assert(!Object.hasOwn(row, 'unusedMigrationRoutes'))
   assert.equal(row.enabled.length, 4)
   for (const id of ['mobile', 'web']) {
     for (const action of ['open', 'recent']) {
@@ -89,6 +106,131 @@ test('review follows renamed workflow targets and shows all instances sharing th
   })
   assert.deepEqual(await snapshot(), before)
   await assert.rejects(readFile(file('unexpected-execution')), { code: 'ENOENT' })
+})
+
+test('activation can deny all migration routes without adding any migration grant', async (t) => {
+  const { options, propose } = await activationFixture(t)
+  await propose((grant) => (grant.actions = [open]))
+  const legacy = await reviewActivation(options)
+  await propose((grant) => Object.assign(grant, { actions: [open], migrationRoutes: [] }))
+  const scoped = await reviewActivation(options)
+  assert.equal(scoped.ready, true)
+  assert.equal(scoped.providers[0].migrations, 0)
+  assert.deepEqual(scoped.providers[0].migrationRoutes, [])
+  assert.equal(scoped.providers[0].unusedMigrationRoutes, 0)
+  await assert.rejects(approve(options, legacy), /Activation review changed/)
+  assert((await approve(options, scoped)).activation)
+})
+
+test('activation checks either endpoint against local pins without loading the peer', async (t) => {
+  const { options, installed, propose } = await activationFixture(t)
+  const outgoing = migration(installed)
+  const incoming = {
+    ...outgoing,
+    resource: 'mobile/desk',
+    from: outgoing.to,
+    fromSha256: outgoing.toSha256,
+    to: outgoing.from,
+    toSha256: outgoing.fromSha256,
+  }
+  const routes = [outgoing, incoming]
+  const configure = () =>
+    propose((grant) =>
+      Object.assign(grant, {
+        actions: [open],
+        migrate: [contract],
+        durableApply: [component],
+        migrationRoutes: routes,
+      }),
+    )
+  await configure()
+  const report = await reviewActivation(options)
+  assert.equal(report.ready, true)
+  assert.equal(report.executed, false)
+  assert.deepEqual(
+    report.providers.map((p) => p.provider),
+    [provider],
+  )
+  assert.deepEqual(report.providers[0].migrationRoutes, routes)
+  assert.equal(report.providers[0].unusedMigrationRoutes, 0)
+  assert((await approve(options, report)).activation)
+  outgoing.toSha256 = 'c'.repeat(64)
+  await configure()
+  await assert.rejects(approve(options, report), /Activation review changed/)
+})
+
+test('mismatched route selectors and pins block approval without exposing rejected routes', async (t) => {
+  const { options, installed, propose } = await activationFixture(t)
+  const valid = migration(installed)
+  const wrong = 'e'.repeat(64)
+  const invalid = [
+    { resource: 'private/desk' },
+    { port: 'issues' },
+    { contractSha256: wrong },
+    { from: component + '@2.0.0' },
+    { fromSha256: wrong },
+    { from: valid.to, fromSha256: valid.toSha256, to: valid.from, toSha256: wrong },
+  ].map((change) => ({ ...valid, to: 'private/peer@1.2.3', ...change }))
+  await propose((grant) =>
+    Object.assign(grant, {
+      actions: [open],
+      migrate: [contract],
+      durableApply: [component],
+      migrationRoutes: [valid, ...invalid],
+    }),
+  )
+  const report = await reviewActivation(options)
+  const [row] = report.providers
+  assert.deepEqual(row.migrationRoutes, [valid])
+  assert.equal(row.unusedMigrationRoutes, invalid.length)
+  assert.equal(row.unusedMigrations, 0)
+  assert.equal(report.ready, false)
+  assert(!JSON.stringify(report).includes('private/'))
+  assert(!JSON.stringify(report).includes(wrong))
+  await assert.rejects(approve(options, report), /unused or ineffective permissions/)
+})
+
+test('a different resource on the same provider cannot supply durability or the contract', async (t) => {
+  const { options, file } = await activationFixture(t)
+  const { packages, policy } = await openCatalog(options.policy)
+  const other = 'forge/outbox'
+  const secondContract = 'forge/queue@2.0.0'
+  const queue = packages.get(contract).manifest
+  const inbox = packages.get(component + '@1.0.0').manifest
+  for (const manifest of [
+    { ...queue, version: '2.0.0' },
+    { ...inbox, name: other, provides: { tickets: secondContract } },
+  ]) {
+    const entry = await publish(manifest, file('registry'), file('publisher.key'))
+    policy.sources.forge.snapshot[entry.name + '@' + entry.version] = entry.sha256
+  }
+  await write(options.policy, policy)
+  const root = await read(options.root)
+  root.nodes.mobile = { use: other + '@1.0.0' }
+  delete root.workflows
+  const { second, candidate } = await reinstall(options, root)
+  const { snapshot } = candidate.sources.forge
+  const to = other + '@1.0.0'
+  const web = { ...migration(candidate), to, toSha256: snapshot[to] }
+  const mobile = {
+    ...web,
+    resource: 'mobile',
+    contract: secondContract,
+    contractSha256: snapshot[secondContract],
+  }
+  Object.assign(candidate.providers[provider], {
+    migrate: [contract, secondContract],
+    durableApply: [other],
+    migrationRoutes: [mobile, web, { ...web, resource: 'mobile' }],
+  })
+  await write(options.candidate, candidate)
+  const report = await reviewActivation(second)
+  const [row] = report.providers
+  assert.deepEqual(row.migrationRoutes, [mobile])
+  assert.equal(row.unusedMigrationRoutes, 2)
+  assert.equal(row.unusedMigrations, 0)
+  assert.equal(report.ready, false)
+  await assert.rejects(approve(second, report), /unused or ineffective permissions/)
 })
 
 test('excess actions, contradictory read labels and unrelated lifecycle grants block approval', async (t) => {

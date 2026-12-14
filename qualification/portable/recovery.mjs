@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { rename } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import {
   cli,
@@ -31,7 +32,8 @@ const endpoint = (port) => 'http://' + loopback + ':' + port + '/v1/execute'
 const tokenEnv = 'ORGKIT_RECOVERY_WORKER'
 const token = randomBytes(32).toString('hex')
 const credentials = { [tokenEnv]: token }
-let child, exited, port, workerPin
+const digest = (value) => sha(JSON.stringify(value))
+let child, exited, port, workerPin, route
 
 async function startWorker(storage) {
   const config = port ? 'restored-worker.json' : 'worker.json'
@@ -69,9 +71,11 @@ async function stopWorker() {
 
 // Keep the Hub endpoint stable. Stop our actual worker only after the adapter
 // has committed, returned and released its lock, before the Hub can read back.
-const imports = [],
+const preflights = [],
+  imports = [],
   readbacks = []
-let interrupted = false
+let denied = false,
+  interrupted = false
 const relay = createServer(async (req, res) => {
   const reply = (status, data) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
@@ -90,6 +94,33 @@ const relay = createServer(async (req, res) => {
     assert.equal(message.workerPin, workerPin)
     assert.equal(message.provider, python)
     assert.equal(request.id, 'tracker')
+    if (['check-migration', 'snapshot'].includes(request.op) || request.migration) {
+      assert.deepEqual(message.migrationRoute, route)
+      assert.equal(request.migrationPin, digest(route))
+      assert.equal(request.package + '@' + request.version, route.to)
+      assert.equal(message.packageDigest, route.toSha256)
+      assert.equal(message.contracts[route.contract], route.contractSha256)
+      const { port, contract } = request.migration ?? request
+      assert.equal(port, route.port)
+      assert.equal(contract, route.contract)
+      if (request.op === 'check-migration') {
+        assert.deepEqual(Object.keys(request).sort(), [
+          'apiVersion',
+          'contract',
+          'id',
+          'migrationPin',
+          'op',
+          'package',
+          'port',
+          'version',
+        ])
+      } else {
+        assert.equal(preflights.at(-1), instance)
+        if (request.migration) assert.equal(preflights.length, imports.length + 1)
+      }
+    } else {
+      assert.ok(!Object.hasOwn(message, 'migrationRoute') && !Object.hasOwn(request, 'migrationPin'))
+    }
     if (child.exitCode !== null || child.signalCode !== null) {
       // Never send a credential to a port while our worker is absent.
       assert.equal(request.op, 'snapshot')
@@ -104,8 +135,19 @@ const relay = createServer(async (req, res) => {
       signal: AbortSignal.timeout(20000),
     })
     const result = await response.json()
+    if (!denied) {
+      assert.equal(request.op, 'check-migration')
+      assert.equal(response.status, 400)
+      assert.equal(result.error, 'Worker migration route denied')
+      denied = true
+      return reply(response.status, result)
+    }
     assert.equal(response.status, 200)
     assert.equal(result.ok, true)
+    if (request.op === 'check-migration') {
+      assert.deepEqual(result, { ok: true, checked: 'migration', route: digest(route) })
+      preflights.push(instance)
+    }
     if (request.migration) {
       const { snapshot } = request.migration
       assert.equal(request.op, 'apply')
@@ -119,11 +161,13 @@ const relay = createServer(async (req, res) => {
       )
       assert.deepEqual(result.outputs, { queue: { opened: 2 }, history: { pending: 1 } })
       assert.deepEqual(result.events, [])
-      imports.push({ instance, operation: request.operationId, digest: sha(JSON.stringify(snapshot)) })
+      imports.push({ instance, operation: request.operationId, digest: digest(snapshot) })
       if (imports.length === 1) await stopWorker()
     }
-    if (request.op === 'snapshot')
-      readbacks.push({ instance, digest: sha(JSON.stringify(result.snapshot)) })
+    if (request.op === 'snapshot') {
+      assert.deepEqual(result, { ok: true, snapshotDigest: imports[0].digest })
+      readbacks.push({ instance, digest: result.snapshotDigest })
+    }
     return reply(200, result)
   } catch {
     return reply(502, { error: 'Trial relay failure' })
@@ -133,7 +177,18 @@ const relay = createServer(async (req, res) => {
 async function configure() {
   const policy = await read(path('approved.json'))
   const grant = policy.providers[python]
-  await save(path('worker-policy.json'), { sources: policy.sources, providers: { [python]: grant } })
+  const [forward, reverse] = grant.migrationRoutes
+  route = forward
+  assert.equal(route.resource, 'tracker')
+  assert.equal(route.from, reverse.to)
+  assert.equal(route.to, reverse.from)
+  const workerPolicy = (migrationRoutes) => ({
+    sources: policy.sources,
+    providers: { [python]: { ...grant, migrationRoutes } },
+  })
+  // Start with just the reverse grant on the worker, independently of Hub approval.
+  await save(path('worker-policy.json'), workerPolicy([reverse]))
+  await save(path('forward.json'), workerPolicy([forward]))
   const pin = await receive('pin', python, '--policy', 'worker-policy.json')
   workerPin = pin.workerPin
   assert.match(workerPin, /^[a-f0-9]{64}$/)
@@ -180,17 +235,34 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
   await stop()
   try {
     await configure()
+    const active = await call('history')
+    assert.ok(!active.paused && !Object.hasOwn(active, 'recovery'))
+    const refused = await call('plan', { root, propose: true }, planner)
+    assert.deepEqual(refused.changes.find((c) => c.operation === 'transfer').migrationRoute, route)
+    const denial = await call('apply', { review: refused.review }, owner, 400)
+    assert.match(
+      denial.error,
+      /tracker check-migration: Service HTTP 400: Worker migration route denied/,
+    )
+    assert.equal(denied, true)
+    assert.equal(preflights.length + imports.length + readbacks.length, 0)
+    assert.deepEqual(await call('history'), active)
+    await verify(1)
+    await rename(path('forward.json'), path('worker-policy.json'))
     const first = await call('plan', { root, propose: true }, planner)
     assert.equal(first.dualControl, true)
+    assert.notEqual(first.review, refused.review)
     const transfers = first.changes.filter((c) => c.operation === 'transfer')
     assert.equal(transfers.length, 1)
     assert.equal(transfers[0].package, python)
     assert.equal(transfers[0].retained, true)
+    assert.deepEqual(transfers[0].migrationRoute, route)
     const old = { review: first.review }
     const failed = await call('apply', old, owner, 400)
     assert.match(failed.error, /tracker snapshot: Service HTTP 503: Worker stopped after import/)
     assert.equal(interrupted, true)
     assert.equal(imports.length, 1)
+    assert.deepEqual(preflights, [imports[0].instance])
     assert.equal(readbacks.length, 0)
     const paused = await call('history')
     assert.ok(paused.paused)
@@ -228,6 +300,7 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
     assert.doesNotMatch(JSON.stringify(result), /"(?:observed|delivery|emitted|snapshot)":/)
     assert.equal(imports.length, 2)
     assert.deepEqual(imports[0], imports[1])
+    assert.deepEqual(preflights, [imports[0].instance, imports[1].instance])
     assert.deepEqual(readbacks, [{ instance: imports[0].instance, digest: imports[0].digest }])
     const finished = await call('history')
     assert.ok(!finished.paused && !Object.hasOwn(finished, 'recovery'))
@@ -247,11 +320,14 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
     assert.notEqual(last.digest, snapshot.digest)
     return {
       passed: true,
+      deniedBeforePause: true,
+      scopedPreflights: preflights.length,
       workerInterrupted: true,
       restoredStores: 2,
       oldReviewRejected: true,
       sameOperation: true,
       verifiedReadback: true,
+      digestOnlyReadback: true,
       retainedSource: true,
       tickets: 3,
       notices: 3,

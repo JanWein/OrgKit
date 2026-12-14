@@ -23,6 +23,7 @@ import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
 import { TransferReview } from './transfer'
+import { transferBlocked } from './migration'
 import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
 import './activation.css'
 
@@ -674,7 +675,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 ) : tab === 'history' && needsProposal ? (
                   <button
                     className="primary"
-                    disabled={busy}
+                    disabled={busy || transferBlocked(detail)}
                     onClick={() =>
                       run(async () => {
                         const request = recovering
@@ -692,6 +693,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     className="primary"
                     disabled={
                       busy ||
+                      transferBlocked(detail) ||
                       deliveryBlocked(detail) ||
                       (removes && !can('prune')) ||
                       (data.dualControl && detail.actor === data.actor)

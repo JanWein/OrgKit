@@ -54,7 +54,10 @@ const installBlueprintUsage =
   'install-blueprint <root.json> <new-directory> --policy <file> --releases <bindings.json> (--checks <checks.json> | --without-evidence) [--review <sha256>]'
 const activationUsage =
   'review-activation <root.json> <stage> <candidate-policy> --policy <grant-free-policy> --releases <bindings.json> (--checks <checks.json> | --without-evidence) --review <installation-sha256> [--approve <activation-sha256>]'
+const routeUsage =
+  'migration-route <resource> <port> <from@exact-version> <to@exact-version> --policy <file>'
 const installationUsage = {
+  'migration-route': routeUsage,
   intake: intakeUsage,
   design: designUsage,
   'find-harnesses': harnessUsage,
@@ -98,6 +101,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit hash <file>                       SHA-256 for an operator policy
   orgkit fingerprint <publisher.pub>       SHA-256 of an Ed25519 public key's SPKI DER
   orgkit pin <provider> --policy <file>    print the worker execution pin
+  orgkit ${routeUsage}
   orgkit connection-pins --policy <file>   print worker connection digests for a remote policy
   orgkit keygen <prefix>                   create .pub and .key files
   orgkit registry <config.json>            serve signed public/private namespaces
@@ -267,6 +271,10 @@ async function main() {
     Object.keys(v).length === 1
   ) {
     console.log('orgkit ' + installationUsage[cmd])
+    if (cmd === 'migration-route')
+      console.log(
+        'Print one proposed migrationRoutes entry from a verified catalog. No grants, deployment checks or adapter execution.',
+      )
     if (cmd === 'intake')
       console.log(
         'Use --catalog-only for 1 to 32 distinct exact Capability, Component or Blueprint releases.\n' +
@@ -310,6 +318,22 @@ async function main() {
   ensure(v.part === undefined || cmd === 'design', 'Use --part only with design')
   ensure(v['by-output'] === undefined || cmd === 'intake', 'Use --by-output only with intake --suites')
   ensure(v.suites === undefined || cmd === 'intake', 'Use --suites only with intake')
+  if (cmd === 'migration-route') {
+    ensure(
+      uniqueOptions &&
+        Object.keys(v).length === 1 &&
+        path(v.policy) &&
+        positionals.length === 5 &&
+        /^[a-z][a-z0-9-]{0,47}(?:\/[a-z][a-z0-9-]{0,47}){0,23}$/.test(a) &&
+        /^[a-z][a-z0-9-]{0,47}$/.test(b) &&
+        exactRelease.test(c) &&
+        exactRelease.test(d) &&
+        c !== d,
+      'Use ' + routeUsage,
+    )
+    const { proposeRoute } = await import('../core/migration-routes.js')
+    return proposeRoute(await openCatalog(resolve(v.policy)), a, b, c, d)
+  }
   if (cmd === 'find-harnesses') {
     const { validOffset } = await import('../core/harness-candidates.js')
     const selected = b !== undefined

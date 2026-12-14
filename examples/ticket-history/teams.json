@@ -1,0 +1,99 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/teams",
+  "version": "1.0.0",
+  "title": "Billing and Stock",
+  "description": "Review Git revisions and approve ticket and channel updates separately for each team. Each tracker exposes a dedicated ticket history port.",
+  "icon": "layers",
+  "nodes": {
+    "repo-a": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "Billing"
+      }
+    },
+    "tracker-a": {
+      "use": "forge/tickets@1.1.0",
+      "bindings": {
+        "head": "repo-a.head"
+      }
+    },
+    "team-a": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker-a.queue"
+      }
+    },
+    "repo-b": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "Stock"
+      }
+    },
+    "tracker-b": {
+      "use": "forge/tickets@1.1.0",
+      "bindings": {
+        "head": "repo-b.head"
+      }
+    },
+    "team-b": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker-b.queue"
+      }
+    }
+  },
+  "provides": {
+    "head-a": "forge/revision@1.0.0",
+    "queue-a": "forge/queue@1.0.0",
+    "history-a": "records/ticket-history@1.0.0",
+    "channel-a": "forge/channel@1.0.0",
+    "head-b": "forge/revision@1.0.0",
+    "queue-b": "forge/queue@1.0.0",
+    "history-b": "records/ticket-history@1.0.0",
+    "channel-b": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head-a": "repo-a.head",
+    "queue-a": "tracker-a.queue",
+    "history-a": "tracker-a.history",
+    "channel-a": "team-a.channel",
+    "head-b": "repo-b.head",
+    "queue-b": "tracker-b.queue",
+    "history-b": "tracker-b.history",
+    "channel-b": "team-b.channel"
+  },
+  "workflows": {
+    "review-a": {
+      "on": "repo-a.head.changed",
+      "invoke": "tracker-a.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify-a": {
+      "on": "tracker-a.queue.created",
+      "invoke": "team-a.channel.post",
+      "approval": true,
+      "attempts": 1
+    },
+    "review-b": {
+      "on": "repo-b.head.changed",
+      "invoke": "tracker-b.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify-b": {
+      "on": "tracker-b.queue.created",
+      "invoke": "team-b.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "IT projects",
+      "Teams"
+    ]
+  }
+}

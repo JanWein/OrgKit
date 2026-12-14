@@ -378,7 +378,7 @@ jobs:
   portable:
     name: Rebuild and run the portable ZIP on Linux
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     outputs:
       archive: ${{ steps.package.outputs.name }}
     steps:
@@ -418,6 +418,7 @@ jobs:
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME" --teams
           node "$RUNTIME/qualification/portable/recovery.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --operate
           node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --separate
@@ -434,7 +435,7 @@ jobs:
     name: Run the Linux-built ZIP on Windows
     needs: portable
     runs-on: windows-latest
-    timeout-minutes: 16
+    timeout-minutes: 19
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -481,6 +482,8 @@ jobs:
           node "$runtime/qualification/portable/adapter.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/history.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/history.mjs" "$runtime" --teams
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/recovery.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

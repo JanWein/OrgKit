@@ -30,6 +30,23 @@ function canonicalDestination(value) {
   }
 }
 
+function validateMigrationRoutes(grant, packages) {
+  const contracts = new Set(grant.migrate)
+  const durable = new Set(grant.durableApply)
+  const permitted = (ref) => {
+    const [name] = ref.split('@')
+    return packages.has(name) && durable.has(name)
+  }
+  for (const { contract, from, to } of grant.migrationRoutes) {
+    ensure(from !== to, 'Migration route requires distinct component releases')
+    ensure(contracts.has(contract), 'Migration route contract outside migrate grant')
+    ensure(
+      permitted(from) || permitted(to),
+      'Migration route requires an endpoint in both packages and durableApply',
+    )
+  }
+}
+
 export function validatePolicy(value) {
   const parsed = validate(policy, inspect(value), 'Operator policy')
   let assignments = 0
@@ -38,9 +55,10 @@ export function validatePolicy(value) {
     ensure(assignments <= 256, 'Too many approved behavior suites')
   }
   for (const grant of Object.values(parsed.providers)) {
-    if (!grant.connections) continue
+    if (!grant.connections && !grant.migrationRoutes?.length) continue
     const packages = new Set(grant.packages)
-    for (const connection of Object.values(grant.connections)) {
+    if (grant.migrationRoutes?.length) validateMigrationRoutes(grant, packages)
+    for (const connection of Object.values(grant.connections || {})) {
       ensure(packages.has(connection.package), 'Connection package outside provider grant')
       if (connection.destination !== undefined)
         ensure(canonicalDestination(connection.destination), 'Invalid connection destination')

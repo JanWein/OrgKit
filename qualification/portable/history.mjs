@@ -10,10 +10,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 
 const { values, positionals } = parseArgs({
-  options: { studio: { type: 'boolean' }, 'stdio-lifetime': { type: 'boolean' } },
+  options: {
+    studio: { type: 'boolean' },
+    teams: { type: 'boolean' },
+    'stdio-lifetime': { type: 'boolean' },
+  },
   allowPositionals: true,
 })
-assert(positionals.length <= 1, 'Usage: node qualification/portable/history.mjs [runtime] [--studio]')
+const main = import.meta.main ?? pathToFileURL(process.argv[1]).href === import.meta.url
+assert(
+  positionals.length <= 1,
+  'Usage: node qualification/portable/history.mjs [runtime] [--teams] [--studio]',
+)
+assert(!values.teams || main, 'Use --teams only with history.mjs')
 assert(!values['stdio-lifetime'] || values.studio, 'Use --stdio-lifetime with --studio')
 // A host that embeds Studio can close the input pipe, even during setup.
 const stopped = new AbortController()
@@ -84,6 +93,7 @@ async function commit(cwd, message) {
 const initialize = (cwd) => git(cwd, 'init', '--quiet', '--template=', '--initial-branch=main')
 
 const project = 'engineering'
+const workspace = values.teams ? 'teams' : 'engineering'
 const node = 'forge/tickets'
 const python = 'partner/tickets'
 const version = '1.1.0'
@@ -157,7 +167,7 @@ async function publish() {
   for (const [ns, dir, manifests] of [
     ['forge', 'projects/catalog', ['revision', 'queue', 'channel', 'git', 'channel-log']],
     ['records', 'ticket-history', ['history', 'reference']],
-    ['workspace', 'ticket-history', ['engineering']],
+    ['workspace', 'ticket-history', [workspace]],
   ]) {
     for (const name of manifests)
       await copyFile(example(dir + '/' + name + '.json'), join(repo(ns), name + '.json'))
@@ -211,15 +221,42 @@ async function publish() {
   }
   await save(path('trust.json'), { sources, providers: {} })
   await clean(author)
-  const [offer] = await receive('catalog', 'workspace/engineering', '--policy', 'trust.json')
+  const ref = 'workspace/' + workspace
+  const [offer] = await receive('catalog', ref, '--policy', 'trust.json')
   assert.equal(offer.signer, sources.workspace.fingerprint)
-  assert.equal(offer.sha256, sources.workspace.snapshot['workspace/engineering@1.0.0'])
-  assert.deepEqual(offer.manifest, await read(example('ticket-history/engineering.json')))
+  assert.equal(offer.sha256, sources.workspace.snapshot[ref + '@1.0.0'])
+  assert.deepEqual(offer.manifest, await read(example('ticket-history/' + workspace + '.json')))
   template = offer.manifest
   return { sources, bundles }
 }
 
-async function install({ sources, bundles }) {
+async function migrationRoutes(sources, resource) {
+  const route = (from, to) => ({
+    resource,
+    port: 'history',
+    contract: history,
+    contractSha256: sources.records.snapshot[history],
+    from,
+    fromSha256: sources[from.split('/')[0]].snapshot[from],
+    to,
+    toSha256: sources[to.split('/')[0]].snapshot[to],
+  })
+  const from = node + '@' + version
+  const to = python + '@' + version
+  const forward = await receive(
+    'migration-route',
+    resource,
+    'history',
+    from,
+    to,
+    '--policy',
+    'trust.json',
+  )
+  assert.deepEqual(forward, route(from, to))
+  return [forward, route(to, from)]
+}
+
+async function install({ sources, bundles }, approved) {
   let policy = path('trust.json')
   let index = 0
   for (const [name, adapter] of [
@@ -265,7 +302,10 @@ async function install({ sources, bundles }) {
     grant.actions = writeAction ? [...grant.readOnly, 'forge/' + writeAction] : grant.readOnly
     grant.durableApply = [name]
     if (name === 'forge/git') grant.secretFiles = { REPOSITORY: path('repo.path') }
-    if (name === node || name === python) grant.migrate = [history]
+    if (name === node || name === python) {
+      grant.migrate = [history]
+      grant.migrationRoutes = approved
+    }
   }
   await save(path('approved.json'), final)
 }
@@ -273,8 +313,7 @@ async function install({ sources, bundles }) {
 const planner = randomBytes(32).toString('hex')
 const owner = randomBytes(32).toString('hex')
 let hub, exited, call, studio
-async function prepare() {
-  const root = blueprint(node)
+async function prepare(root = blueprint(node)) {
   await mkdir(checkout)
   await initialize(checkout)
   await writeFile(path('repo.path'), checkout, { flag: 'wx', mode: 0o600 })
@@ -299,6 +338,7 @@ async function prepare() {
         root: 'root.json',
         trustedLocal: true,
         dualControl: true,
+        protectDeliveries: true,
         routes,
       },
     },
@@ -317,13 +357,13 @@ async function prepare() {
           'audit',
           'events',
         ],
-        [
-          'repo.head.current',
-          'tracker.queue.recent',
-          'tracker.queue.open',
-          'team.channel.recent',
-          'team.channel.post',
-        ],
+        (values.teams ? ['-a', '-b'] : ['']).flatMap((suffix) => [
+          'repo' + suffix + '.head.current',
+          'tracker' + suffix + '.queue.recent',
+          'tracker' + suffix + '.queue.open',
+          'team' + suffix + '.channel.recent',
+          'team' + suffix + '.channel.post',
+        ]),
       ),
     },
   })
@@ -403,7 +443,7 @@ async function verify(announced) {
   assert.equal(items.length, revisions.length + announced)
 }
 
-async function deploy(to, from) {
+async function deploy(to, from, route) {
   const root = blueprint(to, !!from)
   const plan = await call('plan', { root, propose: true }, planner)
   assert.equal(plan.dualControl, true)
@@ -414,6 +454,7 @@ async function deploy(to, from) {
     assert.equal(tracker.from, from)
     assert.equal(tracker.port, 'history')
     assert.equal(tracker.contract, history)
+    assert.deepEqual(tracker.migrationRoute, route)
     assert.equal(tracker.separateSnapshot, true)
     assert.equal(tracker.retained, true)
   }
@@ -431,11 +472,11 @@ async function deploy(to, from) {
   assert.doesNotMatch(JSON.stringify(result), /"(?:observed|delivery|emitted|snapshot)":/)
 }
 
-async function approve(name, target, input) {
+async function approve(name, target, input, count = 1) {
   const waiting = (await call('deliverypage', { status: 'waiting' })).items
-  assert.equal(waiting.length, 1)
-  const [job] = waiting
-  assert.equal(job.name, name)
+  assert.equal(waiting.length, count)
+  const job = waiting.find((item) => item.name === name)
+  assert(job && !job.obsolete && job.attempts === 0)
   assert.equal(job.target, target)
   assert.deepEqual(job.input, input)
   const decision = { id: job.id, decision: 'approve' }
@@ -447,9 +488,13 @@ async function approve(name, target, input) {
   return job.id
 }
 
-async function open(label) {
+async function change(label) {
   await save(join(checkout, label + '.json'), { change: label })
-  const current = { project, commit: await commit(checkout, 'Engineering change ' + label) }
+  return commit(checkout, 'Engineering change ' + label)
+}
+
+async function open(label) {
+  const current = { project, commit: await change(label) }
   revisions.push(current)
   if (label === 'A') await deploy(node)
   else await call('reconcile')
@@ -483,17 +528,22 @@ async function notifyTeam(checkBlocked = false) {
   assert.ok(jobs.every((j) => j.status === 'done' && j.approver === 'operator'))
 }
 
-// Optional handover after two real tickets and one team message. No approvals
+// Optional handover after two real tickets. No approvals
 // run in the background while the operator explores the replacement in Studio.
 async function handover(paused = false) {
   const response = await fetch(studio, { redirect: 'error', signal: AbortSignal.timeout(10000) })
   assert.equal(response.status, 200, 'A built Studio is required')
   assert.match(await response.text(), /OrgKit/)
   for (const token of [planner, owner]) {
-    const workspace = await call('workspace', {}, token)
-    assert.equal(workspace.root.nodes.tracker.use, 'forge/tickets@1.1.0')
+    const { root } = await call('workspace', {}, token)
+    assert.equal(root.nodes[values.teams ? 'tracker-a' : 'tracker'].use, 'forge/tickets@1.1.0')
   }
-  const guide = paused ? 'docs/recovery.md' : 'docs/ticket-history.md'
+  const guide = paused
+    ? 'docs/recovery.md'
+    : values.teams
+      ? 'docs/migrationswege.md'
+      : 'docs/ticket-history.md'
+  const tracker = values.teams ? 'Billing · tracker-a' : 'Tracker'
   const access = path('demo-access.txt')
   await writeFile(
     access,
@@ -509,7 +559,7 @@ async function handover(paused = false) {
       '',
       paused
         ? 'Operations → Revisions → Review interrupted deployment → Submit recovery'
-        : 'Tracker → Replace component → partner/tickets@1.1.0 → history',
+        : tracker + ' → Replace component → partner/tickets@1.1.0 → history',
       'Follow ' + guide + '. Use disposable data only.',
       '',
     ].join('\n'),
@@ -519,12 +569,34 @@ async function handover(paused = false) {
   const stopRequested = Promise.race([once(stopped.signal, 'abort'), exited])
   console.log('OrgKit Studio ' + studio)
   console.log('Private login file ' + access)
-  console.log('Two tickets, one team notice. Follow ' + guide + '.')
+  const progress = values.teams
+    ? 'Two tickets. Stock notice awaiting approval.'
+    : 'Two tickets, one team notice.'
+  console.log(progress + ' Follow ' + guide + '.')
   console.log('Press Ctrl+C to stop the Hub and discard the temporary data.')
   await stopRequested
 }
 
-async function exercise(recover) {
+async function exercise(recover, routes) {
+  if (values.teams) {
+    const { runTeams } = await import('./history-teams.mjs')
+    return runTeams({
+      root: template,
+      route: routes[0],
+      showStudio: values.studio ? () => handover() : undefined,
+      prepare,
+      start,
+      change,
+      checkpoint,
+      approve,
+      notice,
+      invoke,
+      planner,
+      owner,
+      project,
+      call: (...args) => call(...args),
+    })
+  }
   await prepare()
   await start()
   await open('A')
@@ -550,7 +622,7 @@ async function exercise(recover) {
       showRecovery: values.studio ? () => handover(true) : undefined,
     })
   if (values.studio) return handover()
-  await deploy(python, node)
+  await deploy(python, node, routes[0])
   await verify(1)
   assert.equal((await call('deliveries')).length, 3)
   await notifyTeam(true)
@@ -563,7 +635,7 @@ async function exercise(recover) {
   assert.equal(pythonStores.length, 1)
   const [[imported, pythonDigest]] = pythonStores
 
-  await deploy(node, python)
+  await deploy(node, python, routes[1])
   await call('reconcile')
   await verify(3)
   await open('D')
@@ -628,12 +700,14 @@ export async function runHistory(recover) {
   try {
     await mkdir(author)
     await mkdir(operator)
-    await install(await publish())
-    const report = await exercise(recover)
+    const releases = await publish()
+    const routes = await migrationRoutes(releases.sources, values.teams ? 'tracker-a' : 'tracker')
+    await install(releases, routes)
+    const report = await exercise(recover, routes)
     if (report) console.log(JSON.stringify(report))
   } catch (error) {
     if (error !== stopped.signal.reason) {
-      const line = error.stack?.match(/(?:history|recovery)\.mjs:\d+/)?.[0]
+      const line = error.stack?.match(/(?:history(?:-teams)?|recovery)\.mjs:\d+/)?.[0]
       console.error('Ticket history qualification failed during ' + step + (line ? ' at ' + line : ''))
       process.exitCode = 1
     }
@@ -644,4 +718,4 @@ export async function runHistory(recover) {
   }
 }
 
-if (import.meta.main ?? pathToFileURL(process.argv[1]).href === import.meta.url) await runHistory()
+if (main) await runHistory()

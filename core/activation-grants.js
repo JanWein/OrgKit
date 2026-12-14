@@ -52,6 +52,33 @@ function bindings(base, grant, resource, charge) {
   return item
 }
 
+// Review only this provider's selected endpoint. The peer may be absent from
+// the installation and must authorize the route separately at transfer time.
+function scopedMigrations(catalog, resources, routes, durableApply, charge) {
+  if (routes === undefined) return {}
+  const selected = new Map(resources.map((r) => [r.id, r]))
+  const durable = new Set(durableApply)
+  const migrationRoutes = routes.filter((route) => {
+    const r = selected.get(route.resource)
+    if (
+      !r ||
+      !durable.has(r.package) ||
+      r.provides[route.port] !== route.contract ||
+      catalog.packages.get(route.contract)?.sha256 !== route.contractSha256
+    )
+      return false
+    const ref = r.package + '@' + r.version
+    const sha256 = catalog.packages.get(ref)?.sha256
+    return (
+      (route.from === ref && route.fromSha256 === sha256) ||
+      (route.to === ref && route.toSha256 === sha256)
+    )
+  })
+  const result = { migrationRoutes, unusedMigrationRoutes: routes.length - migrationRoutes.length }
+  charge(result)
+  return result
+}
+
 function grantReview(catalog, graph, provider, installed, grant, targets, charge) {
   const {
     actions = [],
@@ -59,6 +86,7 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
     durableApply = [],
     retainOnPrune = [],
     migrate = [],
+    migrationRoutes,
     connections,
     destination,
     secrets,
@@ -148,6 +176,7 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
     migrations: migrate.length,
     migrationContracts,
     unusedMigrations: migrate.length - migrationContracts.length,
+    ...scopedMigrations(catalog, resources, migrationRoutes, durableApply, charge),
     ...(container ? { container } : {}),
   }
 }

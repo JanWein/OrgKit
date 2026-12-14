@@ -47,7 +47,8 @@ export async function reviewActivation(options) {
       !p.unusedActions.length &&
       !p.ineffectiveReadOnly &&
       !p.outOfScopeLifecycle &&
-      !p.unusedMigrations,
+      !p.unusedMigrations &&
+      !p.unusedMigrationRoutes,
   )
   const binding = {
     installation,

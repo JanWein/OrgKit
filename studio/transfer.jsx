@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowRightLeft, BadgeCheck, Database } from 'lucide-react'
+import { validMigrationRoute } from './migration'
 import './transfer.css'
 
 const release = (m) => m.name + '@' + m.version
@@ -126,8 +127,9 @@ export function TransferEditor({ id, source, records, stage, close }) {
                 One-time data transfer
               </h4>
               <p>
-                Both providers need migration grants for the selected contract. Resolve outstanding
-                deliveries on routes that change. Review the plan before deploying.
+                Both providers need migration grants for the selected contract. If either limits
+                transfers to specific routes, both must allow this exact route. Resolve outstanding
+                deliveries on routes that change.
               </p>
             </section>
             <p>Staging updates the draft only. Deployment copies the data.</p>
@@ -153,26 +155,60 @@ export function TransferEditor({ id, source, records, stage, close }) {
 
 export function TransferReview({ change }) {
   const { id, operation, from, port, contract, retained, separateSnapshot } = change
+  const valid = validMigrationRoute(change)
+  const route = valid && change.migrationRoute
+  const scope = !valid
+    ? 'Invalid migration route'
+    : route
+      ? 'Scoped migration route'
+      : 'Legacy contract-wide grant'
   return (
     <div className="row transfer-review">
       <strong>{id}</strong>
       <em className={operation}>{operation}</em>
-      <dl>
-        <dt>From</dt>
-        <dd>{from}</dd>
-        <dt>To</dt>
-        <dd>
-          {change.package}@{change.version}
-        </dd>
-        {change.destination && (
-          <>
-            <dt>Destination</dt>
-            <dd>{change.destination}</dd>
-          </>
+      <section className="migration-route" aria-label={scope}>
+        <b>{scope}</b>
+        {!valid ? (
+          <p role="alert" className="error">
+            The route is incomplete or does not match this transfer. Request a new plan.
+          </p>
+        ) : route ? (
+          <code>
+            {route.resource}.{route.port}
+          </code>
+        ) : (
+          <small>This plan reports no route pins for the resource and release pair.</small>
         )}
-        <dt>Port {port}</dt>
-        <dd>{contract}</dd>
-      </dl>
+        <dl>
+          <dt>From</dt>
+          <dd>{route ? route.from : from}</dd>
+          <dt>To</dt>
+          <dd>
+            {change.package}@{change.version}
+          </dd>
+          {change.destination && (
+            <>
+              <dt>Destination</dt>
+              <dd>{change.destination}</dd>
+            </>
+          )}
+          <dt>Port {port}</dt>
+          <dd>{contract}</dd>
+        </dl>
+        {route && (
+          <details>
+            <summary>Manifest SHA-256 pins</summary>
+            <dl>
+              <dt>From</dt>
+              <dd>{route.fromSha256}</dd>
+              <dt>To</dt>
+              <dd>{route.toSha256}</dd>
+              <dt>Contract</dt>
+              <dd>{route.contractSha256}</dd>
+            </dl>
+          </details>
+        )}
+      </section>
       <small>
         {separateSnapshot ? 'Separate snapshot schema' : 'Port value schema'} ·{' '}
         {retained ? 'Source data retained' : 'Source data not retained'}

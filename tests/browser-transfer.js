@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { read, sha, write } from '../core/io.js'
-import { publish } from '../core/registry.js'
+import { openCatalog, publish } from '../core/registry.js'
 import { demo, examples } from '../core/setup.js'
 import { serve } from '../core/studio.js'
 
@@ -99,6 +99,8 @@ export async function browserTransfer(base, page, click, shots) {
     await click('Deploy')
     const row = dialog.locator('.transfer-review')
     await row.waitFor()
+    await row.getByRole('region', { name: 'Legacy contract-wide grant' }).waitFor()
+    assert.equal(await row.getByText('Manifest SHA-256 pins').count(), 0)
     const review = await row.innerText()
     for (const text of [source.name, replacement, 'Port contacts', migrate[0], 'Source data retained'])
       assert.ok(review.includes(text), text)
@@ -109,16 +111,66 @@ export async function browserTransfer(base, page, click, shots) {
     assert.equal(existsSync(archive), false)
     assert.equal((await read(resolve(state, 'state.json'))).resources[0].package, source.name)
 
+    // Both provider grants constrain the transfer to the same signed releases.
+    // Reload the staged draft to obtain a new review under the scoped policy.
+    const from = source.name + '@' + source.version
+    const { packages } = await openCatalog(policy)
+    const route = {
+      resource: 'crm',
+      port: 'contacts',
+      contract: migrate[0],
+      contractSha256: packages.get(migrate[0]).sha256,
+      from,
+      fromSha256: packages.get(from).sha256,
+      to: replacement,
+      toSha256: packages.get(replacement).sha256,
+    }
+    for (const component of [source, target]) {
+      const grant = access.providers[component.provider]
+      grant.migrationRoutes = [route]
+      grant.durableApply = [component.name]
+    }
+    await write(policy, access)
     await page.setViewportSize({ width: 1440, height: 900 })
+    let planned
+    await page.route(
+      '**/api/plan',
+      async (request) => {
+        const plan = await (await request.fetch()).json()
+        planned = plan.changes[0].migrationRoute
+        plan.changes[0].migrationRoute = { ...route, resource: 'other' }
+        await request.fulfill({ json: plan })
+      },
+      { times: 1 },
+    )
+    await page.reload()
+    await page.getByText('Blueprint valid').waitFor()
     await click('Deploy')
-    await row.waitFor()
+    await row.getByRole('alert').waitFor()
+    assert.deepEqual(planned, route)
+    assert.ok(await dialog.getByRole('button', { name: 'Confirm deployment' }).isDisabled())
+    await click('Cancel')
+    await page.reload()
+    await page.getByText('Blueprint valid').waitFor()
+    await click('Deploy')
+    const scoped = row.getByRole('region', { name: 'Scoped migration route' })
+    for (const value of ['crm.contacts', route.from, route.to, route.contract])
+      await scoped.getByText(value, { exact: true }).waitFor()
+    await scoped.getByText('Manifest SHA-256 pins').click()
+    for (const value of [route.fromSha256, route.toSha256, route.contractSha256])
+      await scoped.getByText(value, { exact: true }).waitFor()
     await shots('transfer-review')
+    await page.setViewportSize({ width: 320, height: 760 })
+    for (const element of [dialog, dialog.locator('.body'), row, scoped]) await fits(element)
+    await shots('transfer-route-mobile')
+    await page.setViewportSize({ width: 1440, height: 900 })
     const applied = await confirm()
     assert.deepEqual(
       applied.changes.map((c) => c.operation),
       ['transfer'],
     )
     assert.equal(applied.changes[0].from, source.name)
+    assert.deepEqual(applied.changes[0].migrationRoute, route)
     assert.equal(applied.changes[0].retained, true)
     const records = resolve(applied.resources[0].directory, 'records.json')
     const rows = await read(records)

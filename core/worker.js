@@ -10,6 +10,7 @@ import { loadPolicy, separateBaseline } from './baseline.js'
 import { executeLocal } from './execute.js'
 import { workerSchema } from './config.js'
 import { accessTokens } from './access.js'
+import { workerMigration } from './migration-routes.js'
 import { workerBinding } from './connections.js'
 
 async function checkRequest(base, policy, grant, message) {
@@ -36,7 +37,7 @@ async function checkRequest(base, policy, grant, message) {
     )
     return cap.manifest
   }
-  if (r.op === 'snapshot' || Object.hasOwn(r, 'migration')) {
+  if (r.op === 'snapshot' || r.op === 'check-migration' || Object.hasOwn(r, 'migration')) {
     const data = r.migration || r
     ensure(
       typeof data.port === 'string' &&
@@ -46,7 +47,7 @@ async function checkRequest(base, policy, grant, message) {
       'Worker migration denied',
     )
     const cap = contract(data.contract)
-    if (r.op === 'snapshot') return cap
+    if (r.op !== 'apply') return cap
     ensure(
       Object.keys(data).every((k) => ['port', 'contract', 'snapshot'].includes(k)),
       'Unexpected migration field',
@@ -158,8 +159,9 @@ export async function worker(file) {
         'Invalid worker request',
       )
       const fields = {
-        apply: ['previousVersion', 'inputs', 'dependencies', 'migration', 'operationId'],
-        snapshot: ['port', 'contract'],
+        apply: ['previousVersion', 'inputs', 'dependencies', 'migration', 'operationId', 'migrationPin'],
+        snapshot: ['port', 'contract', 'migrationPin'],
+        'check-migration': ['port', 'contract', 'migrationPin'],
         invoke: ['port', 'action', 'input', 'delivery'],
         destroy: [],
         'check-destroy': [],
@@ -190,17 +192,31 @@ export async function worker(file) {
             workerBinding(executionPin(policy.providers[provider]), grant.connection),
           'Worker execution pin mismatch',
         )
+      const migrating =
+        r.op === 'check-migration' || r.op === 'snapshot' || Object.hasOwn(r, 'migration')
+      ensure(
+        migrating || (!Object.hasOwn(message, 'migrationRoute') && !Object.hasOwn(r, 'migrationPin')),
+        'Unexpected migration route',
+      )
+      const side = migrating && workerMigration(grant, message)
       const snapshotContract = await checkRequest(dirname(client.policy), policy, grant, message)
+      // Old workers reject this field. Keep it outside the provider protocol.
+      delete r.migrationPin
       const key = digest([client.id, instance, provider, r.package, r.id])
       const dir = resolve(workspace, key)
       const file = resolve(workspace, '.orgkit-component-' + key + '.json')
+      if (r.op === 'check-migration') {
+        await bindComponent(file, dirname(client.policy), policy, message, side)
+        return send(200, { ok: true, checked: 'migration', route: digest(message.migrationRoute) })
+      }
       const result = await exclusive(resolve(dir, '.operation.lock'), async () => {
-        await bindComponent(file, dirname(client.policy), policy, message)
+        await bindComponent(file, dirname(client.policy), policy, message, side)
         if (r.op === 'check-destroy') return { ok: true, checked: 'destroy' }
         return executeLocal(grant, r, dir)
       })
       if (r.op === 'snapshot') {
         conformSnapshot(snapshotContract, result.snapshot)
+        if (side === 'target') return send(200, { ok: true, snapshotDigest: digest(result.snapshot) })
         return send(200, { ok: true, snapshot: result.snapshot })
       }
       return send(200, result)
@@ -213,10 +229,28 @@ export async function worker(file) {
   }
 }
 
-async function bindComponent(file, base, policy, { request: r, provider, packageDigest, connection }) {
+async function bindComponent(
+  file,
+  base,
+  policy,
+  { request: r, provider, packageDigest, connection },
+  side,
+) {
   const prior = await optional(file).catch(() => {
     throw new Error('Unreadable worker component binding')
   })
+  if (side) {
+    // Preflight is read-only. Repeat the check under the operation lock on use.
+    const fresh = side === 'target' && r.op !== 'snapshot' && prior === undefined
+    ensure(
+      fresh ||
+        (prior?.version === r.version &&
+          prior?.packageDigest === packageDigest &&
+          prior?.connection === connection),
+      'Worker migration binding mismatch',
+    )
+    if (r.op !== 'apply') return
+  }
   if (prior !== undefined || r.op !== 'apply')
     ensure(prior?.connection === connection, 'Worker connection binding mismatch')
   if (r.op === 'apply') {

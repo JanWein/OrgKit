@@ -1,6 +1,6 @@
 # Run several Gitea projects with separate Matrix rooms
 
-[Deutsch](projektziele.md) · OrgKit 1.27.0
+[Deutsch](projektziele.md) · OrgKit 1.28.0
 
 One Studio workspace, `portfolio`, manages **1–12 teams**. Each team has a Gitea repository, a required CI check, an issue tracker in that repository and a Matrix room. A successful check requests approval for a real issue. After Gitea confirms the issue, a second approval controls the room message. Start with private test destinations.
 
@@ -10,9 +10,9 @@ To add teams in two stages, [publish both versions and adopt them on a separate 
 
 ## Prepare the operator files
 
-**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.27.0` directory. Studio and dependencies are included. Skip the npm steps.
+**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.28.0` directory. Studio and dependencies are included. Skip the npm steps.
 
-**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.27.0 source root.
+**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.28.0 source root.
 
 ```sh
 npm ci --ignore-scripts

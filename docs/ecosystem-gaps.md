@@ -282,7 +282,15 @@ The same queue contract can now be checked against both an existing Node.js comp
 
 The two-team trial covers initial reads, a Git event and separate approvals for ticket and message delivery. Both test queues start empty. The trial supplies its own keys and runs trusted native code under one administrator. It leaves concurrent writes, data migration, production isolation and independent adoption unproven.
 
-## Next evidence after 1.27 and Portfolio Audit 1.2
+## Iteration 43 · Transfer Billing while Stock is waiting
+
+The [team blueprint](../examples/ticket-history/teams.json) uses the same tracker release for both projects. A contract-wide permission could cover either one. [Directional approvals](migration-routes.md) bind the resource, port and signed releases. The trial moves Billing's unannounced ticket to Python while Stock keeps the original pending delivery in the Hub. Resolve work on affected routes before an [in-place upgrade](../tests/history-upgrade.test.js).
+
+Two additional failure cases changed the implementation. A tracker could consume an outstanding event without a replay ID. The 1.1 reference handlers now require one. A pending transfer could discover changed route consent only after re-export. The journal now checks a separate route digest before execution. The [remote exercise](../qualification/portable/recovery.mjs) tests a refused preflight and interruption after import. One local administrator controls keys, stores and workers throughout.
+
+## Next evidence after 1.28 and Portfolio Audit 1.2
+
+Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.
 
 Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Bind the read-only observer's identity across a token change and repeat the handoff with independent operators.
 

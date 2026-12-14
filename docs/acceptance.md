@@ -1,5 +1,15 @@
 # Verification and release scope
 
+## Runtime 1.28.0
+
+Using the portable ZIP with Node.js 24, Python 3.12 with SQLite and Git, follow the [route exercise](migration-routes.md) or [deutsche Anleitung](migrationswege.md).
+
+1. Run `node qualification/portable/history.mjs . --teams`. Require one transfer across two teams, Stock refused before and after the change, preservation of its waiting job, recovery of Billing's pending event, two tickets, two notices, four delivery approvals and no duplicates after reconciliation. Repeat with `--studio` to inspect the two roles manually.
+2. Run `node qualification/portable/history.mjs .`. Verify the separately granted return direction and both retained stores. Run `node qualification/portable/recovery.mjs .` and require refusal before pause, interruption after import, restored stores, a new review, the same operation ID and verified digest-only readback.
+3. Exercise [worker policies](../tests/remote-migration-routes.test.js), [controller retry](../tests/snapshot.test.js) and an [in-place tracker update](../tests/history-upgrade.test.js). Confirm that changed pins or downgraded retry permissions block execution before export. Inspect the proposal and recovery screens using the browser tests.
+
+The trial uses one administrator, a temporary Git checkout, local SQLite stores and a team log. It supplies no evidence for concurrent writes, independent operators, a hosted messaging service or isolation of native adapters.
+
 ## Runtime 1.27.0
 
 Follow [shared tests](shared-tests.md) or [gemeinsame Tests](gemeinsame-tests.md). In the extracted runtime with Git, Node.js 24 and Python 3.12 with SQLite, run `node qualification/authoring.mjs --compare`. Require `compared-projects`, 11 simulated publishers, 15 signed releases, seven original pins, four matching outputs, eight cases and three rejected submissions. The test host must verify its installed bytes and the recipient must verify the public evidence without running the adapters.
