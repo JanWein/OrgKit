@@ -188,7 +188,7 @@ The read-only MCP tool `orgkit_recovery` requires `history` and takes no argumen
 
 ### Catalog-only design
 
-Starting in 1.11, the [design command](design.md) checks a reusable local root against the full verified catalog. Use `orgkit design <blueprint> [--policy <file>] [--save <new-file>]` or select **Design only** in Studio. Local Studio accepts `POST /api/design` and the Hub accepts `POST /v1/projects/{project}/design`. Both require a JSON object with exactly one member, `root`, containing the Blueprint. The Hub requires `catalog` and `plan` and audits the request digest.
+Starting in 1.11, the [design command](design.md) checks a reusable local root against the full verified catalog. Use `orgkit design <blueprint> [--policy <file>] [--save <new-file>]` or select **Design only** in Studio. Local Studio accepts `POST /api/design` and the Hub accepts `POST /v1/projects/{project}/design`. Both require a JSON object with `root` containing the Blueprint. From 1.21, the only other accepted field is the optional boolean [`includeChecks`](#behavior-checklist). The Hub requires `catalog` and `plan` and audits the request digest.
 
 The workspace response uses `canDesign` for availability and `authoring` to suggest the initial Studio view. Both must be true for Studio to skip automatic planning and show **Prepare design**. Both servers require an empty provider map for `authoring`. Local Studio also requires no saved Studio lock and no `state.json`. The Hub requires both permissions, no committed revision and no pause. A false or absent `authoring` flag leaves explicit design review available when `canDesign` is true.
 
@@ -260,6 +260,28 @@ From 1.18 a consumer can resolve one exact Blueprint reference across [indexes](
 6. On approval repeat verification, compare the review digest and check current operator restrictions again before writing. Use only a new directory. Write verified original manifest bytes, minimal signed registry entries, public keys, the flat binding map and any draft. Write the operator policy last. It limits each namespace to exact selected hashes, the active fingerprint, known withdrawals and the earlier expiry. Load with the usual v1 catalog reader.
 
 The reference implementation accepts up to eight indexes, 128 profiles per index, 100 approved publishers, 512 selected releases, 256 provider mappings and 32 MiB of selected manifests in total. Individual index, manifest and intake input files are limited to 1 MiB. The existing graph and dependency limits apply. The reader stops starting new release reads after two minutes. The summary is limited to 2 MiB. The offline result represents a reviewed snapshot. Refresh and revocation distribution remain operator responsibilities.
+
+### Behavior checklist
+
+In 1.21 the optional [checklist](plan-checks.md) describes the output coverage required by [checked installation](#blueprint-installation). There are two ways to obtain it.
+
+- The local CLI `plan-checks ROOT --policy FILE --releases MAP [--checks FILE] [--require-complete]` resolves the installation graph with a grant-free policy. Use local registry directories only. Validate the entire provider mapping and each submitted check as for installation, including the independent signer requirement across the whole selection. Permit a subset of the expected outputs. Reject duplicate, unrelated, invalid or expired claims without returning a partial report. Do not stage files or invoke adapters.
+- An HTTP design client can add `includeChecks: true` to `{root}` if the workspace or Hub projects response advertises `canPlanChecks: true`. The response adds `checklist`. Omission or `false` preserves the original response. Design accepts no file references, adapter mappings or proof inputs at the request level. The Hub requires both design permissions.
+
+Return `scope: "evidence-checklist"`, `executed: false`, `blueprint` (SHA-256 of the pretty root JSON with final LF, the prepared manifest in design mode), `resources` (instance count), `expected` (number of rows), `matched` (verified row count), `untestable` (distinct exact component references without outputs), `complete` and `outputs`. Require at least one row, all rows verified and no untestable components for `complete: true`. Completeness establishes coverage of submitted catalog evidence only.
+
+Each row represents one exact `component` reference and physical `port`. Order by their concatenation with `#`, in ascending ASCII order. Include `contract`, `provider`, sorted `instances` (resource paths) and sorted `exports` (root aliases resolving to that port on any of those instances). Include unexported ports. The CLI adds the mapped `adapter` reference. Return sorted unique fixture names as `fixtures`, suite reads as `readActions`, and all actions whose effect is other than `read` as `writeActions`. Sort `untestable` the same way.
+
+| `status` | Interpretation |
+| --- | --- |
+| `missing-suite` | The capability lacks `orgkit.behavior`. |
+| `invalid-suite` | The suite fails size, structure, unique case, placeholder, action, event or literal checks. |
+| `pending` | Static inspection accepted the suite. Values requiring fixtures and concrete harness inputs still need checking. |
+| `verified` | A submitted proof matched. Add `reviewer` and `review` from the approved claim. |
+
+For a usable suite, `suite` is its compact JSON SHA-256 and `caseCount` is the number of cases. Otherwise return `null` and zero with empty fixture and read arrays. No test values are included. A design always returns zero matches. When supported, `orgkit_design` accepts optional `includeChecks: true` and projects this static list without `blueprint`, `suite` or `fixtures`. Its original argument form remains valid.
+
+Limit the checklist to 256 rows and 2 MiB of compact UTF-8 JSON. For an oversized design projection return only `{"unavailable":true}` under `checklist`. The CLI fails on overflow. CLI success returns JSON with exit 0. With `--require-complete` return the same report and exit 2 on gaps. Invalid input exits 1. Alternatively use `--template` without either optional flag. Require a usable suite on every output and reject zero rows or untestable components. Emit an unfinished `orgkit/install-checks-v1` document in row order. Suggest the sole root export when unique, otherwise the physical port. Leave the harness, proof, key, fingerprint and statement digest empty. Include a blank `fixtures` field for rows requiring test values. The operator must supply actual files, review the harness export name and independently approve the pins.
 
 ### Blueprint installation
 

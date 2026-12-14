@@ -1,6 +1,6 @@
 # Install the adapters for a complete blueprint
 
-[Deutsch](installation.md) · [Receive a catalog](intake.md) · [Prepare signed behavior reports](behavior.md#releases-v1) · [Check file schema](../spec/install-checks.schema.json)
+[Deutsch](installation.md) · [Receive a catalog](intake.md) · [Plan the checks](plan-checks.md) · [Prepare signed behavior reports](behavior.md#releases-v1) · [Check file schema](../spec/install-checks.schema.json)
 
 A team wants one Git reader and a shared provider for tickets and team messages. Both ticket and message components must appear in the provider's release list. Neither may inherit credentials or write permissions just because the other uses the same adapter. In OrgKit 1.19 an operator can stage all selected programs, check their evidence and approve one new policy. The original catalog retains its empty provider grants.
 

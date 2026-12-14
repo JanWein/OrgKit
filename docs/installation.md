@@ -1,6 +1,6 @@
 # Die Adapter eines Blueprints gemeinsam installieren
 
-[English](install-blueprint.md) · [Katalog übernehmen](uebernahme.md) · [Verhaltensnachweise erstellen](verhaltensnachweis.md)
+[English](install-blueprint.md) · [Katalog übernehmen](uebernahme.md) · [Prüfliste erstellen](pruefliste.md) · [Verhaltensnachweise erstellen](verhaltensnachweis.md)
 
 Mit `install-blueprint` prüfst du ab OrgKit 1.19.0 alle Adapter eines Blueprints in einem Durchgang. Die Vorschau legt den Code zur Prüfung in einem neuen Verzeichnis ab. Erst deine Freigabe erzeugt eine eigene Policy mit Ausführungsrechten. Beide Schritte lassen die ursprüngliche Policy unverändert und führen keinen Adapter aus.
 
@@ -31,7 +31,7 @@ Nach der Installation kannst du [Ziele, Zugangsdaten und Aktionsrechte prüfen](
 
 ## Lokale Installation ohne Verhaltensnachweise
 
-Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.20.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
+Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.21.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
 
 ### 1. Dateien zur Prüfung ablegen
 

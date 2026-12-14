@@ -60,6 +60,7 @@ const adapters = { [source]: 'gitops/reader@1.0.0', [shared]: 'forge/work-code@1
 const policy = 'catalog/policy.json'
 const harness = 'catalog/draft.json'
 const releases = 'catalog/bindings.json'
+const recipientRoot = operate ? 'project.json' : harness
 
 function command(executable, args, options = {}) {
   studio?.signal.throwIfAborted()
@@ -75,24 +76,51 @@ function command(executable, args, options = {}) {
   assert.equal(result.signal, null)
   return result
 }
-function cli(args, refused) {
+function cli(args, expected = 0) {
   const result = command(process.execPath, [join(runtime, 'bin/orgkit.js'), ...args])
-  assert.equal(result.status, refused ? 1 : 0, args[0] + ' ' + result.stderr)
-  if (refused) return assert.match(result.stderr, refused)
+  const refused = expected instanceof RegExp
+  assert.equal(result.status, refused ? 1 : expected, args[0] + ' ' + result.stderr)
+  if (refused) {
+    assert.equal(result.stdout, '')
+    return assert.match(result.stderr, expected)
+  }
   return JSON.parse(result.stdout)
 }
 
+// Git's own errors can include the private checkout path. Emit only an
+// operation name and a bounded diagnostic from the child process status.
+function git(operation, args, timeout = 90000) {
+  studio?.signal.throwIfAborted()
+  const result = spawnSync('git', args, {
+    cwd: path('checkout'),
+    env,
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout,
+  })
+  const code = result.error?.code
+  if (code === 'ENOENT')
+    throw Error('Git unavailable for ' + operation + '. Install Git and check PATH.')
+  if (code === 'ETIMEDOUT') throw Error('Git ' + operation + ' exceeded ' + timeout + ' ms')
+  if (result.error || result.status !== 0)
+    throw Error(
+      'Git ' +
+        operation +
+        ' failed' +
+        (Number.isInteger(result.status) ? ' with exit ' + result.status : ''),
+    )
+  return result.stdout.trim()
+}
+
+const readHead = () =>
+  git('HEAD lookup', ['rev-parse', '--verify', 'HEAD^{commit}'], operate ? 4500 : 5000)
+
 async function checkout() {
-  function git(...args) {
-    const result = command('git', args, { cwd: path('checkout') })
-    assert.equal(result.status, 0, result.stderr)
-    return result.stdout.trim()
-  }
   await mkdir(path('checkout'))
-  git('init', '--quiet', '--template=')
+  git('init', ['init', '--quiet', '--template='])
   await save('checkout/project.json', { project: 'analytics', task: 'Review the latest revision' })
-  git('add', 'project.json')
-  git(
+  git('add', ['add', 'project.json'])
+  git('commit', [
     '-c',
     'user.name=OrgKit trial',
     '-c',
@@ -100,9 +128,9 @@ async function checkout() {
     'commit',
     '-qm',
     'Project plan',
-  )
-  const commit = git('rev-parse', '--verify', 'HEAD^{commit}')
-  assert.match(commit, /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+  ])
+  const commit = readHead()
+  assert(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit), 'Git returned an invalid commit ID')
   await save('checkout.path', path('checkout'))
   await save('proofs/fixtures.json', { commit })
   return commit
@@ -270,7 +298,7 @@ async function receive() {
         attempts: 1,
       },
     }
-    await save('project.json', root)
+    await save(recipientRoot, root)
   }
   return {
     [source]: { code: reader, components: [git] },
@@ -279,9 +307,59 @@ async function receive() {
 }
 
 const hash = (manifest) => sha(JSON.stringify(manifest, null, 2) + '\n')
+const plan = (mapping = releases) => [
+  'plan-checks',
+  recipientRoot,
+  '--policy',
+  policy,
+  '--releases',
+  mapping,
+]
+
+// Inspect the intended installation, including workflows. Only the test host
+// exercises the separate harness. A partial set is valid but cannot pass CI.
+function planChecks(expected, file, claims = []) {
+  const args = plan()
+  if (file) args.push('--checks', file, '--require-complete')
+  const report = cli(args, file && claims.length < 3 ? 2 : 0)
+  assert.equal(report.scope, 'evidence-checklist')
+  assert.equal(report.executed, false)
+  assert.equal(report.resources, 3)
+  assert.equal(report.expected, 3)
+  assert.equal(report.matched, claims.length)
+  assert.equal(report.complete, claims.length === 3)
+  assert.deepEqual(report.untestable, [])
+  assert.deepEqual(report.outputs.map((r) => r.port).sort(), [revision, 'queue', 'channel'].sort())
+  for (const [port, id, provider, write] of [
+    [revision, 'git', source],
+    ['queue', 'issues', shared, 'open'],
+    ['channel', 'log', shared, 'post'],
+  ]) {
+    const row = report.outputs.find((r) => r.port === port)
+    const component = expected[provider].components.find((c) => c.provides[port])
+    const claim = claims.find((c) => c.port === port)
+    assert.equal(row.component, ref(component))
+    assert.equal(row.contract, component.provides[port])
+    assert.equal(row.provider, provider)
+    assert.equal(row.adapter, adapters[provider])
+    assert.deepEqual(row.instances, ['imported/' + id])
+    assert.deepEqual(row.exports, [port])
+    assert.match(row.suite, /^[a-f0-9]{64}$/)
+    assert.equal(row.caseCount, 2)
+    assert.deepEqual(row.fixtures, port === revision ? ['commit'] : [])
+    assert.deepEqual(row.readActions, write ? ['recent'] : [])
+    assert.deepEqual(row.writeActions, write ? [write] : [])
+    assert.equal(row.status, claim ? 'verified' : 'pending')
+    assert.equal(row.reviewer, claim?.reviewer)
+    assert.equal(row.review, claim?.review)
+  }
+  assert(!existsSync(path('recipient')))
+  return report.matched
+}
+
 const install = (directory, mapping = releases) => [
   'install-blueprint',
-  operate && directory !== 'test-host' ? 'project.json' : harness,
+  directory === 'test-host' ? harness : recipientRoot,
   directory,
   '--policy',
   policy,
@@ -376,10 +454,14 @@ async function withReads(output, testHost) {
 }
 
 const request = (port) => [harness, port, '--input', 'proofs/fixtures.json', '--releases', releases]
-async function attest(testHost) {
+async function attest(testHost, template) {
   const { fingerprint: reviewer } = await identity('proofs/reviewer')
   const checks = []
   for (const port of [revision, 'queue', 'channel']) {
+    const item = template.checks.find((c) => c.port === port)
+    assert.equal(item.review, '')
+    assert.equal(item.reviewer, '')
+    assert.equal(item.fixtures, port === revision ? '' : undefined)
     const statement = 'proofs/' + port + '-statement.json'
     const report = cli(['exercise', ...request(port), '--policy', testHost, '--state', 'case-' + port])
     assert.equal(report.subject.length, 9)
@@ -396,8 +478,9 @@ async function attest(testHost) {
       cli(['endorse', statement, '--key', 'proofs/reviewer.key', '--review', result.review]),
     )
     checks.push({
+      ...item,
       harness: '../' + harness,
-      port,
+      // All reports bind the entire --input file, even for an unused fixture.
       fixtures: 'fixtures.json',
       ...(port === 'queue' && { releases: '../' + releases }),
       evidence,
@@ -406,23 +489,34 @@ async function attest(testHost) {
       review: result.review,
     })
   }
-  const document = { apiVersion: 'orgkit/install-checks-v1', checks }
+  const document = { ...template, checks }
   await save('proofs/checks.json', document)
   await save('proofs/incomplete.json', { ...document, checks: checks.slice(0, 2) })
   const wrong = structuredClone(document)
   wrong.checks[0].review = sha('wrong statement review')
   await save('proofs/wrong.json', wrong)
+  const envelope = await read('proofs/' + checks[0].evidence)
+  const signature = Buffer.from(envelope.signature, 'base64url')
+  signature[0] ^= 1
+  await save('proofs/altered.json', { ...envelope, signature: signature.toString('base64url') })
+  await save('proofs/invalid.json', {
+    ...document,
+    checks: [{ ...checks[0], evidence: 'altered.json' }, ...checks.slice(1)],
+  })
   return checks
 }
 
 async function refusals() {
   await save('swapped.json', { [source]: adapters[shared], [shared]: adapters[source] })
+  cli([...plan(), '--checks', 'proofs/invalid.json'], /signature verification failed/i)
   for (const [directory, file, mapping, reason] of [
     ['swapped', 'checks', 'swapped.json', /Evidence differs|Evidence adapter differs/],
     ['missing', 'incomplete', releases, /Missing behavior checks/],
     ['unreviewed', 'wrong', releases, /Behavior evidence review changed/],
   ]) {
-    cli([...install(directory, mapping), '--checks', 'proofs/' + file + '.json'], reason)
+    const args = ['--checks', 'proofs/' + file + '.json']
+    if (file !== 'incomplete') cli([...plan(mapping), ...args], reason)
+    cli([...install(directory, mapping), ...args], reason)
     assert(!existsSync(path(directory)), 'Refusal must precede staging')
   }
 }
@@ -493,14 +587,23 @@ async function replay(testHost, commit) {
   assert.deepEqual(call('channel-log', sync).outputs.channel, { tickets: 1, messages: 1 })
 }
 
+let commit
 try {
   await mkdir(path('proofs'))
-  const commit = await checkout()
+  commit = await checkout()
   const expected = await receive()
+  const matched = [planChecks(expected)]
+  const template = cli([...plan(), '--template'])
+  assert.equal(template.apiVersion, 'orgkit/install-checks-v1')
+  assert.equal(template.checks.length, 3)
   const testHost = await withReads((await stage(expected)).output, true)
-  const checks = await attest(testHost)
+  const checks = await attest(testHost, template)
+  matched.push(planChecks(expected, 'proofs/incomplete.json', checks.slice(0, 2)))
+  matched.push(planChecks(expected, 'proofs/checks.json', checks))
   await replay(testHost, commit)
   await refusals()
+  assert(!existsSync(path('recipient')))
+  assert.deepEqual((await read(policy)).providers, {})
   const { output, review, destination } = await stage(expected, checks)
   await verifyInstallation(output, checks)
   const deployment = operate
@@ -512,7 +615,7 @@ try {
           policy,
           releases,
           checks: 'proofs/checks.json',
-          root: 'project.json',
+          root: recipientRoot,
         },
         runtime,
         home,
@@ -534,6 +637,7 @@ try {
           components: 3,
           providers: 2,
           checkedPorts: checks.map((c) => c.port),
+          matchedChecks: matched,
           cases: 6,
           tickets: 1,
           notices: 1,
@@ -550,7 +654,20 @@ try {
       ),
     )
 } catch (error) {
-  if (!studio?.signal.aborted || error !== studio.signal.reason) throw error
+  if (!studio?.signal.aborted || error !== studio.signal.reason) {
+    // This independent observation cannot prove why a previous call failed.
+    // Never retry a deployment or a delivery to collect diagnostics.
+    if (commit && !studio?.signal.aborted) {
+      let diagnostic
+      try {
+        diagnostic = readHead() === commit ? 'same commit' : 'different commit'
+      } catch (probe) {
+        diagnostic = probe.message
+      }
+      console.error('Separate Git HEAD check after trial failure: ' + diagnostic)
+    }
+    throw error
+  }
 } finally {
   if (studio) process.stdin.pause()
   assert.equal(dirname(home), resolve(tmpdir()))

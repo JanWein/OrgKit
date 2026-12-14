@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { client } from '../core/client.js'
 import { hub } from '../core/hub.js'
-import { pretty, read, sha, write } from '../core/io.js'
+import { digest, pretty, read, sha, write } from '../core/io.js'
 import { publish } from '../core/registry.js'
 import { demo, examples } from '../core/setup.js'
 import { serve } from '../core/studio.js'
@@ -32,7 +32,7 @@ async function setup(t, grants = false) {
   await write(config, {
     apiVersion: 'orgkit/hub-v1',
     storage: 'control',
-    projects: { sales: project, reader: project, planner: project },
+    projects: { sales: project, reader: project, planner: project, reviewer: project },
     identities: {
       designer: {
         tokenEnv,
@@ -40,6 +40,7 @@ async function setup(t, grants = false) {
           sales: { permissions: ['catalog', 'plan', 'audit', 'history', 'deploy'] },
           reader: { permissions: ['catalog'] },
           planner: { permissions: ['plan'] },
+          reviewer: { permissions: ['catalog', 'plan'] },
         },
       },
     },
@@ -57,15 +58,125 @@ async function setup(t, grants = false) {
       headers: { origin, 'content-type': 'application/json' },
       body: JSON.stringify(data),
     })
-  async function design(root) {
-    const result = await author('design', { root })
-    const response = await local('design', { root })
+  async function design(root, includeChecks) {
+    const data = includeChecks === undefined ? { root } : { root, includeChecks }
+    const result = await author('design', data)
+    const response = await local('design', data)
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), result)
     return result
   }
   return { base, policy, state, api, author, url, local, design, root: await read(project.root) }
 }
+
+function addPackage(base, manifest) {
+  return publish(
+    { apiVersion: 'orgkit/v1', title: 'Review queue', version: '1.0.0', ...manifest },
+    resolve(base, 'registries/atlas'),
+    resolve(base, 'keys/atlas.key'),
+  )
+}
+
+test('design optionally summarizes signed suites and nested exports with only catalog and plan', async (t) => {
+  const { base, root, local, api, design } = await setup(t)
+  const reviewer = api('reviewer')
+  assert.equal((await reviewer('projects')).canPlanChecks, true)
+  assert.equal((await reviewer('workspace')).canPlanChecks, true)
+  assert.equal((await (await local('workspace')).json()).canPlanChecks, true)
+  const suite = {
+    apiVersion: 'orgkit/behavior-v1',
+    cases: [{ id: 'private-vector', inputs: {}, expected: { $fixture: 'count' } }],
+  }
+  const count = { type: 'integer', minimum: 0 }
+  const tickets = 'atlas/queue@1.0.0'
+  await addPackage(base, {
+    kind: 'Capability',
+    name: 'atlas/queue',
+    schema: count,
+    actions: { close: { description: 'Close ticket', input: count, output: count, effect: 'write' } },
+    metadata: { 'orgkit.behavior': suite },
+  })
+  await addPackage(base, {
+    kind: 'Component',
+    name: 'atlas/desk',
+    provider: 'atlas/tasks',
+    provides: { tickets, archive: tickets },
+  })
+  await addPackage(base, {
+    kind: 'Blueprint',
+    name: 'atlas/team',
+    nodes: { desk: { use: 'atlas/desk@1.0.0' } },
+    provides: { queue: tickets },
+    exports: { queue: 'desk.tickets' },
+  })
+  const draft = {
+    ...root,
+    nodes: { web: { use: 'atlas/team@1.0.0' }, mobile: { use: 'atlas/team@1.0.0' } },
+    workflows: {},
+    provides: { zulu: tickets, alpha: tickets },
+    exports: { zulu: 'web.queue', alpha: 'mobile.queue' },
+  }
+  const plain = await design(draft)
+  assert.equal(Object.hasOwn(plain, 'checklist'), false)
+  assert.deepEqual(await design(draft, false), plain)
+  const result = await design(draft, true)
+  assert.deepEqual(await reviewer('design', { root: draft, includeChecks: true }), result)
+  const { checklist, ...rest } = result
+  assert.deepEqual(rest, plain)
+  const row = {
+    component: 'atlas/desk@1.0.0',
+    provider: 'atlas/tasks',
+    contract: tickets,
+    instances: ['mobile/desk', 'web/desk'],
+    suite: digest(suite),
+    caseCount: 1,
+    fixtures: ['count'],
+    readActions: [],
+    writeActions: ['close'],
+    status: 'pending',
+  }
+  assert.deepEqual(checklist, {
+    scope: 'evidence-checklist',
+    blueprint: sha(pretty(plain.manifest)),
+    resources: 2,
+    expected: 2,
+    matched: 0,
+    complete: false,
+    executed: false,
+    untestable: [],
+    outputs: [
+      { ...row, port: 'archive', exports: [] },
+      { ...row, port: 'tickets', exports: ['alpha', 'zulu'] },
+    ],
+  })
+})
+
+test('oversized checklists leave the entire design available without a partial checklist', async (t) => {
+  const { base, root, design } = await setup(t)
+  const nodes = {}
+  for (const [key, count] of [
+    ['one', 100],
+    ['two', 100],
+    ['three', 57],
+  ]) {
+    await addPackage(base, {
+      kind: 'Component',
+      name: 'atlas/' + key,
+      provider: 'atlas/directory',
+      provides: Object.fromEntries(Array.from({ length: count }, (_, i) => ['out' + i, contacts])),
+    })
+    nodes[key] = { use: 'atlas/' + key + '@1.0.0' }
+  }
+  const draft = {
+    ...root,
+    nodes,
+    workflows: {},
+    provides: { contacts },
+    exports: { contacts: 'one.out0' },
+  }
+  const plain = await design(draft)
+  assert.deepEqual(await design(draft, true), { ...plain, checklist: { unavailable: true } })
+})
 
 test('Studio and Hub pin a nested workflow with required parameters and no provider grants', async (t) => {
   const { base, state, policy, root, local, author, design } = await setup(t)
@@ -144,8 +255,14 @@ test('Studio and Hub pin a nested workflow with required parameters and no provi
 test('design requires both permissions, a strict POST and currently approved signed dependencies', async (t) => {
   const { api, root, author, local, url, design, policy } = await setup(t)
   assert.equal((await api('reader')('workspace')).canDesign, false)
-  for (const role of ['reader', 'planner'])
+  assert.equal((await api('reader')('workspace')).canPlanChecks, false)
+  for (const role of ['reader', 'planner']) {
     await assert.rejects(api(role)('design', { root }), /HTTP 403|permission required/i)
+    await assert.rejects(
+      api(role)('design', { root, includeChecks: true }),
+      /HTTP 403|permission required/i,
+    )
+  }
   await assert.rejects(author('design'), /405/)
   assert.equal((await fetch(url + '/v1/projects/sales/design', { method: 'POST' })).status, 401)
   assert.equal((await local('design', { root }, 'https://other.example.org')).status, 403)
@@ -157,6 +274,19 @@ test('design requires both permissions, a strict POST and currently approved sig
     assert.equal((await result.json()).manifest, undefined)
   }
   await reject({})
+  for (const includeChecks of [null, 1, 'true', [], { checks: policy }])
+    await reject({ root, includeChecks })
+  for (const key of [
+    'policy',
+    'releases',
+    'checks',
+    'harness',
+    'fixtures',
+    'publicKey',
+    'evidence',
+    'review',
+  ])
+    await reject({ root, includeChecks: true, [key]: policy })
   for (const extra of [
     { inputs: {} },
     { lock: {} },
@@ -178,6 +308,7 @@ test('design requires both permissions, a strict POST and currently approved sig
   await write(policy, config)
   await reject({ root })
   await reject({ root: manifest })
+  await reject({ root: manifest, includeChecks: true })
 })
 
 test('design ignores deployment preferences and cannot authorize workflow actions or routes', async (t) => {
@@ -208,6 +339,8 @@ test('design ignores deployment preferences and cannot authorize workflow action
   const latest = await design(single)
   assert.equal(latest.manifest.metadata['orgkit.dependencies'].selections[crm].version, '1.2.0')
   const workflow = await design(root)
+  const checked = await design(root, true)
+  assert.equal(checked.checklist.executed, false)
   await assert.rejects(author('plan', { root }), /Workflow route denied/)
   const config = await read(policy)
   config.providers['north/tasks'].actions = []
@@ -217,6 +350,7 @@ test('design ignores deployment preferences and cannot authorize workflow action
   config.providers['north/tasks'].sha256 = sha(code)
   await write(policy, config)
   assert.deepEqual(await design(root), workflow)
+  assert.deepEqual(await design(root, true), checked)
   await assert.rejects(readFile(marker), { code: 'ENOENT' })
   assert.deepEqual(await read(policy), config)
   await assert.rejects(author('prepare', { root }), /Provider action denied/)

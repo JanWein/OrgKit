@@ -100,6 +100,54 @@
   color: #675423;
   background: #fffaef;
 }
+.shipping .behavior-checks {
+  margin-top: 14px;
+  color: inherit;
+  background: #f6f7fb;
+}
+.behavior-checks h4 {
+  margin: 0;
+}
+.behavior-checks p {
+  margin: 6px 0;
+  color: #545768;
+}
+.behavior-checks .check-counts {
+  font-weight: 600;
+  color: #484362;
+}
+.behavior-checks .check-output {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.check-output summary {
+  padding: 8px 0;
+  color: #5238be;
+}
+.check-output summary span {
+  display: block;
+  color: #545768;
+  font-size: 12px;
+}
+.check-output dl {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0 0 10px;
+}
+.check-output dt {
+  color: #545768;
+}
+.check-output dd {
+  margin: 0;
+}
+.behavior-checks .secondary {
+  margin-top: 4px;
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  white-space: normal;
+}
 .shipping pre {
   max-height: 230px;
   overflow: auto;

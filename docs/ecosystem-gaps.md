@@ -226,9 +226,15 @@ Two [Hub tests](../tests/activation-hub.test.js) exposed gaps. An interrupted fi
 
 In the [controlled Windows trial](acceptance.md#runtime-1200) the Studio operator saw two direct reads and two workflow writes. Deployment and two delivery decisions produced one ticket and one message for the tested commit. The automated variant refused a changed grant across a restart. One earlier attempt reported an unspecific Git failure. Two repeat runs and 15 separate Git reads passed. The cause remains open. All identities and services in this trial have one administrator.
 
-## Next evidence after 1.20
+## Iteration 34 · Show recipients which output checks are missing
 
-The recipient still assembles the behavior check list from operator-approved documents. Evaluate deriving a reviewable checklist from the selected contracts and exports, including missing reviewers, repeated instances and absent suites. Keep reviewer identity and approval outside publisher control. The read-only proofs do not cover a workflow's write behavior. Verify that independently. Improve diagnostics for transient Git failures without exposing a checkout path.
+The [checklist](plan-checks.md) follows aliases to physical ports and includes internal outputs. Studio and the optional agent view describe requirements. The offline CLI verifies the recipient's files with the same verifier as installation. A repeated component version can share a proof across instances. A distinct output or release cannot. [Decision 0023](decisions/0023-evidence-checklist.md) explains the trust boundary.
+
+The [Windows exercises](acceptance.md#runtime-1210) advanced from zero to two to three verified Git project outputs. A controlled restart retained a waiting notice and the two approvals led to one ticket and one message. The two OpenAPI readers shared a contract and required separate reports. Studio exported the unchanged design and a template with two distinct export names. Gitea and Nextcloud responses were simulated. Test roles and keys had one administrator. The Git exercise now distinguishes a missing executable, timeout and unsuccessful setup, and observes HEAD separately on later failures. This does not explain the earlier intermittent failure.
+
+## Next evidence after 1.21
+
+The list still requires an operator to locate an appropriate test harness, verify its scope and collect approved files. Evaluate a portable way for authors to share workflow-free harnesses and named fixture requirements without embedding paths, credentials or reviewer trust. Check that recipients can replay them with different local test values. The observation of an output cannot establish write idempotency, external delivery or configuration equivalence across instances. Test these separately.
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

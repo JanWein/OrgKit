@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, PackageCheck } from 'lucide-react'
+import BehaviorChecks from './checklist'
 import { api, download } from './model'
 import './prepare.css'
 
-function DesignReview({ release }) {
+function DesignReview({ release, canPlanChecks }) {
   const { parameters, resources, workflows } = release
   return (
     <div className="design-review">
@@ -65,11 +66,20 @@ function DesignReview({ release }) {
           </div>
         </div>
       ))}
+      {canPlanChecks === true && <BehaviorChecks checklist={release.checklist} />}
     </div>
   )
 }
 
-export default function Prepare({ root, inputs, upgrade, close, canDesign, startWithDesign }) {
+export default function Prepare({
+  root,
+  inputs,
+  upgrade,
+  close,
+  canDesign,
+  canPlanChecks,
+  startWithDesign,
+}) {
   const [design, setDesign] = useState(canDesign && startWithDesign)
   const [name, setName] = useState(root.name)
   const [version, setVersion] = useState(root.version)
@@ -88,7 +98,10 @@ export default function Prepare({ root, inputs, upgrade, close, canDesign, start
     try {
       const copy = { ...root, name, version }
       if (design) {
-        const result = await api('design', { root: copy })
+        const result = await api(
+          'design',
+          canPlanChecks === true ? { root: copy, includeChecks: true } : { root: copy },
+        )
         if (result.scope !== 'design' || result.published !== false)
           throw new Error('Expected an unpublished design review.')
         setRelease(result)
@@ -178,7 +191,7 @@ export default function Prepare({ root, inputs, upgrade, close, canDesign, start
           {release.dependencies} dependency {release.dependencies === 1 ? 'request' : 'requests'} pinned
           by version, digest and signer. Consumers supply their own connections and grants.
         </p>
-        {design && <DesignReview release={release} />}
+        {design && <DesignReview release={release} canPlanChecks={canPlanChecks} />}
         {release.inspect.length > 0 && (
           <section>
             <b>Check these values before sharing</b>

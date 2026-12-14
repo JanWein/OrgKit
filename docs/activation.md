@@ -1,6 +1,6 @@
 # Review the permissions of an installed blueprint
 
-[Deutsch](aktivierung.md) · [Install adapters](install-blueprint.md) · [Hub configuration](hub.md) · [Specification](spec.md#activation-review)
+[Deutsch](aktivierung.md) · [Plan checks](plan-checks.md) · [Install adapters](install-blueprint.md) · [Hub configuration](hub.md) · [Specification](spec.md#activation-review)
 
 The blueprint describes a workflow. The recipient chooses the code, credentials, destinations and actions that may implement it. Use `review-activation` to compare those choices with an approved installation before giving a Hub project access.
 

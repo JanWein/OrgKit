@@ -99,7 +99,7 @@ export async function browserDesign(base, page, click, shots) {
     }
     await page.setViewportSize({ width: 1440, height: 900 })
   }
-  async function review(version) {
+  async function review(version, includeChecks = true) {
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/design')),
       click('Review design'),
@@ -108,7 +108,9 @@ export async function browserDesign(base, page, click, shots) {
     const request = response.request()
     assert.equal(request.method(), 'POST')
     assert.ok(!(await request.allHeaders()).authorization)
-    assert.deepEqual(request.postDataJSON(), { root: { ...draft, version } })
+    const body = { root: { ...draft, version } }
+    if (includeChecks) body.includeChecks = true
+    assert.deepEqual(request.postDataJSON(), body)
     const result = await response.json()
     assert.equal(result.scope, 'design')
     assert.equal(result.published, false)
@@ -122,7 +124,24 @@ export async function browserDesign(base, page, click, shots) {
     const text = await dialog.innerText()
     for (const { provider } of result.resources) assert.ok(text.includes(provider), provider)
     for (const { on, invoke } of result.workflows) assert.ok(text.includes(on + ' → ' + invoke), invoke)
-    assert.ok((await dialog.locator('code').textContent()).endsWith(result.review))
+    const section = dialog.getByRole('region', { name: 'Behavior checks' })
+    const template = button('Download checks template')
+    if (includeChecks) {
+      // These signed contracts have no test suites. Their pinned release is still exportable.
+      assert.equal(result.checklist.outputs.length, 4)
+      assert.ok(result.checklist.outputs.every((output) => output.status === 'missing-suite'))
+      assert.equal(
+        await section.locator('.check-output summary').filter({ hasText: 'Missing suite' }).count(),
+        4,
+      )
+      assert.ok(await template.isDisabled())
+    } else {
+      assert.ok(!Object.hasOwn(result, 'checklist'))
+      assert.equal(await section.count(), 0)
+      assert.equal(await template.count(), 0)
+    }
+    const publish = dialog.locator('code').filter({ hasText: 'orgkit publish' })
+    assert.ok((await publish.textContent()).endsWith(result.review))
     assert.ok(!(await confirm.isChecked()))
     assert.ok(await button('Download release').isDisabled())
     await fits()
@@ -205,6 +224,16 @@ export async function browserDesign(base, page, click, shots) {
     }
     const configured = { ...before, providers: { 'north/local': grant } }
     await write(policy, configured)
+    // An older server advertises design review without the optional checks extension.
+    await page.route(
+      url + '/api/workspace',
+      async (route) => {
+        const workspace = await (await route.fetch()).json()
+        delete workspace.canPlanChecks
+        await route.fulfill({ json: workspace })
+      },
+      { times: 1 },
+    )
     await open(false)
     await page.getByText('Review issue').waitFor()
     await click(draft.title)
@@ -224,7 +253,7 @@ export async function browserDesign(base, page, click, shots) {
     assert.ok(await design.isChecked())
     assert.equal(await dialog.getByLabel('Release version').inputValue(), draft.version)
     await fits()
-    assert.equal((await review(draft.version)).review, first.review)
+    assert.equal((await review(draft.version, false)).review, first.review)
     await click('Close')
     assert.deepEqual(await read(policy), configured)
     assert.equal(existsSync(state), false)

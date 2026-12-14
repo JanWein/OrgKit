@@ -6,6 +6,8 @@ To check a component and its adapter before installing either, use [Releases v1]
 
 For writes, repeat deliveries and expected refusals in a generated Node.js or Python project, use [Adapter Checks](../examples/adapter-checks/README.md). This separate tool runs an explicitly approved suite in fresh local storage and can compare a signed result with registry bytes. The two test formats have different scopes. An adapter report cannot substitute for capability evidence or authorize deployment.
 
+To find all required suites for an existing blueprint, use [the behavior checklist](plan-checks.md). The recipient can verify the reports one at a time before installing any code.
+
 ## Author a suite
 
 See [revision](../examples/exchange/vocab/revision.json), [journal](../examples/exchange/vocab/history.json) and the [schema](../spec/behavior.schema.json). Add `orgkit.behavior` to a **new release** of a capability's `metadata`. Keep expectations small and use synthetic, non-secret test fixtures. An example for the Git revision contract follows.

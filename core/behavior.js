@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createPrivateKey, createPublicKey } from 'node:crypto'
@@ -11,26 +12,11 @@ import { verifyPlan } from './conformance.js'
 import { conform, validateManifest } from './schema.js'
 import { harnessGraph } from './closure.js'
 import { releaseBindings } from './release-bindings.js'
+import { id, behaviorSchema, readSuite, transformFixtures } from './behavior-suite.js'
+import { bounded } from './http.js'
 
-const id = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
-const value = z.json()
-const vector = z.strictObject({
-  id,
-  inputs: z.record(id, value),
-  expected: value,
-  reads: z
-    .array(z.strictObject({ action: id, input: value, expected: value }))
-    .max(8)
-    .optional(),
-  events: z
-    .array(z.strictObject({ event: id, data: value }))
-    .max(100)
-    .optional(),
-})
-export const behaviorSchema = z.strictObject({
-  apiVersion: z.literal('orgkit/behavior-v1'),
-  cases: z.array(vector).min(1).max(16),
-})
+export { behaviorSchema }
+
 const hex = z.string().regex(/^[0-9a-f]{64}$/)
 const date = z.iso.datetime()
 const kind = 'https://in-toto.io/Statement/v1'
@@ -94,18 +80,11 @@ export const releaseStatementSchema = statementSchema.extend({
   }),
 })
 const header = { alg: 'Ed25519', typ: 'application/vnd.in-toto+json' }
-function substitute(v, fixtures) {
-  if (Array.isArray(v)) return v.map((x) => substitute(x, fixtures))
-  if (!v || typeof v !== 'object') return v
-  if (Object.hasOwn(v, '$fixture')) {
-    const name = v.$fixture
-    ensure(
-      Object.keys(v).length === 1 && typeof name === 'string' && Object.hasOwn(fixtures, name),
-      'Missing or invalid fixture',
-    )
+function substitute(value, fixtures) {
+  return transformFixtures(value, (name) => {
+    ensure(Object.hasOwn(fixtures, name), 'Missing or invalid fixture')
     return fixtures[name]
-  }
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, substitute(x, fixtures)]))
+  })
 }
 
 // A catalog review has no installed providers. The case locks belong to the
@@ -121,17 +100,13 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
   const cap = catalog.packages.get(contract)?.manifest
   ensure(cap?.kind === 'Capability', 'Choose an exact contract exported by the test blueprint')
   const spec = cap.metadata?.['orgkit.behavior']
-  ensure(spec && Buffer.byteLength(JSON.stringify(spec)) <= 65536, 'Missing or oversized behavior suite')
-  const suite = behaviorSchema.parse(spec)
+  const suite = readSuite(spec)
   let graph, bindings, target
   if (releases !== undefined)
     ensure(validateManifest(root).kind === 'Blueprint', 'Expected a test blueprint')
   const cases = [],
-    subjects = new Map(),
-    seen = new Set()
+    subjects = new Map()
   for (const item of suite.cases) {
-    ensure(!seen.has(item.id), 'Duplicate case ID')
-    seen.add(item.id)
     const inputs = substitute(item.inputs, fixtures)
     const expected = substitute(item.expected, fixtures)
     conform(cap.schema, expected, 'Expected port value')
@@ -418,7 +393,7 @@ async function verifyEvidence(envelope, keyFile, options, catalog) {
   const catalogOnly = options.catalogOnly === true
   ensure(release || (!catalogOnly && options.reviewer === undefined), 'Supply explicit adapter releases')
   envelopeSchema.parse(envelope)
-  const publicKey = await readFile(keyFile)
+  const publicKey = release ? await bounded(createReadStream(keyFile), 4096) : await readFile(keyFile)
   const verifier = release ? publicFingerprint(publicKey) : undefined
   const key = createPublicKey(publicKey)
   if (release) {

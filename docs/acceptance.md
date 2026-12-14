@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.21.0
+
+Follow [the checklist guide](plan-checks.md) or [die deutsche Anleitung](pruefliste.md). With Node.js 24 and Git, run `node qualification/install-blueprint.mjs`. Require `matchedChecks` of `[0,2,3]`, six cases, one ticket, one notice, two duplicate deliveries suppressed and no execution at the recipient. Add `--operate` to repeat with the receiving Hub and its restart exercise below. A separate Git HEAD observation on failure is diagnostic only.
+
+Run `node qualification/plan-checks.mjs`. Require two distinct outputs, `matched` of `[0,1,2]`, rejection of a changed proof and an incomplete installation, and no recipient execution. The test host compares both regenerated OpenAPI reader bundles with their signed files and exercises them against simulated loopback responses. The examples share one administrator.
+
+Run `node --test tests/checklist.test.js tests/plan-checks-cli.test.js tests/design-api.test.js tests/mcp-design.test.js tests/install-blueprint-checks.test.js`. Cover distinct versions, internal ports, aliases, signature and fixture checks, incomplete sets, size limits, read-only design, older servers and agent output filtering. With Studio built, `npm run test:ui` also checks downloads on narrow screens, a disabled template for missing suites and an unchanged release digest.
+
 ## Runtime 1.20.0
 
 Follow [the Studio exercise](activation.md#try-it-in-studio) with Node.js 24 and Git. Confirm that two reads are direct and two writes require workflow approval for the demo operator. Compare the ticket and message with the same commit in the private file. Rejecting the deployment should leave both absent. End the session and verify that the access file is gone.

@@ -66,9 +66,11 @@ node bin/orgkit.js studio project/blueprint.json --policy in/policy.json
 2. Verify **Publisher and name** and **Release version**, then choose **Review design**. Check **Required inputs**, expand **Ports and bindings** under each resource, review **Workflows** and open **Inspect complete release JSON**.
 3. After checking the contents, select **I checked the release for confidential data.** and choose **Download release**. Sign the reviewed file separately.
 
+From 1.21, **Behavior checks** lists the tests each output requires. A missing suite disables **Download checks template**. You can still download the reviewed release. Complete the [template](plan-checks.md) locally with operator-approved files and reviewer pins.
+
 The project menu's **Prepare release** always starts with **Deployment plan**. Choose **Design only** explicitly for a catalog review. In a configured workspace, **Review issue → Prepare design only** is also available when a deployment plan fails. A failed deployment check still requires attention before execution.
 
-On the [Hub](hub.md#http-and-cli), use `POST /v1/projects/{project}/design` with both `catalog` and `plan`. Local Studio accepts same-origin JSON at `POST /api/design`. Both accept exactly one field, `root`, containing the blueprint object. Extra fields such as `inputs`, `lock`, `upgrade` and `propose` are rejected.
+On the [Hub](hub.md#http-and-cli), use `POST /v1/projects/{project}/design` with both `catalog` and `plan`. Local Studio accepts same-origin JSON at `POST /api/design`. Both require `root` containing the blueprint object. On a server advertising `canPlanChecks: true`, add `includeChecks: true` to receive the optional [checklist](spec.md#behavior-checklist). Extra fields such as `inputs`, `lock`, `upgrade` and `propose` are rejected.
 
 The following commands assume a separate Hub project named `engineering` with the same dependencies in its approved catalog. Use a fresh request file and supply the project's bearer token through `ORGKIT_TOKEN`.
 

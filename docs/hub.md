@@ -106,6 +106,8 @@ New `init-stack` and `team` examples enable `"protectDeliveries": true` on the g
 
 `workspace.canDesign` indicates that the caller has both `catalog` and `plan`. For a project with these permissions, no provider grants, no prior revision and no pause, the Hub also returns `authoring: true`. Studio shows **Design only**, skips automatic deployment planning and offers **Prepare design → Review design**. The project menu's **Prepare release** still defaults to **Deployment plan**. Selecting **Design only** there requests an explicit [catalog review](design.md#use-studio-or-an-api). Its signing digest cannot authorize `apply`.
 
+When the workspace advertises `canPlanChecks: true`, Studio requests `includeChecks: true` in the same design call. This adds a [static checklist](spec.md#behavior-checklist). The Hub never receives the operator's proof file paths through this option.
+
 ### Call the Hub from the CLI
 
 With the relevant access token in `ORGKIT_TOKEN`, try
@@ -129,7 +131,7 @@ The bridge advertises [tools](https://modelcontextprotocol.io/specification/2025
 
 When `GET /v1/projects` advertises `canReviewUpdate: true`, [`orgkit_review_update`](updates.md#client-contract) accepts the same request as `reviewupdate` with both `catalog` and `plan`. It returns structural differences. If `canPinUpdate` is also true, `pin: true` adds the count `pinnedDependencies`. Review digests, signing keys and package hashes stay outside the tool result. Operators can match a pinned blueprint to the `blueprintSha256` shown on the deployment plan and proposal using [the full clients](updates.md#hand-a-pinned-blueprint-to-an-operator).
 
-When `GET /v1/projects` advertises `canDesign: true`, an identity with `catalog` and `plan` can use the read-only [`orgkit_design`](design.md#use-studio-or-an-api) tool to inspect a draft's parameters, resources, bindings and workflows. The manifest and signing digest stay outside the tool response.
+When `GET /v1/projects` advertises `canDesign: true`, an identity with `catalog` and `plan` can use the read-only [`orgkit_design`](design.md#use-studio-or-an-api) tool to inspect a draft's parameters, resources, bindings and workflows. The manifest and signing digest stay outside the tool response. With `canPlanChecks: true`, the tool also accepts `includeChecks: true` to list static requirements. This view omits fixture names and suite digests, and cannot verify evidence.
 
 With `history`, the read-only `orgkit_recovery` tool accepts no arguments and returns `paused`, `latestRevision` and the recovery summary or `null`. Use the [Hub recovery procedure](recovery.md) to review and authorize an interrupted deployment.
 

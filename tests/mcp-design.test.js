@@ -28,8 +28,8 @@ async function connect(url, token) {
   return client
 }
 
-async function check(client, root, expected) {
-  const result = await call(client, { root })
+async function check(client, root, expected, includeChecks = false) {
+  const result = await call(client, includeChecks ? { root, includeChecks } : { root })
   assert.deepEqual(result.structuredContent, expected)
   assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
 }
@@ -53,27 +53,48 @@ test('MCP checks a parameterized design through a real Hub without any execution
     root.metadata = { 'private-note': 'Local operator context' }
     const direct = await team.agent('design', { root })
     assert.ok(direct.manifest && direct.review)
+    assert(!Object.hasOwn(direct, 'checklist'))
     assert.equal(direct.resources.length, 5)
     assert.equal(direct.workflows[0].approval, true)
     assert.deepEqual(direct.parameters, ['limit'])
+    const { checklist } = await team.agent('design', { root, includeChecks: true })
+    assert.equal(checklist.complete, false)
+    assert.equal(checklist.executed, false)
+    assert.equal(checklist.matched, 0)
+    assert.deepEqual(checklist.outputs.flatMap((r) => r.exports).sort(), ['drafts', 'file'])
     client = await connect(team.url, process.env[team.keys.agent])
     const tool = await listed(client)
     assert.equal(tool.annotations.readOnlyHint, true)
     assert.deepEqual(tool.inputSchema.required, ['root'])
     assert.equal(tool.inputSchema.additionalProperties, false)
-    assert.ok(tool.outputSchema)
+    assert.equal(tool.inputSchema.properties.includeChecks.const, true)
+    assert.ok(tool.outputSchema.properties.checklist)
     const requests = []
     team.server.on('request', (req) => requests.push(req.method + ' ' + req.url))
     const { dependencies, parameters, resources, workflows } = direct
-    await check(client, root, {
+    const expected = {
       scope: 'design',
       published: false,
       dependencies,
       parameters,
       resources,
       workflows,
-    })
-    assert.deepEqual(requests, [projects, design])
+    }
+    await check(client, root, expected)
+    const { blueprint, outputs, ...summary } = checklist
+    await check(
+      client,
+      root,
+      {
+        ...expected,
+        checklist: {
+          ...summary,
+          outputs: outputs.map(({ suite, fixtures, ...row }) => row),
+        },
+      },
+      true,
+    )
+    assert.deepEqual(requests, [projects, design, projects, design])
     assert.deepEqual(await team.owner('proposals'), [])
     assert.deepEqual((await team.owner('history')).revisions, [])
     assert.deepEqual((await read(policy)).providers, {})
@@ -140,7 +161,9 @@ test('MCP filters nested design fields and never falls back to planning or actio
   try {
     client = await connect('http://127.0.0.1:' + server.address().port, token)
     const root = { kind: 'Blueprint' }
-    assert.ok(await listed(client))
+    const legacy = await listed(client)
+    assert.equal(legacy.inputSchema.properties.includeChecks, undefined)
+    assert.equal(legacy.outputSchema.properties.checklist, undefined)
     requests.length = 0
     await check(client, root, expected)
     assert.deepEqual(body, { root })
@@ -157,6 +180,125 @@ test('MCP filters nested design fields and never falls back to planning or actio
       await denied({ root, [extra]: token })
     await denied({})
     await denied({ root: [] })
+    const withChecks = { root, includeChecks: true }
+    await denied(withChecks)
+    account.canPlanChecks = true
+    assert.ok((await listed(client)).inputSchema.properties.includeChecks)
+    for (const includeChecks of [false, null, {}, 1, 'true']) await denied({ root, includeChecks })
+    await denied({ ...withChecks, review: token })
+    await denied({ ...withChecks, root: { ...root, title: 'a'.repeat(1024 * 1024) } })
+    await denied(withChecks, true)
+    const row = {
+      component: 'notice/team@1.0.0',
+      provider: resource.provider,
+      port: 'queue',
+      contract,
+      instances: [resource.id],
+      exports: [],
+      caseCount: 1,
+      readActions: ['recent'],
+      writeActions: ['post'],
+      status: 'pending',
+    }
+    const checklist = {
+      scope: 'evidence-checklist',
+      resources: 1,
+      expected: 1,
+      matched: 0,
+      complete: false,
+      executed: false,
+      untestable: [],
+      outputs: [row],
+    }
+    reply.checklist = {
+      ...checklist,
+      blueprint: token,
+      outputs: [
+        { ...row, suite: token, reviewer: token, adapter: token, review: token, fixtures: [token] },
+      ],
+    }
+    await check(client, root, expected)
+    assert.deepEqual(body, { root })
+    requests.length = 0
+    await check(client, root, { ...expected, checklist }, true)
+    assert.deepEqual(body, withChecks)
+    assert.deepEqual(requests, [projects, design])
+    const shared = { ...resource, id: 'mirror/team' }
+    const setup = { ...resource, id: 'setup', package: 'notice/setup', provides: {} }
+    reply.resources.push(shared, setup)
+    reply.checklist = {
+      ...checklist,
+      resources: 3,
+      untestable: ['notice/setup@1.0.0'],
+      outputs: [
+        {
+          ...row,
+          instances: [shared.id, resource.id],
+          caseCount: 0,
+          readActions: [],
+          status: 'invalid-suite',
+        },
+      ],
+    }
+    await check(
+      client,
+      root,
+      { ...expected, resources: [resource, shared, setup], checklist: reply.checklist },
+      true,
+    )
+    // A forged second copy of the exact same release cannot drop a port.
+    reply.resources[1] = { ...shared, provides: {} }
+    const original = reply.checklist
+    reply.checklist = {
+      ...original,
+      untestable: [row.component, 'notice/setup@1.0.0'].sort(),
+      outputs: [{ ...original.outputs[0], instances: [resource.id] }],
+    }
+    await denied(withChecks, true)
+    reply.resources[1] = shared
+    reply.checklist = original
+    reply.checklist.outputs[0].instances = [resource.id]
+    await denied(withChecks, true)
+    reply.resources.length = 1
+    reply.checklist = { unavailable: true }
+    await check(client, root, { ...expected, checklist: { unavailable: true } }, true)
+    for (const invalid of [
+      { unavailable: true },
+      { executed: true },
+      { complete: true },
+      { matched: 1 },
+      { resources: 0 },
+      { expected: 0 },
+      { outputs: [] },
+      { outputs: [row, row], expected: 2 },
+      { untestable: [row.component] },
+      { outputs: Array(257).fill(row) },
+    ]) {
+      reply.checklist = { ...checklist, ...invalid }
+      await denied(withChecks, true)
+    }
+    for (const invalid of [
+      { status: 'verified' },
+      { status: 'missing-suite' },
+      { caseCount: 17 },
+      { provider: 'unrelated/log' },
+      { component: 'notice/team@2.0.0' },
+      { port: 'other' },
+      { contract: 'desk/queue@2.0.0' },
+      { instances: ['ops/other'] },
+      { instances: [resource.id, resource.id] },
+      { exports: ['undeclared'] },
+      { readActions: [token] },
+      { writeActions: ['recent'] },
+    ]) {
+      reply.checklist = { ...checklist, outputs: [{ ...row, ...invalid }] }
+      await denied(withChecks, true)
+    }
+    reply.checklist = checklist
+    await denied({ includeChecks: true, root: { ...root, exports: { queue: 'ops.queue' } } }, true)
+    delete account.canPlanChecks
+    await denied(withChecks)
+    delete reply.checklist
     reply.published = true
     await denied({ root }, true)
     reply.published = false
@@ -180,9 +322,11 @@ test('MCP filters nested design fields and never falls back to planning or actio
     fail = true
     await denied({ root }, true)
     fail = false
+    account.canPlanChecks = true
     for (const allowed of [['plan'], ['catalog']]) {
       scope.permissions = allowed
       await denied({ root })
+      await denied(withChecks)
       assert.equal(await listed(client), undefined)
     }
     scope.permissions = permissions

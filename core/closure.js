@@ -1,3 +1,4 @@
+import { designChecks } from './check-requirements.js'
 import { compatible, validateWorkflowMapping } from './compose.js'
 import { digest, ensure, MAX_BYTES } from './io.js'
 import { dependencies, scopedSelection, pinRelease } from './pins.js'
@@ -126,18 +127,24 @@ export function blueprintClosure(catalog, rootRef) {
 
 export function designBlueprint(catalog, data) {
   ensure(
-    data && Object.hasOwn(data, 'root') && Object.keys(data).length === 1,
-    'Design accepts only a blueprint root',
+    data &&
+      Object.hasOwn(data, 'root') &&
+      Object.keys(data).every(
+        (key) => key === 'root' || (key === 'includeChecks' && typeof data.includeChecks === 'boolean'),
+      ),
+    'Design accepts only a blueprint root and an optional includeChecks boolean',
   )
   const root = validateManifest(data.root)
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
-  const { selections, resources, workflows, parameters } = graph(catalog, root, true)
+  const resolved = graph(catalog, root, true)
+  const release = pinRelease(catalog, root, resolved.selections)
   return {
     scope: 'design',
-    ...pinRelease(catalog, root, selections),
-    resources,
-    workflows,
-    parameters: parameters.review(),
+    ...release,
+    resources: resolved.resources,
+    workflows: resolved.workflows,
+    parameters: resolved.parameters.review(),
+    ...(data.includeChecks === true && { checklist: designChecks(catalog, resolved, release.review) }),
   }
 }
 

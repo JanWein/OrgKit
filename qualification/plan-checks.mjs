@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: MIT
+// Controlled CLI trial. Only the test host executes the two known example
+// readers, against synthetic answers on loopback. The reviewer key is disposable.
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+assert(process.argv.length <= 3, 'Usage: node qualification/plan-checks.mjs [runtime]')
+const runtime = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)))
+const temp = resolve(tmpdir())
+const home = await mkdtemp(join(temp, 'orgkit-checks-'))
+const file = (name) => resolve(home, name)
+const read = async (name) => JSON.parse(await readFile(file(name), 'utf8'))
+const save = (name, data) => writeFile(file(name), JSON.stringify(data), { flag: 'wx', mode: 0o600 })
+const exec = promisify(execFile)
+async function cli(args, expected = 0) {
+  const result = await exec(process.execPath, [join(runtime, 'bin/orgkit.js'), ...args], {
+    cwd: home,
+    windowsHide: true,
+    timeout: 90000,
+    env: {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      HOME: home,
+      TEMP: home,
+      TMP: home,
+      TMPDIR: home,
+      ORGKIT_REVOCATIONS: process.env.ORGKIT_REVOCATIONS && resolve(process.env.ORGKIT_REVOCATIONS),
+    },
+  }).catch((error) => {
+    if (error.killed || error.signal || typeof error.code !== 'number') throw error
+    return error
+  })
+  const refused = expected instanceof RegExp
+  assert.equal(result.code ?? 0, refused ? 1 : expected, args[0] + ' ' + result.stderr)
+  if (refused) {
+    assert.equal(result.stdout, '')
+    return assert.match(result.stderr, expected)
+  }
+  return JSON.parse(result.stdout)
+}
+
+const names = ['gitea', 'nextcloud']
+const paths = { gitea: '/api/v1/version', nextcloud: '/status.php' }
+const versions = { gitea: 'gitea-test-1', nextcloud: 'nextcloud-test-2' }
+const provider = (key) => 'readers/' + key
+const adapter = (key) => provider(key) + '-code@1.0.0'
+const contract = 'inventory/version@1.0.0'
+const root = 'catalog/draft.json'
+const policy = 'catalog/policy.json'
+const releases = 'catalog/bindings.json'
+const catalog = ['--policy', policy, '--releases', releases]
+const plan = ['plan-checks', root, ...catalog]
+const install = (directory) => ['install-blueprint', root, directory, ...catalog]
+
+// Wait for both subprocesses before cleaning up, even on a failed assertion.
+async function both(task) {
+  const results = await Promise.allSettled(names.map(task))
+  for (const result of results) if (result.status === 'rejected') throw result.reason
+  return results.map((r) => r.value)
+}
+
+async function intake() {
+  const sample = join(runtime, 'examples/public-catalog')
+  const { fingerprints, expires } = await read(join(sample, 'fingerprints.json'))
+  const indexes = {}
+  const publishers = {}
+  for (const ns of ['inventory', 'operations', 'readers']) {
+    const location = join(sample, 'sample', ns)
+    indexes[ns] = { file: join(location, 'listing.json') }
+    publishers[ns] = { location, fingerprint: fingerprints[ns], expires }
+  }
+  const adapters = Object.fromEntries(names.map((key) => [provider(key), adapter(key)]))
+  await save('indexes.json', { apiVersion: 'orgkit/indexes-v1', indexes })
+  await save('pins.json', { apiVersion: 'orgkit/intake-v1', publishers, adapters })
+  const args = [
+    'intake',
+    'operations/tools@1.0.0',
+    'catalog',
+    '--indexes',
+    'indexes.json',
+    '--anchors',
+    'pins.json',
+    '--as',
+    'consumer/tools@1.0.0',
+  ]
+  const preview = await cli(args)
+  assert.equal(preview.ready, true)
+  assert.equal(preview.releases.length, 6)
+  assert.equal(preview.resources.length, 2)
+  assert.equal(preview.providerGrantsAdded, 0)
+  await cli([...args, '--review', preview.review])
+  assert.deepEqual((await read(policy)).providers, {})
+}
+
+async function coverage(checks) {
+  const args = [...plan]
+  if (checks.length) {
+    const filename = 'checks-' + checks.length + '.json'
+    await save(filename, { apiVersion: 'orgkit/install-checks-v1', checks })
+    args.push('--checks', filename, '--require-complete')
+  }
+  const report = await cli(args, checks.length === 1 ? 2 : 0)
+  assert.equal(report.scope, 'evidence-checklist')
+  assert.equal(report.executed, false)
+  assert.equal(report.resources, 2)
+  assert.equal(report.expected, 2)
+  assert.equal(report.matched, checks.length)
+  assert.equal(report.complete, checks.length === 2)
+  assert.deepEqual(report.untestable, [])
+  assert.equal(report.outputs.length, 2)
+  for (const key of names) {
+    const row = report.outputs.find((r) => r.provider === provider(key))
+    const claim = checks.find((c) => c.port === key)
+    assert.equal(row.component, provider(key) + '@1.0.0')
+    assert.equal(row.adapter, adapter(key))
+    assert.equal(row.contract, contract)
+    assert.equal(row.port, 'data')
+    assert.deepEqual(row.exports, [key])
+    assert.equal(row.caseCount, 1)
+    assert.deepEqual(row.fixtures, ['reported'])
+    assert.equal(row.status, claim ? 'verified' : 'pending')
+    assert.equal(row.review, claim?.review)
+    assert.equal(row.reviewer, claim?.reviewer)
+  }
+  assert(!existsSync(file('recipient')))
+  return report.matched
+}
+
+async function generate(key) {
+  const src = join(runtime, 'examples/openapi', key)
+  const result = await cli([
+    'openapi',
+    src + '.json',
+    src + '-mapping.json',
+    'fresh-' + key,
+    '--policy',
+    policy,
+  ])
+  assert.equal(result.path, paths[key])
+  assert.deepEqual(result.credentials, [])
+}
+
+async function stage(directory, checks) {
+  const mode = checks ? ['--checks', 'checks-2.json'] : ['--without-evidence']
+  const args = [...install(directory), ...mode]
+  const preview = await cli(args)
+  assert.equal(preview.executed, false)
+  assert.equal(preview.withoutEvidence, !checks)
+  assert.equal(preview.providers.length, 2)
+  if (checks) assert.equal(preview.checks.length, 2)
+  for (const key of names) {
+    const item = preview.providers.find((p) => p.provider === provider(key))
+    assert.equal(item.adapter, adapter(key))
+    assert(item.directory.startsWith(file(directory) + sep))
+    assert.equal(item.entry, 'entry.mjs')
+    // Both readers use the same entry point. Their operation files distinguish them.
+    assert.deepEqual(
+      item.files.map(([name]) => name),
+      ['entry.mjs', 'operation.json'],
+    )
+    for (const [name] of item.files) {
+      const fresh = await readFile(join(home, 'fresh-' + key, 'build', name))
+      assert.deepEqual(await readFile(join(item.directory, name)), fresh)
+    }
+    if (checks) {
+      const proof = checks.find((c) => c.port === key)
+      const claim = preview.checks.find((c) => c.review === proof.review)
+      assert.equal(claim.reviewer, proof.reviewer)
+      assert.equal(claim.component, provider(key) + '@1.0.0')
+      assert.equal(claim.port, 'data')
+      assert.equal(claim.contract, contract)
+    }
+  }
+  const confirmed = await cli([...args, '--review', preview.review])
+  assert.equal(confirmed.executed, false)
+  assert.equal(confirmed.review, preview.review)
+  const installed = await read(confirmed.output)
+  assert.deepEqual(Object.keys(installed.providers).sort(), names.map(provider))
+  for (const item of preview.providers) {
+    const grant = installed.providers[item.provider]
+    assert.equal(resolve(dirname(confirmed.output), grant.file), join(item.directory, item.entry))
+    assert.deepEqual(grant.actions, [])
+    for (const field of ['destination', 'connections', 'secrets', 'secretFiles'])
+      assert.equal(grant[field], undefined)
+  }
+  return installed
+}
+
+async function observe(operator, template) {
+  const counts = { gitea: 0, nextcloud: 0 }
+  const server = createServer((req, res) => {
+    const key = names.find((n) => req.url === paths[n])
+    if (!key || req.method !== 'GET') return res.writeHead(404).end()
+    counts[key]++
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ [key === 'gitea' ? 'version' : 'versionstring']: versions[key] }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    for (const key of names)
+      operator.providers[provider(key)].destination =
+        'http://127.0.0.1:' + server.address().port + paths[key]
+    await save('catalog/test.json', operator)
+    await cli(['keygen', 'reviewer'])
+    const publicKey = 'reviewer.pub'
+    const { fingerprint: reviewer } = await cli(['fingerprint', publicKey])
+    const checks = await both(async (key) => {
+      const item = template.checks.find((c) => c.port === key)
+      for (const field of ['harness', 'fixtures', 'evidence', 'publicKey', 'reviewer', 'review'])
+        assert.equal(item[field], '')
+      const fixtures = key + '-fixtures.json'
+      await save(fixtures, { reported: versions[key] })
+      const request = [root, key, '--input', fixtures, '--releases', releases]
+      const report = await cli([
+        'exercise',
+        ...request,
+        '--policy',
+        'catalog/test.json',
+        '--state',
+        'state-' + key,
+      ])
+      assert.equal(report.predicate.contract, contract)
+      assert.deepEqual(
+        report.predicate.cases.map((c) => c.id),
+        ['reported-version'],
+      )
+      const statement = key + '-statement.json'
+      await save(statement, report)
+      const { review } = await cli(['review-statement', statement, ...request, '--policy', policy])
+      const evidence = key + '-proof.json'
+      await save(
+        evidence,
+        await cli(['endorse', statement, '--key', 'reviewer.key', '--review', review]),
+      )
+      return { ...item, harness: root, fixtures, evidence, publicKey, reviewer, review }
+    })
+    assert(names.every((key) => counts[key] > 0))
+    return checks
+  } finally {
+    server.close()
+    await once(server, 'close')
+  }
+}
+
+async function refusals(checks) {
+  const proof = await read(checks[0].evidence)
+  const bytes = Buffer.from(proof.signature, 'base64url')
+  bytes[0] ^= 1
+  await save('altered.json', { ...proof, signature: bytes.toString('base64url') })
+  await save('invalid.json', {
+    apiVersion: 'orgkit/install-checks-v1',
+    checks: [{ ...checks[0], evidence: 'altered.json' }, checks[1]],
+  })
+  await cli(
+    [...plan, '--checks', 'invalid.json', '--require-complete'],
+    /signature verification failed/i,
+  )
+  await cli([...install('recipient'), '--checks', 'checks-1.json'], /missing behavior checks/i)
+  assert(!existsSync(file('recipient')))
+}
+
+try {
+  await intake()
+  const original = await readFile(file(policy))
+  const matched = [await coverage([])]
+  const template = await cli([...plan, '--template'])
+  assert.equal(template.apiVersion, 'orgkit/install-checks-v1')
+  assert.deepEqual(template.checks.map((c) => c.port).sort(), names)
+  await both(generate)
+  const checks = await observe(await stage('test-host'), template)
+  matched.push(await coverage(checks.slice(0, 1)), await coverage(checks))
+  await refusals(checks)
+  await stage('recipient', checks)
+  assert.deepEqual(await readFile(file(policy)), original)
+  console.log(
+    JSON.stringify({
+      passed: true,
+      controlled: true,
+      responses: 'loopback',
+      exports: names,
+      expected: 2,
+      matched,
+      changedProofRefused: true,
+      incompleteInstallRefused: true,
+      recipientExecuted: false,
+    }),
+  )
+} finally {
+  assert.equal(dirname(home), temp)
+  await rm(home, { recursive: true, force: true, maxRetries: 5 })
+}

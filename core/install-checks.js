@@ -1,5 +1,6 @@
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
+import { requiredOutputs } from './check-requirements.js'
 import { catalogEvidence } from './behavior.js'
 import { adapterMappings } from './intake-sources.js'
 import { checkedDocument, digest, ensure } from './io.js'
@@ -35,20 +36,21 @@ export async function readMappings(path) {
   return result.data
 }
 
-// An in-toto subject alone only proves inclusion in a test. Follow the
-// tested export all the way to its component, including any nested aliases.
 export async function installChecks(path, catalog, graph, releases, bindings) {
+  const { expected, untestable } = requiredOutputs(graph.resources)
+  ensure(!untestable.length, 'Component has no testable outputs: ' + untestable[0])
+  const result = await verifySubmittedChecks(path, catalog, expected, releases, bindings)
+  ensure(!expected.size, 'Missing behavior checks for ' + [...expected.keys()].slice(0, 8).join(', '))
+  return result
+}
+
+// Consume one expected entry per verified proof. A subject alone only proves
+// inclusion in a test. Follow the tested export through its nested aliases.
+export async function verifySubmittedChecks(path, catalog, expected, releases, bindings) {
   const doc = await checkedDocument(path, 'Installation checks')
   const parsed = installChecksSchema.safeParse(doc)
   ensure(parsed.success, 'Invalid installation checks')
   const local = (name) => resolve(dirname(path), name)
-  const expected = new Map()
-  for (const resource of graph.resources) {
-    const ref = resource.package + '@' + resource.version
-    const outputs = Object.entries(resource.provides)
-    ensure(outputs.length, 'Component has no testable outputs: ' + ref)
-    for (const [port, contract] of outputs) expected.set(ref + '#' + port, contract)
-  }
   const checks = []
   for (const item of parsed.data.checks) {
     const root = await checkedDocument(local(item.harness), 'Test harness')
@@ -69,7 +71,10 @@ export async function installChecks(path, catalog, graph, releases, bindings) {
     const key = component + '#' + port
     ensure(expected.has(key), 'Duplicate or unrelated behavior check: ' + key)
     const { contract, completed, suite, cases, adapters } = report.predicate
-    ensure(expected.get(key) === contract, 'Evidence contract differs from the component output')
+    ensure(
+      expected.get(key).contract === contract,
+      'Evidence contract differs from the component output',
+    )
     // A harness may contain test-only fixtures. A provider it has in common
     // with the deployment must use the very same signed release, even if an
     // alternative has identical executable bytes.
@@ -93,6 +98,5 @@ export async function installChecks(path, catalog, graph, releases, bindings) {
       review: report.review,
     })
   }
-  ensure(!expected.size, 'Missing behavior checks for ' + [...expected.keys()].slice(0, 8).join(', '))
   return { checks, checksDigest: digest(doc) }
 }

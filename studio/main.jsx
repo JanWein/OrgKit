@@ -304,6 +304,7 @@ function App({ data }) {
   const [records, setRecords] = useState(data.packages)
   const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
   const [canDesign, setCanDesign] = useState(data.canDesign === true)
+  const [canPlanChecks, setCanPlanChecks] = useState(data.canPlanChecks === true)
   const [canReviewUpdate, setCanReviewUpdate] = useState(data.canReviewUpdate === true)
   const [canPinUpdate, setCanPinUpdate] = useState(data.canPinUpdate === true)
   const [authoring, setAuthoring] = useState(data.authoring === true && data.canDesign === true)
@@ -346,6 +347,7 @@ function App({ data }) {
     const active = await api('workspace')
     setCanDraftAdapter(active.canDraftAdapter)
     setCanDesign(active.canDesign === true)
+    setCanPlanChecks(active.canPlanChecks === true)
     setCanReviewUpdate(active.canReviewUpdate === true)
     setCanPinUpdate(active.canPinUpdate === true)
     setAuthoring(active.authoring === true && active.canDesign === true)
@@ -862,7 +864,7 @@ function App({ data }) {
             }
           >
             <Prepare
-              {...{ root, inputs, upgrade, close, canDesign }}
+              {...{ root, inputs, upgrade, close, canDesign, canPlanChecks }}
               startWithDesign={modal === 'design'}
             />
           </React.Suspense>

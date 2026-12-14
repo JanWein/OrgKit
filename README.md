@@ -2,11 +2,13 @@
 
 OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects versioned components through named capability contracts. The same blueprint can be published and used inside another one. Contributors host signed packages in their own directories or web registries. Operators decide which publishers and executable adapters to trust.
 
-**[1.20.0](https://github.com/JanWein/OrgKit/releases/tag/v1.20.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
+**[1.21.0](https://github.com/JanWein/OrgKit/releases/tag/v1.21.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
 
-**Portable installation** · [Download OrgKit with prebuilt Studio](https://github.com/JanWein/OrgKit/releases/download/v1.20.0/orgkit-runtime-1.20.0.zip). [Verify the ZIP and open it](START.md) with Node.js 24. With Git installed, run `node examples/it-kit/studio.mjs --example` from the extracted directory. Follow a commit into a ticket and a team message, or make both approval decisions yourself in a fresh project. The demo uses local services and disposable data.
+**Portable installation** · [Download OrgKit with prebuilt Studio](https://github.com/JanWein/OrgKit/releases/download/v1.21.0/orgkit-runtime-1.21.0.zip). [Verify the ZIP and open it](START.md) with Node.js 24. With Git installed, run `node examples/it-kit/studio.mjs --example` from the extracted directory. Follow a commit into a ticket and a team message, or make both approval decisions yourself in a fresh project. The demo uses local services and disposable data.
 
-**New in 1.20** · [Check what each adapter can do](docs/activation.md). Run `node qualification/install-blueprint.mjs --studio` with Node.js 24 and Git. Inspect the proposal for a Git reader, ticket tracker and team log. Approve the deployment, then decide separately whether to open the ticket and post the message. [Deutsche Anleitung](docs/aktivierung.md).
+**New in 1.21** · [Find missing behavior checks](docs/plan-checks.md) before installation. Studio lists the tests required by each component output. Try `node qualification/plan-checks.mjs` to verify signed reports for two OpenAPI readers using simulated Gitea and Nextcloud responses. [Deutsche Anleitung](docs/pruefliste.md).
+
+**Review permissions** · [Check what each adapter can do](docs/activation.md). Run `node qualification/install-blueprint.mjs --studio` with Node.js 24 and Git. Inspect the proposal for a Git reader, ticket tracker and team log. Approve the deployment, then decide separately whether to open the ticket and post the message. [Deutsche Anleitung](docs/aktivierung.md).
 
 **Install a blueprint** · [Review all adapters together](docs/install-blueprint.md). A ticket tracker and team log can share one provider. Check every component output against a signed report before staging. Try `node qualification/install-blueprint.mjs --operate` to test a permissions change and recover a pending notice across a Hub restart. [Deutsche Anleitung](docs/installation.md).
 
@@ -75,7 +77,7 @@ Run `node examples/it-kit/try.mjs` after `npm ci` to [combine Git, tickets, a te
 Install Node.js 22.13 or newer, npm and Git. The local demo runs on loopback with an isolated Git repository and SQLite. A second operator approves changes and reviews each outgoing action. Nothing is posted to an external service by default.
 
 ```sh
-git clone --branch v1.20.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.21.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm run projects
@@ -85,13 +87,13 @@ Open [127.0.0.1:4344](http://127.0.0.1:4344). Use the temporary planner and oper
 
 ![Project components in the visual builder](docs/projects.png)
 
-See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.20.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.20.0) with the matching tag.
+See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.21.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.21.0) with the matching tag.
 
 ```sh
-gh attestation verify orgkit-runtime-1.20.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.20.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit-1.20.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.20.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit-interop.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.20.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.20.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-runtime-1.21.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.21.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-1.21.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.21.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-interop.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.21.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.21.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
 ## Run Studio
@@ -99,7 +101,7 @@ gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/ta
 Use Node.js 22.13 or later with npm. The example uses [Node's SQLite module](https://nodejs.org/api/sqlite.html). Some Node releases print an experimental feature warning.
 
 ```sh
-git clone --branch v1.20.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.21.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm start

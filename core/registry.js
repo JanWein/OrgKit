@@ -207,7 +207,7 @@ export async function installationCatalog(policyPath, offline = false) {
   ensure(!Object.keys(policy.providers).length, 'Use an installation policy with no provider grants')
   if (offline)
     for (const { location } of Object.values(policy.sources))
-      ensure(!/^[a-z][a-z0-9+.-]*:\/\//i.test(location), 'Use a local catalog for activation review')
+      ensure(!/^[a-z][a-z0-9+.-]*:\/\//i.test(location), 'Use a local catalog for offline review')
   return readCatalog(dirname(resolve(policyPath)), policy)
 }
 

@@ -26,12 +26,19 @@ import { market, search } from '../core/market.js'
 
 const intakeUsage =
   'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]'
+const planChecksCommand = 'plan-checks <root.json> --policy <file> --releases <bindings.json>'
+const planChecksUsage =
+  planChecksCommand +
+  ' [--checks <checks.json>] [--require-complete]\n  orgkit ' +
+  planChecksCommand +
+  ' --template'
 const installBlueprintUsage =
   'install-blueprint <root.json> <new-directory> --policy <file> --releases <bindings.json> (--checks <checks.json> | --without-evidence) [--review <sha256>]'
 const activationUsage =
   'review-activation <root.json> <stage> <candidate-policy> --policy <grant-free-policy> --releases <bindings.json> (--checks <checks.json> | --without-evidence) --review <installation-sha256> [--approve <activation-sha256>]'
 const installationUsage = {
   intake: intakeUsage,
+  'plan-checks': planChecksUsage,
   'install-blueprint': installBlueprintUsage,
   'review-activation': activationUsage,
 }
@@ -77,6 +84,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit market <config.json>              serve a curated marketplace index
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
   orgkit ${intakeUsage}
+  orgkit ${planChecksUsage}
   orgkit ${installBlueprintUsage}
   orgkit ${activationUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
@@ -200,6 +208,8 @@ async function main() {
       yes: { type: 'boolean' },
       pin: { type: 'boolean' },
       'catalog-only': { type: 'boolean' },
+      'require-complete': { type: 'boolean' },
+      template: { type: 'boolean' },
       'without-evidence': { type: 'boolean' },
       adapter: { type: 'string', multiple: true },
       detailed: { type: 'boolean' },
@@ -224,6 +234,12 @@ async function main() {
     Object.keys(v).length === 1
   ) {
     console.log('orgkit ' + installationUsage[cmd])
+    if (cmd === 'plan-checks')
+      console.log(
+        'List required behavior checks from a local catalog without running adapters. Supply --checks to verify signed reports.\n' +
+          'Use --require-complete to return the JSON report and exit 2 for incomplete coverage. Invalid input exits 1.\n' +
+          'Use --template on its own with the same blueprint, policy and release map to print a checklist to fill in.',
+      )
     if (cmd === 'review-activation')
       console.log(
         'Use the same files, stage and evidence choice as install-blueprint. Pass its review digest with --review.\n' +
@@ -232,6 +248,37 @@ async function main() {
       )
     return
   }
+  if (cmd === 'plan-checks') {
+    const allowed = ['policy', 'releases', 'checks', 'require-complete', 'template']
+    ensure(
+      uniqueOptions &&
+        positionals.length === 2 &&
+        path(a) &&
+        path(v.policy) &&
+        path(v.releases) &&
+        (v.checks === undefined || path(v.checks)) &&
+        !(v.template && (v.checks !== undefined || v['require-complete'])) &&
+        Object.keys(v).every((key) => allowed.includes(key)),
+      'Use ' + planChecksUsage,
+    )
+    const { planChecks } = await import('../core/checklist.js')
+    const report = await planChecks({
+      root: a,
+      policy: v.policy,
+      releases: v.releases,
+      checks: v.checks,
+    })
+    if (v.template) {
+      const { checkTemplate } = await import('../core/check-template.js')
+      return checkTemplate(report)
+    }
+    if (v['require-complete'] && !report.complete) process.exitCode = 2
+    return report
+  }
+  ensure(
+    v.template === undefined && v['require-complete'] === undefined,
+    'Use --template or --require-complete only with plan-checks',
+  )
   const activation = cmd === 'review-activation'
   ensure(v.approve === undefined || activation, 'Use --approve only with review-activation')
   if (cmd === 'install-blueprint' || activation) {
@@ -269,7 +316,7 @@ async function main() {
   }
   ensure(
     v.checks === undefined && v['without-evidence'] === undefined,
-    'Use --checks or --without-evidence with install-blueprint or review-activation',
+    'Use --checks with install-blueprint, review-activation or plan-checks. Use --without-evidence with install-blueprint or review-activation',
   )
   if (cmd === 'intake') {
     const exact =
@@ -304,7 +351,7 @@ async function main() {
   const releases = v.releases !== undefined
   ensure(
     !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
-    'Use --releases with intake, install-blueprint, review-activation, exercise, review-statement or evidence',
+    'Use --releases with intake, plan-checks, install-blueprint, review-activation, exercise, review-statement or evidence',
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),
