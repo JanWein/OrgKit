@@ -57,11 +57,23 @@ export async function installChecks(path, catalog, graph, releases, bindings) {
 // inclusion in a test. Follow the tested export through its nested aliases.
 export async function verifySubmittedChecks(path, catalog, expected, releases, bindings) {
   const doc = await checkedDocument(path, 'Installation checks')
+  return verifyCheckDocument(doc, path, catalog, expected, releases, bindings)
+}
+
+export function parseChecks(doc) {
   const parsed = installChecksSchema.safeParse(doc)
   ensure(parsed.success, 'Invalid installation checks')
+  return parsed.data
+}
+
+// An in-memory combination uses absolute local paths and the same verifier.
+// Only validated input can contribute to the resulting coverage.
+export async function verifyCheckDocument(doc, path, catalog, expected, releases, bindings) {
+  const parsed = parseChecks(doc)
   const local = (name) => resolve(dirname(path), name)
   const checks = []
-  for (const item of parsed.data.checks) {
+  const publishers = new Set(bindings.publishers.map(({ signer }) => signer))
+  for (const item of parsed.checks) {
     const root = await checkedDocument(local(item.harness), 'Test harness')
     const fixtures = item.fixtures ? await checkedDocument(local(item.fixtures), 'Fixtures') : {}
     const mapping = item.releases ? await readMappings(local(item.releases)) : releases
@@ -73,10 +85,7 @@ export async function verifySubmittedChecks(path, catalog, expected, releases, b
       catalog,
     )
     ensure(report.review === item.review, 'Behavior evidence review changed')
-    ensure(
-      !bindings.publishers.some((p) => p.signer === report.verifier),
-      'Reviewer is a selected publisher',
-    )
+    for (const { signer } of report.predicate.publishers) publishers.add(signer)
     const key = component + '#' + port
     ensure(expected.has(key), 'Duplicate or unrelated behavior check: ' + key)
     const { contract, completed, suite, cases, adapters } = report.predicate
@@ -107,5 +116,9 @@ export async function verifySubmittedChecks(path, catalog, expected, releases, b
       review: report.review,
     })
   }
+  // A reviewer can be a publisher of a different proof's test-only
+  // dependency. Check the entire set together, regardless of input order.
+  for (const { reviewer } of checks)
+    ensure(!publishers.has(reviewer), 'Reviewer is a selected publisher')
   return { checks, checksDigest: digest(doc) }
 }

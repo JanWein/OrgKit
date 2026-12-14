@@ -108,6 +108,8 @@ New `init-stack` and `team` examples enable `"protectDeliveries": true` on the g
 
 When the workspace advertises `canPlanChecks: true`, Studio requests `includeChecks: true` in the same design call. This adds a [static checklist](spec.md#behavior-checklist). The Hub never receives the operator's proof file paths through this option. With `canFindHarnesses: true`, send `harnessOffset: 0` alongside `includeChecks: true` for [matching test blueprints](spec.md#signed-test-blueprints). The same design permissions apply.
 
+Studio can [assign several of those tests](combine-checks.md) using the returned mappings. The selection stays in the browser. The operator runs `prepare-checks` and `combine-checks` against local files. The Hub does not read or sign these files.
+
 ### Call the Hub from the CLI
 
 With the relevant access token in `ORGKIT_TOKEN`, try

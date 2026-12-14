@@ -378,6 +378,7 @@ jobs:
           node "$RUNTIME/qualification/intake.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/plan-checks.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME" --split
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME" --operate
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
@@ -427,6 +428,8 @@ jobs:
           node "$runtime/qualification/intake.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/plan-checks.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/install-blueprint.mjs" "$runtime" --split
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/install-blueprint.mjs" "$runtime" --operate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

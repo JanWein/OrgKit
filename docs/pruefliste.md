@@ -1,6 +1,6 @@
 # Welche Verhaltensnachweise fehlen noch?
 
-[Katalog übernehmen](uebernahme.md) · [Testentwürfe finden](testentwuerfe.md) · [Nachweise erstellen](verhaltensnachweis.md) · [Installation prüfen](installation.md)
+[Katalog übernehmen](uebernahme.md) · [Testentwürfe finden](testentwuerfe.md) · [Mehrere Tests kombinieren](mehrere-tests.md) · [Nachweise erstellen](verhaltensnachweis.md) · [Installation prüfen](installation.md)
 
 Wenn du ein IT-Projekt mit `install-blueprint --checks` installieren möchtest, brauchst du für den Git-Leser, die Ticketliste und den Teamkanal jeweils einen passenden Nachweis. Mit `plan-checks` ermittelst du die benötigten Ausgänge und prüfst bereits eingegangene signierte Berichte. Der Befehl arbeitet offline mit einem lokalen Katalog ohne Provider-Freigaben. Er führt keine Adapter aus und erteilt keine Installationsfreigabe.
 

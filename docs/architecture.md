@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0025](decisions/0025-combining-checks.md) explains how several publishers can cover a design and why a recipient verifies reviewer independence across all reports.
+
 [Decision 0024](decisions/0024-portable-harnesses.md) explains how to reuse signed test blueprints while keeping each recipient in charge of local files and reviewer trust.
 
 [Decision 0023](decisions/0023-evidence-checklist.md) explains how to derive behavior checks from all selected component outputs, including internal ports and shared providers.

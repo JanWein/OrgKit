@@ -199,6 +199,9 @@ export async function browserDesign(base, page, click, shots) {
     const region = dialog.getByRole('region', { name: 'Test blueprints' })
     const title = 'Page ' + (offset / 8 + 1) + ' · No matches on this page'
     await region.getByText(title, { exact: true }).waitFor()
+    const coverage = region.getByRole('region', { name: 'Test coverage' })
+    assert.equal(await coverage.locator('.coverage-gap').filter({ hasText: 'Missing suite' }).count(), 4)
+    assert.equal(await coverage.locator('code').count(), 0)
     assert.equal(await button('Previous page').isDisabled(), offset === 0)
     assert.equal(await button('Next page').isDisabled(), nextOffset === null)
     assert.ok(await button('Download checks template').isDisabled())

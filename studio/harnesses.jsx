@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import CheckCoverage from './check-coverage'
 import { api } from './model'
 
 const pageSize = 8
+const selectionLimit = 16
 const digest = /^[a-f0-9]{64}$/
 const reference = /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@\d+\.\d+\.\d+$/
 const name = /^[a-z][a-z0-9-]{0,47}$/
@@ -14,6 +16,7 @@ function validPage(page, offset, checklist) {
     page?.offset === offset &&
     Array.isArray(page.candidates) &&
     page.candidates.length <= pageSize &&
+    new Set(page.candidates.map((item) => item.ref)).size === page.candidates.length &&
     (page.nextOffset === null ||
       (Number.isSafeInteger(page.nextOffset) &&
         page.nextOffset > offset &&
@@ -36,6 +39,8 @@ function validPage(page, offset, checklist) {
         Array.isArray(item.tests) &&
         item.tests.length > 0 &&
         item.tests.length <= rows.size &&
+        new Set(item.tests.map(outputKey)).size === item.tests.length &&
+        new Set(item.tests.map((test) => test.export)).size === item.tests.length &&
         item.tests.every((test) => {
           const row = rows.get(outputKey(test))
           return (
@@ -55,61 +60,84 @@ function validPage(page, offset, checklist) {
   )
 }
 
-function Candidate({ item }) {
+function Candidate({ item, added, disabled, add }) {
   return (
-    <details className="harness-candidate">
-      <summary>
-        <b>{item.ref}</b>
-        <span>
-          {item.pinned ? 'Signed dependency pins' : 'Local pins needed'} · {item.resources}{' '}
-          {item.resources === 1 ? 'resource' : 'resources'} · {item.tests.length}{' '}
-          {item.tests.length === 1 ? 'output' : 'outputs'}
-        </span>
-      </summary>
-      <dl>
-        <dt>Providers</dt>
-        <dd>{item.providers.join(', ')}</dd>
-      </dl>
-      {item.tests.map((test) => (
-        <div className="harness-test" key={test.component + '#' + test.port}>
-          <b>{test.component}</b> · {test.port}
-          <dl>
-            <dt>Export name</dt>
-            <dd>{test.export}</dd>
-            <dt>Contract</dt>
-            <dd>{test.contract}</dd>
-            <dt>Cases</dt>
-            <dd>{test.caseCount}</dd>
-            <dt>Test values</dt>
-            <dd>{test.fixtures.join(', ') || 'None'}</dd>
-            <dt>Reads in suite</dt>
-            <dd>{test.readActions.join(', ') || 'None'}</dd>
-          </dl>
-        </div>
-      ))}
-      <dl>
-        <dt>SHA-256</dt>
-        <dd>{item.sha256}</dd>
-        <dt>Signer</dt>
-        <dd>{item.signer}</dd>
-      </dl>
-      <p>
-        Review this blueprint locally using your own files. If a provider is only used for tests, supply
-        its mapping with --test-releases.
-      </p>
-      <code>
-        orgkit find-harnesses draft.json {item.ref} --policy policy.json --releases bindings.json
-      </code>
-    </details>
+    <div className="harness-candidate">
+      <details>
+        <summary>
+          <b>{item.ref}</b>
+          <span>
+            {item.pinned ? 'Signed dependency pins' : 'Local pins needed'} · {item.resources}{' '}
+            {item.resources === 1 ? 'resource' : 'resources'} · {item.tests.length}{' '}
+            {item.tests.length === 1 ? 'output' : 'outputs'}
+          </span>
+        </summary>
+        <dl>
+          <dt>Providers</dt>
+          <dd>{item.providers.join(', ')}</dd>
+        </dl>
+        {item.tests.map((test) => (
+          <div className="harness-test" key={test.component + '#' + test.port}>
+            <b>{test.component}</b> · {test.port}
+            <dl>
+              <dt>Export name</dt>
+              <dd>{test.export}</dd>
+              <dt>Contract</dt>
+              <dd>{test.contract}</dd>
+              <dt>Cases</dt>
+              <dd>{test.caseCount}</dd>
+              <dt>Test values</dt>
+              <dd>{test.fixtures.join(', ') || 'None'}</dd>
+              <dt>Reads in suite</dt>
+              <dd>{test.readActions.join(', ') || 'None'}</dd>
+            </dl>
+          </div>
+        ))}
+        <dl>
+          <dt>SHA-256</dt>
+          <dd>{item.sha256}</dd>
+          <dt>Signer</dt>
+          <dd>{item.signer}</dd>
+        </dl>
+        <p>
+          Review this blueprint locally using your own files. If a provider is only used for tests,
+          supply its mapping with --test-releases.
+        </p>
+        <code>
+          orgkit find-harnesses draft.json {item.ref} --policy policy.json --releases bindings.json
+        </code>
+      </details>
+      <button
+        type="button"
+        className="secondary"
+        aria-label={'Add ' + item.ref}
+        disabled={disabled || added}
+        onClick={add}
+      >
+        {added ? 'Added' : 'Add'}
+      </button>
+    </div>
   )
+}
+
+// A release can keep its identity while resolving new dependencies. Compare
+// the whole match and make sure each selected release remains on its page.
+function changedSelection(selected, page) {
+  return selected.some(({ item, offset }) => {
+    const current = page.candidates.find((candidate) => candidate.ref === item.ref)
+    if (!current) return offset === page.offset
+    return offset !== page.offset || JSON.stringify(current) !== JSON.stringify(item)
+  })
 }
 
 export default function Harnesses({ release, root }) {
   const [page, setPage] = useState()
+  const [selected, setSelected] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const serial = useRef(0)
   const result = useRef()
+  const coverage = useRef()
   useEffect(
     () => () => {
       serial.current++
@@ -119,6 +147,24 @@ export default function Harnesses({ release, root }) {
   useEffect(() => {
     if (page || error) result.current?.focus()
   }, [page, error])
+
+  function clearSearch(message) {
+    setPage(undefined)
+    setSelected([])
+    setError(message)
+  }
+
+  function add(item) {
+    setSelected((current) => {
+      if (current.length >= selectionLimit || current.some((entry) => entry.item.ref === item.ref))
+        return current
+      return [...current, { item, offset: page.offset }]
+    })
+  }
+
+  function remove(ref) {
+    setSelected((current) => current.filter((entry) => entry.item.ref !== ref))
+  }
 
   async function find(offset, previous = []) {
     const request = ++serial.current
@@ -131,19 +177,15 @@ export default function Harnesses({ release, root }) {
         harnessOffset: offset,
       })
       if (request !== serial.current) return
-      if (JSON.stringify(review) !== JSON.stringify(release)) {
-        setPage(undefined)
-        setError('The design review changed. Go back and review the design again.')
-        return
-      }
+      if (JSON.stringify(review) !== JSON.stringify(release))
+        return clearSearch('The design review changed. Go back and review the design again.')
+      if (changedSelection(selected, harnesses))
+        return clearSearch('The test blueprint changed. Find test blueprints again.')
       if (!validPage(harnesses, offset, release.checklist)) throw new Error('Invalid search results')
       // Large suites can shorten a page. Keep only the offsets of accepted pages.
       setPage({ ...harnesses, previous })
     } catch {
-      if (request === serial.current) {
-        setPage(undefined)
-        setError('Could not find test blueprints. Try again.')
-      }
+      if (request === serial.current) clearSearch('Could not find test blueprints. Try again.')
     } finally {
       if (request === serial.current) setBusy(false)
     }
@@ -187,6 +229,16 @@ export default function Harnesses({ release, root }) {
             >
               Next page
             </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                coverage.current.focus()
+                coverage.current.scrollIntoView({ block: 'start' })
+              }}
+            >
+              View coverage
+            </button>
           </div>
           <p>
             Each page checks up to eight signed blueprints for matching outputs. Studio runs no tests and
@@ -199,8 +251,22 @@ export default function Harnesses({ release, root }) {
             </p>
           )}
           {page.candidates.map((item) => (
-            <Candidate key={item.ref} item={item} />
+            <Candidate
+              key={item.ref}
+              item={item}
+              added={selected.some((entry) => entry.item.ref === item.ref)}
+              disabled={busy || selected.length >= selectionLimit}
+              add={() => add(item)}
+            />
           ))}
+          <CheckCoverage
+            target={coverage}
+            checklist={release.checklist}
+            selected={selected.map((entry) => entry.item)}
+            limit={selectionLimit}
+            busy={busy}
+            remove={remove}
+          />
         </div>
       )}
     </div>

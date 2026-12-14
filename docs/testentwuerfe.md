@@ -111,4 +111,6 @@ Erst diese Prüfung vergleicht die Nachweise mit der Projektauswahl. [Installati
 
 Öffne den [Entwurf in Studio](uebernahme.md#4-entwurf-öffnen). Wähle **Prepare design**, **Review design** und unter **Behavior checks** die Schaltfläche **Find test blueprints**. Vergleiche die Exporte und nutze die genaue Referenz für die CLI-Vorschau.
 
+Mit **Add** kannst du [mehrere Testentwürfe auswählen](mehrere-tests.md). Prüfe unter **View coverage**, welche Ausgänge jeweils zugeordnet sind und welche noch fehlen.
+
 Bei der [Designprüfung über HTTP oder MCP](design.md#use-studio-or-an-api) kannst du die Suche anfordern, wenn `canFindHarnesses` verfügbar und wahr ist. Sende neben `root` die Felder `"includeChecks": true` und `"harnessOffset": 0`. Übernimm für weitere Seiten den jeweiligen Wert aus `nextOffset`.

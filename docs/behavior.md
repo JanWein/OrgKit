@@ -10,6 +10,8 @@ To find all required suites for an existing blueprint, use [the behavior checkli
 
 To prepare a signed test blueprint from your local catalog, use [`find-harnesses`](harnesses.md). It matches exported ports against the recipient’s checklist.
 
+For [several reports](combine-checks.md), verify the set before installation. A reviewer may not sign a release included by another selected test, even when that release is absent from the deployment.
+
 ## Author a suite
 
 See [revision](../examples/exchange/vocab/revision.json), [journal](../examples/exchange/vocab/history.json) and the [schema](../spec/behavior.schema.json). Add `orgkit.behavior` to a **new release** of a capability's `metadata`. Keep expectations small and use synthetic, non-secret test fixtures. An example for the Git revision contract follows.

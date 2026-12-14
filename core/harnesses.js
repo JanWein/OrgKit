@@ -43,30 +43,18 @@ export async function findHarnesses({
     return checkedSize({ scope: 'test-harnesses', ...base, ...page })
   }
   const { candidate, draft } = harnessCandidate(catalog, report, ref, makeDraft)
-  const { selections, resources } = draft.graph
   const proposed =
     testReleases === undefined
       ? Object.fromEntries(candidate.providers.map((provider) => [provider, mapping[provider]]))
       : await readMappings(testReleases)
-  for (const provider of candidate.providers) {
-    ensure(proposed[provider], 'Map the test provider with --test-releases: ' + provider)
-    ensure(
-      !Object.hasOwn(mapping, provider) || mapping[provider] === proposed[provider],
-      'Test adapter differs from the installation for ' + provider,
-    )
-  }
-  const testing = releaseBindings(catalog, selections, resources, proposed, false)
-  const bindings = Object.fromEntries(
-    testing.adapters.map(({ provider, release }) => [provider, release]),
+  const { testing, bindings } = harnessBindings(
+    catalog,
+    draft.graph,
+    mapping,
+    candidate.providers,
+    proposed,
   )
-  const template = {
-    apiVersion: 'orgkit/install-checks-v1',
-    checks: candidate.tests.map((test) => ({
-      ...checkEntry(test.export, test.fixtures),
-      harness: 'harness.json',
-      releases: 'bindings.json',
-    })),
-  }
+  const template = harnessTemplate(candidate.tests)
   const summary = { scope: 'test-harness', ...base, candidate, harness: draft.sha256, bindings }
   const files = {
     'harness.json': pretty(draft.manifest),
@@ -88,4 +76,31 @@ export async function findHarnesses({
   for (const [file, contents] of Object.entries(files))
     await writeFile(join(output, file), contents, { mode: 0o600, flag: 'wx' })
   return { ...result, output }
+}
+
+export function harnessBindings(catalog, graph, mapping, providers, proposed) {
+  const { selections, resources } = graph
+  for (const provider of providers) {
+    ensure(proposed[provider], 'Map the test provider with --test-releases: ' + provider)
+    ensure(
+      !Object.hasOwn(mapping, provider) || mapping[provider] === proposed[provider],
+      'Test adapter differs from the installation for ' + provider,
+    )
+  }
+  const testing = releaseBindings(catalog, selections, resources, proposed, false)
+  const bindings = Object.fromEntries(
+    testing.adapters.map(({ provider, release }) => [provider, release]),
+  )
+  return { testing, bindings }
+}
+
+export function harnessTemplate(tests, prefix = '') {
+  return {
+    apiVersion: 'orgkit/install-checks-v1',
+    checks: tests.map((test) => ({
+      ...checkEntry(test.export, test.fixtures),
+      harness: prefix + 'harness.json',
+      releases: prefix + 'bindings.json',
+    })),
+  }
 }

@@ -18,6 +18,8 @@ node qualification/plan-checks.mjs
 
 Both examples discover a [signed test blueprint](harnesses.md) in the local catalog. Use the same command to prepare a template with the correct export names for your own tests.
 
+For separate contributors, [prepare an ordered selection and verify several reports together](combine-checks.md). The resulting local list works with `plan-checks --checks` and `install-blueprint --checks`.
+
 ## Start with your own catalog
 
 First complete the [local intake exercise](intake.md) through approval. From the OrgKit directory run the following command. The source policy must have no provider grants. Supply files and local catalog locations under your control, including any mounted directories. There is no registry fetch, installation or test run here.

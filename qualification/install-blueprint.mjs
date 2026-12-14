@@ -11,14 +11,15 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { operateProject } from './installation-hub.mjs'
+import { combineTests, prepareTests, publishTests } from './split-checks.mjs'
 
 const { values, positionals } = parseArgs({
-  options: { operate: { type: 'boolean' }, studio: { type: 'boolean' } },
+  options: { operate: { type: 'boolean' }, studio: { type: 'boolean' }, split: { type: 'boolean' } },
   allowPositionals: true,
 })
 assert(
-  positionals.length <= 1 && !(values.operate && values.studio),
-  'Usage: node qualification/install-blueprint.mjs [runtime] [--operate | --studio]',
+  positionals.length <= 1 && Object.keys(values).length <= 1,
+  'Usage: node qualification/install-blueprint.mjs [runtime] [--operate | --studio | --split]',
 )
 const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('..', import.meta.url)))
 const studio = values.studio ? new AbortController() : undefined
@@ -32,7 +33,9 @@ if (studio) {
   process.stdin.resume()
 }
 const operate = !!(values.operate || studio)
-const revision = operate ? 'head' : 'revision'
+const split = !!values.split
+const projectTrial = operate || split
+const revision = projectTrial ? 'head' : 'revision'
 const home = await mkdtemp(join(tmpdir(), 'orgkit installation-'))
 const env = {
   PATH: process.env.PATH,
@@ -57,12 +60,14 @@ const ref = (m) => m.name + '@' + m.version
 const source = 'gitops/source'
 const shared = 'forge/work'
 const adapters = { [source]: 'gitops/reader@1.0.0', [shared]: 'forge/work-code@1.0.0' }
-const policy = 'catalog/policy.json'
+const intakePolicy = 'catalog/policy.json'
+const policy = split ? 'catalog/test-publishers.json' : intakePolicy
 const draft = 'catalog/draft.json'
 const releases = 'catalog/bindings.json'
-const recipientRoot = operate ? 'project.json' : draft
+const recipientRoot = projectTrial ? 'project.json' : draft
 const harness = 'tests/harness.json'
 const testReleases = 'tests/bindings.json'
+const trial = { read, save, path, cli, identity, intakePolicy, policy, releases, root: recipientRoot }
 
 function command(executable, args, options = {}) {
   studio?.signal.throwIfAborted()
@@ -115,7 +120,7 @@ function git(operation, args, timeout = 90000) {
 }
 
 const readHead = () =>
-  git('HEAD lookup', ['rev-parse', '--verify', 'HEAD^{commit}'], operate ? 4500 : 5000)
+  git('HEAD lookup', ['rev-parse', '--verify', 'HEAD^{commit}'], projectTrial ? 4500 : 5000)
 
 async function checkout() {
   await mkdir(path('checkout'))
@@ -194,9 +199,9 @@ async function receive() {
   const [tickets, log, queue, channel] = await Promise.all(
     ['tickets', 'channel-log', 'queue', 'channel'].map(project),
   )
-  // The operations trial uses the existing event-producing Git reader. Its
+  // The project trials use the existing event-producing Git reader. Their
   // two adapter releases have identical bytes but different publisher keys.
-  if (operate) {
+  if (projectTrial) {
     git.name = 'forge/git'
     git.provides = { head: ref(contract) }
     contract.events = (await project('revision')).events
@@ -252,12 +257,23 @@ async function receive() {
       content: bytes.toString('base64'),
     }
   }
-  const reader = await adapter(source, operate ? 'projects/provider.mjs' : 'exchange/gitops/source.mjs')
+  const reader = await adapter(
+    source,
+    projectTrial ? 'projects/provider.mjs' : 'exchange/gitops/source.mjs',
+  )
   const work = await adapter(shared, 'projects/provider.mjs')
   const publishers = {
     vocab: await fixture('vocab', [contract]),
-    gitops: await fixture('gitops', operate ? [reader] : [git, reader]),
-    forge: await fixture('forge', [...(operate ? [git] : []), tickets, log, queue, channel, desk, work]),
+    gitops: await fixture('gitops', projectTrial ? [reader] : [git, reader]),
+    forge: await fixture('forge', [
+      ...(projectTrial ? [git] : []),
+      tickets,
+      log,
+      queue,
+      channel,
+      desk,
+      work,
+    ]),
   }
   const indexes = Object.fromEntries(
     Object.keys(publishers).map((ns) => [ns, { file: ns + '/listing.json' }]),
@@ -280,10 +296,10 @@ async function receive() {
   assert.equal(preview.ready, true)
   assert.equal(preview.resources.length, 3)
   assert.equal(preview.providers.length, 2)
-  assert.equal(cli([...args, '--review', preview.review]).output, path(policy))
-  assert.deepEqual((await read(policy)).providers, {})
+  assert.equal(cli([...args, '--review', preview.review]).output, path(intakePolicy))
+  assert.deepEqual((await read(intakePolicy)).providers, {})
   assert.deepEqual(await read(releases), adapters)
-  if (operate) {
+  if (projectTrial) {
     assert.equal(reader.sha256, work.sha256)
     const root = await read(draft)
     root.workflows = {
@@ -302,10 +318,11 @@ async function receive() {
     }
     await save(recipientRoot, root)
   }
-  return {
+  const expected = {
     [source]: { code: reader, components: [git] },
     [shared]: { code: work, components: [tickets, log] },
   }
+  return { expected, desk }
 }
 
 const hash = (manifest) => sha(JSON.stringify(manifest, null, 2) + '\n')
@@ -427,22 +444,22 @@ async function findHarness(required) {
         releases: 'bindings.json',
       },
     )
-  return { candidate, template }
+  return { candidates: [candidate], template }
 }
 
-const install = (directory, mapping = directory === 'test-host' ? testReleases : releases) => [
+const install = (directory, mapping = releases, root = recipientRoot) => [
   'install-blueprint',
-  directory === 'test-host' ? harness : recipientRoot,
+  root,
   directory,
   '--policy',
   policy,
   '--releases',
   mapping,
 ]
-async function stage(expected, checks) {
-  const directory = checks ? 'recipient' : 'test-host'
+async function stage(expected, checks, test) {
+  const directory = test ? test.directory : 'recipient'
   const mode = checks ? ['--checks', 'proofs/checks.json'] : ['--without-evidence']
-  const args = [...install(directory), ...mode]
+  const args = [...install(directory, test?.releases, test?.harness), ...mode]
   const preview = cli(args)
   assert.equal(preview.scope, 'install-blueprint')
   assert.equal(preview.withoutEvidence, !checks)
@@ -450,7 +467,7 @@ async function stage(expected, checks) {
   assert.equal(preview.executed, false)
   assert.equal(preview.output, undefined)
   assert.match(preview.review, /^[a-f0-9]{64}$/)
-  assert.deepEqual(preview.providers.map((p) => p.provider).sort(), [shared, source])
+  assert.deepEqual(preview.providers.map((p) => p.provider).sort(), Object.keys(expected).sort())
   for (const item of preview.providers) {
     const { code, components } = expected[item.provider]
     assert.equal(item.adapter, ref(code))
@@ -470,7 +487,7 @@ async function stage(expected, checks) {
     }
   }
   if (checks) {
-    if (operate) assert.deepEqual(preview.workflows.map((w) => w.name).sort(), ['notify', 'review'])
+    if (projectTrial) assert.deepEqual(preview.workflows.map((w) => w.name).sort(), ['notify', 'review'])
     assert.equal(preview.checks.length, checks.length)
     for (const check of checks) {
       const claim = preview.checks.find((c) => c.review === check.review)
@@ -489,8 +506,14 @@ async function stage(expected, checks) {
   assert.equal(approved.executed, false)
   assert(isAbsolute(approved.output) && approved.output.startsWith(home + sep))
   assert.equal(sha(await readFile(approved.output)), preview.installedDigest)
-  const { providers } = await read(approved.output)
-  assert.deepEqual(Object.keys(providers).sort(), [shared, source])
+  const { providers, sources } = await read(approved.output)
+  assert.deepEqual(Object.keys(providers).sort(), Object.keys(expected).sort())
+  const selected = Object.values(sources).flatMap((source) => Object.keys(source.snapshot))
+  assert.deepEqual(selected.sort(), preview.releases.map((r) => r.name).sort())
+  if (split) {
+    const probes = preview.releases.filter((r) => r.kind === 'Blueprint').map((r) => r.name)
+    assert.deepEqual(probes, [test?.candidate.ref ?? 'forge/desk@1.0.0'])
+  }
   for (const item of preview.providers) {
     const { code, components } = expected[item.provider]
     const grant = providers[item.provider]
@@ -512,47 +535,82 @@ async function stage(expected, checks) {
 }
 
 // Grant only the reads in the two suites. The local checkout is supplied to
-// the test host alone. Keep both generated installation policies untouched.
-async function withReads(output, testHost) {
+// the test host alone. Keep generated installation policies untouched.
+async function withReads(output, testHost, suffix = '') {
   const config = await read(output)
-  const reads = ['forge/queue#recent', 'forge/channel#recent']
-  config.providers[shared].actions = config.providers[shared].readOnly = reads
+  const work = config.providers[shared]
+  if (work) {
+    const reads = ['forge/queue#recent']
+    if (work.packages.includes('forge/channel-log')) reads.push('forge/channel#recent')
+    work.actions = work.readOnly = reads
+  }
   if (testHost)
     config.providers[source].secretFiles = {
-      [operate ? 'REPOSITORY' : 'CHECKOUT']: path('checkout.path'),
+      [projectTrial ? 'REPOSITORY' : 'CHECKOUT']: path('checkout.path'),
     }
-  const file = join(dirname(output), testHost ? 'exercise.json' : 'verification.json')
+  const file = join(dirname(output), (testHost ? 'exercise' : 'verification') + suffix + '.json')
   await save(file, config)
   return file
 }
 
-const request = (port) => [harness, port, '--input', 'proofs/fixtures.json', '--releases', testReleases]
-async function attest(testHost, { candidate, template }) {
-  const { fingerprint: reviewer } = await identity('proofs/reviewer')
+async function stageTests(expected, { candidates, template }) {
+  const hosts = {}
+  for (const candidate of candidates) {
+    const ports = split ? [candidate.port] : [revision, 'queue', 'channel']
+    const item = template.checks.find((c) => c.port === ports[0])
+    const suffix = split ? '-' + candidate.port : ''
+    const test = {
+      candidate,
+      directory: 'test-host' + suffix,
+      harness: 'tests/' + item.harness,
+      releases: 'tests/' + item.releases,
+    }
+    const selected = {}
+    for (const [provider, grant] of Object.entries(expected)) {
+      const components = grant.components.filter((c) => !split || candidate.components.includes(ref(c)))
+      if (components.length) selected[provider] = { code: grant.code, components }
+    }
+    const installed = await stage(selected, undefined, test)
+    const active = await withReads(installed.output, true, suffix)
+    const key = 'reviewer' + suffix
+    const { fingerprint } = await identity('proofs/' + key)
+    for (const port of ports) hosts[port] = { ...test, installed, active, key, fingerprint }
+  }
+  return hosts
+}
+
+async function attest(hosts, { template }) {
   const checks = []
   for (const port of [revision, 'queue', 'channel']) {
+    const host = hosts[port]
+    const { candidate, key, fingerprint: reviewer } = host
     const item = template.checks.find((c) => c.port === port)
     assert.equal(item.review, '')
     assert.equal(item.reviewer, '')
     assert.equal(item.fixtures, port === revision ? '' : undefined)
     const statement = 'proofs/' + port + '-statement.json'
-    const report = cli(['exercise', ...request(port), '--policy', testHost, '--state', 'case-' + port])
-    assert.equal(report.subject.length, 9)
+    const request = [host.harness, port, '--input', 'proofs/fixtures.json', '--releases', host.releases]
+    const report = cli(['exercise', ...request, '--policy', host.active, '--state', 'case-' + port])
+    assert.deepEqual(
+      report.subject.map((s) => s.name),
+      host.installed.releases.map((r) => r.name),
+    )
+    if (!split) assert.equal(report.subject.length, 9)
     const child = report.subject.find((s) => s.name === candidate.ref)
     const publisher = report.predicate.publishers.find((p) => p.name === candidate.ref)
     assert.equal(child.digest.sha256, candidate.sha256)
     assert.equal(publisher.signer, candidate.signer)
-    assert.equal(report.predicate.adapters.length, 2)
+    assert.equal(report.predicate.adapters.length, host.installed.providers.length)
     assert.equal(report.predicate.cases.length, 2)
     assert(report.predicate.cases.every((c) => c.reads === (port === revision ? 0 : 1)))
     await save(statement, report)
-    const result = cli(['review-statement', statement, ...request(port), '--policy', policy])
+    const result = cli(['review-statement', statement, ...request, '--policy', policy])
     assert.equal(result.executionPinsChecked, false)
     assert.equal(result.review, sha(JSON.stringify(report)))
     const evidence = port + '-proof.json'
     await save(
       'proofs/' + evidence,
-      cli(['endorse', statement, '--key', 'proofs/reviewer.key', '--review', result.review]),
+      cli(['endorse', statement, '--key', 'proofs/' + key + '.key', '--review', result.review]),
     )
     checks.push({
       ...item,
@@ -561,13 +619,14 @@ async function attest(testHost, { candidate, template }) {
       // All reports bind the entire --input file, even for an unused fixture.
       fixtures: 'fixtures.json',
       evidence,
-      publicKey: 'reviewer.pub',
+      publicKey: key + '.pub',
       reviewer,
       review: result.review,
     })
   }
   const document = { ...template, checks }
-  await save('proofs/checks.json', document)
+  const combinedChecks = split ? await combineTests(trial, document) : undefined
+  if (!split) await save('proofs/checks.json', document)
   await save('proofs/incomplete.json', { ...document, checks: checks.slice(0, 2) })
   const wrong = structuredClone(document)
   wrong.checks[0].review = sha('wrong statement review')
@@ -587,7 +646,7 @@ async function attest(testHost, { candidate, template }) {
     ...document,
     checks: [{ ...checks[0], evidence: 'altered.json' }, ...checks.slice(1)],
   })
-  return checks
+  return { checks, combinedChecks }
 }
 
 async function refusals() {
@@ -606,17 +665,26 @@ async function refusals() {
   }
 }
 
-async function verifyInstallation(output, checks) {
-  const verification = await withReads(output, false)
-  for (const { evidence, reviewer, port, review } of checks) {
+async function verifyInstallation(output, checks, hosts) {
+  // The recipient deliberately excludes test-only blueprints. Check their
+  // execution pins against the corresponding narrow installations.
+  const recipient = split ? undefined : await withReads(output, false)
+  const local = (file) => resolve(path('proofs'), file)
+  for (const { evidence, reviewer, port, review, harness, releases, fixtures, publicKey } of checks) {
+    const verification = recipient ?? (await withReads(hosts[port].installed.output, false, '-' + port))
     const result = cli([
       'evidence',
-      'proofs/' + evidence,
-      ...request(port),
+      local(evidence),
+      local(harness),
+      port,
+      '--input',
+      local(fixtures),
+      '--releases',
+      local(releases),
       '--policy',
       verification,
       '--public-key',
-      'proofs/reviewer.pub',
+      local(publicKey),
       '--reviewer',
       reviewer,
     ])
@@ -676,19 +744,20 @@ let commit
 try {
   await mkdir(path('proofs'))
   commit = await checkout()
-  const expected = await receive()
+  const { expected, desk } = await receive()
+  const tests = split ? await publishTests(trial, desk) : undefined
   const required = planChecks(expected)
-  const selected = await findHarness(required)
-  const testHost = await withReads((await stage(expected)).output, true)
-  const checks = await attest(testHost, selected)
+  const selected = split ? await prepareTests(trial, tests, required) : await findHarness(required)
+  const hosts = await stageTests(expected, selected)
+  const { checks, combinedChecks } = await attest(hosts, selected)
   const partial = planChecks(expected, 'proofs/incomplete.json', checks.slice(0, 2))
   const complete = planChecks(expected, 'proofs/checks.json', checks)
-  await replay(testHost, commit)
+  await replay(hosts.channel.active, commit)
   await refusals()
   assert(!existsSync(path('recipient')))
   assert.deepEqual((await read(policy)).providers, {})
   const { output, review, destination } = await stage(expected, checks)
-  await verifyInstallation(output, checks)
+  await verifyInstallation(output, checks, hosts)
   const deployment = operate
     ? await operateProject({
         installation: {
@@ -719,7 +788,15 @@ try {
           source: 'local Git',
           components: 3,
           providers: 2,
-          harness: selected.candidate.ref,
+          ...(split
+            ? {
+                testBlueprints: tests.map((t) => t.ref),
+                preparedChecks: selected.preparedChecks,
+                combinedChecks,
+                duplicateRefused: true,
+                executionPinScope: 'test-hosts',
+              }
+            : { harness: selected.candidates[0].ref }),
           checkedPorts: checks.map((c) => c.port),
           matchedChecks: [required.matched, partial.matched, complete.matched],
           cases: 6,

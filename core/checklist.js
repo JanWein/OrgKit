@@ -23,11 +23,19 @@ export async function checkContext({ root, policy, releases }) {
 
 export async function planChecks({ root, policy, releases, checks }) {
   const { catalog, report, mapping, bindings } = await checkContext({ root, policy, releases })
-  const rows = new Map(report.outputs.map((row) => [key(row), row]))
+  const rows = outputRows(report)
   const verified =
     checks === undefined
       ? []
       : (await verifySubmittedChecks(checks, catalog, new Map(rows), mapping, bindings)).checks
+  return markChecks(catalog, report, rows, verified)
+}
+
+export function outputRows(report) {
+  return new Map(report.outputs.map((row) => [key(row), row]))
+}
+
+export function markChecks(catalog, report, rows, verified) {
   for (const check of verified) {
     const row = rows.get(key(check))
     ensure(

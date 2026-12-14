@@ -60,7 +60,7 @@ node bin/orgkit.js find-harnesses ../receiver/tools/draft.json operations/tools@
 
 Follow [the test and review procedure](behavior.md#prepare-the-test) on an approved test host. Exercise each export using the generated harness and test mapping. Supply the appropriate local fixture file for each proof. The statement includes the signed child as a subject. Obtain the reviewer's key fingerprint and the approved statement digest independently. The save digest authorizes file creation only.
 
-If several harnesses are needed, merge their filled entries, adjust paths relative to the final document and keep one entry per required output. Save the finished document as `../receiver/test/checks.json`. Return to the deployment root and mapping for verification.
+If you need several harnesses, [prepare their assignments and combine the filled lists](combine-checks.md). Save the finished document as `../receiver/test/checks.json`. Return to the deployment root and mapping for verification.
 
 ```sh
 node bin/orgkit.js plan-checks ../receiver/tools/draft.json --policy ../receiver/tools/policy.json --releases ../receiver/tools/bindings.json --checks ../receiver/test/checks.json --require-complete

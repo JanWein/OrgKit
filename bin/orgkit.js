@@ -31,6 +31,10 @@ const intakeUsage =
 const harnessUsage =
   'find-harnesses <root.json> --policy <file> --releases <bindings.json> [--offset <n>]\n' +
   '  orgkit find-harnesses <root.json> <blueprint@exact-version> --policy <file> --releases <bindings.json> [--test-releases <map>] [--save <new-dir> --review <digest>]'
+const prepareChecksUsage =
+  'prepare-checks <root.json> <blueprint@exact-version>... --policy <file> --releases <bindings.json> [--test-releases <map>] [--save <new-dir> --review <sha256>] [--require-complete]'
+const combineChecksUsage =
+  'combine-checks <root.json> <checks.json>... --policy <file> --releases <bindings.json> [--save <new-file> --review <sha256>] [--require-complete]'
 const planChecksCommand = 'plan-checks <root.json> --policy <file> --releases <bindings.json>'
 const planChecksUsage =
   planChecksCommand +
@@ -44,6 +48,8 @@ const activationUsage =
 const installationUsage = {
   intake: intakeUsage,
   'find-harnesses': harnessUsage,
+  'prepare-checks': prepareChecksUsage,
+  'combine-checks': combineChecksUsage,
   'plan-checks': planChecksUsage,
   'install-blueprint': installBlueprintUsage,
   'review-activation': activationUsage,
@@ -92,6 +98,8 @@ const help = `OrgKit • Enterprise as Code
   orgkit ${intakeUsage}
   orgkit ${planChecksUsage}
   orgkit ${harnessUsage}
+  orgkit ${prepareChecksUsage}
+  orgkit ${combineChecksUsage}
   orgkit ${installBlueprintUsage}
   orgkit ${activationUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
@@ -234,6 +242,8 @@ async function main() {
   const expected = v['expect-blueprint']
   const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
   const path = (value) => typeof value === 'string' && value.trim() && !value.startsWith('-')
+  const preparingChecks = cmd === 'prepare-checks'
+  const batchChecks = preparingChecks || cmd === 'combine-checks'
   if (
     Object.hasOwn(installationUsage, cmd) &&
     v.help &&
@@ -247,6 +257,14 @@ async function main() {
         'List candidate test blueprints from the local catalog. Use nextOffset with --offset (0 to 1000000) to continue.\n' +
           'Select an exact release to inspect its exports and adapter bindings. Use --test-releases for test bindings.\n' +
           'Repeat with --save and the returned review digest to write the test files. Discovery runs no adapters and verifies no behavior.',
+      )
+    if (batchChecks)
+      console.log(
+        (preparingChecks
+          ? 'Prepare 1 to 16 distinct test blueprints in the given order. Coverage describes planned tests only.\n'
+          : 'Verify and combine 1 to 32 local checklists with signed evidence.\n') +
+          'Review the JSON preview, then repeat with --save and the returned --review digest. No adapters run.\n' +
+          'With --require-complete, incomplete coverage returns JSON and exits 2 without saving. Invalid input exits 1.',
       )
     if (cmd === 'plan-checks')
       console.log(
@@ -294,7 +312,48 @@ async function main() {
       review: v.review,
     })
   }
-  ensure(v['test-releases'] === undefined, 'Use --test-releases only with find-harnesses')
+  if (batchChecks) {
+    const items = positionals.slice(2)
+    const allowed = ['policy', 'releases', 'save', 'review']
+    if (preparingChecks) allowed.push('test-releases')
+    ensure(
+      uniqueOptions &&
+        path(a) &&
+        items.length >= 1 &&
+        (preparingChecks
+          ? items.length <= 16 &&
+            new Set(items).size === items.length &&
+            items.every((ref) => exactRelease.test(ref))
+          : items.length <= 32 &&
+            items.every((file) => path(file) && !/^[a-z][a-z0-9+.-]+:\/\//i.test(file))) &&
+        v.policy &&
+        v.releases &&
+        Object.entries(v).every(
+          ([key, value]) => key === 'require-complete' || (allowed.includes(key) && path(value)),
+        ) &&
+        (v.save === undefined) === (v.review === undefined) &&
+        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
+      'Use ' + installationUsage[cmd],
+    )
+    const options = {
+      root: a,
+      policy: v.policy,
+      releases: v.releases,
+      save: v.save,
+      review: v.review,
+      requireComplete: v['require-complete'] === true,
+    }
+    const { prepareChecks, combineChecks } = await import('../core/checks-batch.js')
+    const report = preparingChecks
+      ? await prepareChecks({ ...options, refs: items, testReleases: v['test-releases'] })
+      : await combineChecks({ ...options, checks: items })
+    if (options.requireComplete && !report.complete) process.exitCode = 2
+    return report
+  }
+  ensure(
+    v['test-releases'] === undefined,
+    'Use --test-releases only with find-harnesses or prepare-checks',
+  )
   if (cmd === 'plan-checks') {
     const allowed = ['policy', 'releases', 'checks', 'require-complete', 'template']
     ensure(
@@ -322,9 +381,10 @@ async function main() {
     if (v['require-complete'] && !report.complete) process.exitCode = 2
     return report
   }
+  ensure(v.template === undefined, 'Use --template only with plan-checks')
   ensure(
-    v.template === undefined && v['require-complete'] === undefined,
-    'Use --template or --require-complete only with plan-checks',
+    v['require-complete'] === undefined,
+    'Use --require-complete only with plan-checks, prepare-checks or combine-checks',
   )
   const activation = cmd === 'review-activation'
   ensure(v.approve === undefined || activation, 'Use --approve only with review-activation')
@@ -397,7 +457,7 @@ async function main() {
   const releases = v.releases !== undefined
   ensure(
     !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
-    'Use --releases with intake, plan-checks, find-harnesses, install-blueprint, review-activation, exercise, review-statement or evidence',
+    'Use --releases with intake, plan-checks, find-harnesses, prepare-checks, combine-checks, install-blueprint, review-activation, exercise, review-statement or evidence',
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),

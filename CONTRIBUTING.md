@@ -132,6 +132,8 @@ For recipients who have yet to install your adapter, supply the harness, public 
 
 Run [the checklist](docs/plan-checks.md) on your design before sharing it. Publish a [workflow-free test blueprint](docs/harnesses.md#share-a-test-blueprint) with the relevant ports exported. Explain how to obtain each test value and try `find-harnesses` in a grant-free recipient catalog. Keep the choice of trusted reviewers and statement digests with the recipient.
 
+If your test covers only one output, try [combining it](docs/combine-checks.md) with another publisher’s test. Document the extra providers your test needs. Use a reviewer key separate from every publisher key in both the deployment and the selected tests, including their helpers.
+
 To support [blueprint installation](docs/install-blueprint.md), provide a reviewed harness export for every port of each component release. A contribution mentioned as a dependency in someone else's test still needs its own observation. Document which components can share the same provider and which require separate privileges.
 
 Publishing a blueprint across several registries? Publish detailed signed listings for each selected namespace and share the root reference, intended provider mappings and any pinned dependency requirements. Recipients can [review your blueprint across indexes](docs/intake.md) with their own trust configuration. They should obtain publisher fingerprints separately. Keep service addresses, credentials and execution grants in operator-controlled files.

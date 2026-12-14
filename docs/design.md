@@ -68,6 +68,8 @@ node bin/orgkit.js studio project/blueprint.json --policy in/policy.json
 
 From 1.22, **Find test blueprints** searches the approved catalog for [matching exports](harnesses.md). For HTTP or `orgkit_design` use `includeChecks: true` and `harnessOffset: 0` if discovery is available. Follow `nextOffset` to the end. Use the CLI to approve and save a test blueprint.
 
+In Studio 1.23, choose **Add** for up to 16 search results, including results on different pages. **View coverage** shows which selection covers each output. The first matching choice wins. **Remove** and add a choice again to send it to the end. [Prepare and verify the selection locally](combine-checks.md). The preview grants no permissions.
+
 From 1.21, **Behavior checks** lists the tests each output requires. A missing suite disables **Download checks template**. You can still download the reviewed release. Complete the [template](plan-checks.md) locally with operator-approved files and reviewer pins.
 
 The project menu's **Prepare release** always starts with **Deployment plan**. Choose **Design only** explicitly for a catalog review. In a configured workspace, **Review issue → Prepare design only** is also available when a deployment plan fails. A failed deployment check still requires attention before execution.

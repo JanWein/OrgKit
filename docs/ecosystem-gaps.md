@@ -238,9 +238,13 @@ A hidden output, a shared provider or a duplicated export made it difficult to s
 
 The [Windows exercises](acceptance.md#runtime-1220) selected the three-output Git desk and both OpenAPI readers. Replacing the commit or swapping the version fixtures invalidated the proof. A waiting team notice survived restart and separate approvals produced one ticket and one message. The Gitea and Nextcloud responses were simulated. Test roles shared an administrator. A large-suite regression forced the page to stop early and verified that all eight matches remained reachable. Studio and the agent client follow the returned cursor.
 
-## Next evidence after 1.22
+## Iteration 36 · Prepare separate tests and verify their reports together
 
-Exercise a recipient design that needs several separately published test blueprints and helper providers. Show which combinations cover the outstanding outputs, explain gaps and test that assembling local templates cannot silently replace an approved reviewer or change the paths used to verify a proof. A structural match alone cannot establish that the suite supplies all mandatory inputs. The observation of an output cannot establish write idempotency, external delivery or configuration equivalence across instances. Test these separately.
+The recipient of a Git, ticket and chat blueprint had to choose tests individually and merge local file references by hand. [Ordered selection](combine-checks.md) shows gaps and overlapping assignments. Each test can run with only its own pinned providers. The initial split trial failed on a missing test-only publisher in the deployment. Three separate test environments now cover six cases. The signed reports survive rebasing into a combined list even when the local filenames coincide. Changing an input path after review or swapping the fixtures fails. The [controlled exercises](acceptance.md#runtime-1230) cover separate keys under one administrator.
+
+Verification also exposed a role conflict. A valid endorsement for one output could use the publishing key of another test. The installer, planner and combination command now compare reviewer keys against all selected releases. Both submission orders fail in the regression test. [Decision 0025](decisions/0025-combining-checks.md) records why we keep the endorsements separate. A match cannot establish that the suite supplies all mandatory inputs. Observing an output cannot establish write idempotency, external delivery or configuration equivalence across instances.
+
+## Next evidence after 1.23
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

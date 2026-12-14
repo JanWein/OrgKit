@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { intake } from '../core/intake.js'
 import { read, sha, write } from '../core/io.js'
+import { keygen, publicFingerprint, publish } from '../core/registry.js'
 import { serve } from '../core/studio.js'
 
 async function reviewChecks(page, dialog, design, click, shots) {
@@ -175,6 +176,184 @@ async function findBlueprint(page, dialog, response, design, preview, shots) {
   await page.setViewportSize({ width: 1440, height: 900 })
 }
 
+// Add two pages of Gitea-only test blueprints to a separate local policy. The signed
+// operations/tools release on page three also covers Nextcloud.
+async function selectionCatalog(base, original) {
+  const { publicKey, privateKey } = await keygen(resolve(base, 'checks'))
+  const location = resolve(base, 'registry-checks')
+  const snapshot = {}
+  for (let i = 0; i < 16; i++) {
+    const manifest = {
+      apiVersion: 'orgkit/v1',
+      kind: 'Blueprint',
+      name: 'checks/gitea-' + String(i).padStart(2, '0'),
+      version: '1.0.0',
+      title: 'Git version check',
+      nodes: { reader: { use: 'readers/gitea@1.0.0' } },
+      provides: { version: 'inventory/version@1.0.0' },
+      exports: { version: 'reader.data' },
+    }
+    const entry = await publish(manifest, location, privateKey)
+    snapshot[entry.name + '@' + entry.version] = entry.sha256
+  }
+  const checks = {
+    publicKey,
+    fingerprint: publicFingerprint(await readFile(publicKey)),
+    location,
+    snapshot,
+  }
+  const catalog = { ...original, sources: { ...original.sources, checks } }
+  const policy = resolve(base, 'catalog', 'selection-policy.json')
+  await write(policy, catalog)
+  return { policy, catalog, refs: Object.keys(snapshot) }
+}
+
+async function selectBlueprints(base, page, click, shots, root, state, original) {
+  const { policy, catalog, refs } = await selectionCatalog(base, original)
+  const draft = await read(root)
+  const both = draft.nodes.imported.use
+  const all = [...refs, both]
+  const dialog = page.getByRole('dialog')
+  const results = dialog.getByRole('region', { name: 'Test blueprints' })
+  const coverage = results.getByRole('region', { name: 'Test coverage' })
+  const add = (ref) => results.getByRole('button', { name: 'Add ' + ref, exact: true })
+  const remove = (ref) => coverage.getByRole('button', { name: 'Remove ' + ref, exact: true })
+  const command = coverage.locator('code').filter({ hasText: 'orgkit prepare-checks' })
+  const assignments = coverage.locator('.coverage-assignment')
+  const overlaps = coverage.locator('.coverage-overlap')
+  const gaps = coverage.locator('.coverage-gap')
+  const server = await serve({ policy, root, state })
+  const url = 'http://127.0.0.1:' + server.address().port
+  const posts = []
+  function observe(req) {
+    if (req.method() === 'POST' && req.url().startsWith(url + '/api/'))
+      posts.push(new URL(req.url()).pathname)
+  }
+  let searches = 0
+  async function search(action, offset) {
+    const [response] = await Promise.all([page.waitForResponse(url + '/api/design'), click(action)])
+    searches++
+    assert.equal(response.status(), 200)
+    assert.deepEqual(response.request().postDataJSON(), {
+      root: draft,
+      includeChecks: true,
+      harnessOffset: offset,
+    })
+    const { harnesses } = await response.json()
+    const expected = all.slice(offset, offset + 8)
+    assert.deepEqual(
+      harnesses.candidates.map((item) => item.ref),
+      expected,
+    )
+    await add(expected[0]).waitFor()
+  }
+  async function selection(selected, covered) {
+    const label = covered + ' of 2 outputs covered · ' + selected.length + ' of 16 selected'
+    assert.equal(await coverage.getByRole('status').innerText(), label)
+    assert.deepEqual(await coverage.locator('ol b').allTextContents(), selected)
+    assert.equal(await assignments.count(), covered)
+    assert.equal(await gaps.count(), 2 - covered)
+    if (!selected.length) return assert.equal(await command.count(), 0)
+    assert.equal(
+      await command.textContent(),
+      'orgkit prepare-checks draft.json ' +
+        selected.join(' ') +
+        ' --policy policy.json --releases bindings.json',
+    )
+  }
+  async function fits(capture = false) {
+    for (const width of [1024, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 760 : 900 })
+      for (const element of [dialog, dialog.locator('.body'), results, coverage, command])
+        assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+      if (capture) {
+        await coverage.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+        await shots(width === 320 ? 'intake-coverage-mobile' : 'intake-coverage')
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+  try {
+    page.on('request', observe)
+    await page.goto(url)
+    await click('Prepare design')
+    await click('Review design')
+    await dialog.getByRole('button', { name: 'Find test blueprints' }).waitFor()
+    await search('Find test blueprints', 0)
+    await selection([], 0)
+    const first = refs[0]
+    await add(first).click()
+    assert.ok(await add(first).isDisabled())
+    await selection([first], 1)
+    assert.ok((await gaps.innerText()).includes('readers/nextcloud@1.0.0'))
+    await search('Next page', 8)
+    await search('Next page', 16)
+    await add(both).click()
+    await selection([first, both], 2)
+    const git = assignments.filter({ hasText: 'readers/gitea@1.0.0' })
+    const cloud = assignments.filter({ hasText: 'readers/nextcloud@1.0.0' })
+    assert.ok((await git.innerText()).includes(first + ' → version'))
+    assert.ok((await cloud.innerText()).includes(both + ' → nextcloud'))
+    const overlap = await overlaps.innerText()
+    for (const text of ['readers/gitea@1.0.0', first, both]) assert.ok(overlap.includes(text))
+    await click('View coverage')
+    const heading = coverage.getByRole('heading', { name: 'Test coverage' })
+    assert.ok(await heading.evaluate((el) => document.activeElement === el))
+    await fits(true)
+    await remove(first).click()
+    await selection([both], 2)
+    assert.ok((await git.innerText()).includes(both + ' → gitea'))
+    assert.equal(await overlaps.count(), 0)
+    await remove(both).click()
+    await selection([], 0)
+
+    // Choose the second page first. The command must preserve the user's order.
+    await search('Previous page', 8)
+    for (const ref of refs.slice(8)) await add(ref).click()
+    await search('Previous page', 0)
+    for (const ref of refs.slice(0, 8)) await add(ref).click()
+    const ordered = [...refs.slice(8), ...refs.slice(0, 8)]
+    await selection(ordered, 1)
+    assert.deepEqual(await coverage.locator('.coverage-unused').allTextContents(), ordered.slice(1))
+    assert.ok((await git.innerText()).includes(ordered[0]))
+    await fits()
+    await search('Next page', 8)
+    await search('Next page', 16)
+    assert.ok(await add(both).isDisabled())
+    await remove(ordered[0]).click()
+    await add(both).click()
+    await selection([...ordered.slice(1), both], 2)
+    assert.ok((await git.innerText()).includes(ordered[1]))
+    assert.ok(await dialog.getByRole('button', { name: 'Download release' }).isDisabled())
+
+    // Simulate withdrawal of a chosen blueprint on its page. No obsolete command may survive.
+    await page.route(
+      url + '/api/design',
+      async (route) => {
+        const current = await (await route.fetch()).json()
+        current.harnesses.candidates = current.harnesses.candidates.filter(
+          (item) => item.ref !== ordered[1],
+        )
+        await route.fulfill({ json: current })
+      },
+      { times: 1 },
+    )
+    await click('Previous page')
+    searches++
+    await dialog.getByRole('alert').filter({ hasText: 'The test blueprint changed' }).waitFor()
+    assert.equal(await dialog.locator('code').filter({ hasText: 'orgkit prepare-checks' }).count(), 0)
+    await search('Find test blueprints', 0)
+    await selection([], 0)
+    await click('Close')
+    assert.deepEqual(posts, Array(1 + searches).fill('/api/design'))
+    assert.deepEqual(await read(policy), catalog)
+    assert.equal(existsSync(state), false)
+  } finally {
+    page.off('request', observe)
+    await new Promise((done) => server.close(done))
+  }
+}
+
 // Use the three signed sample directories offline. Receiving adapter releases
 // must not grant execution rights or cause Studio to plan a deployment.
 export async function browserIntake(base, page, click, shots) {
@@ -286,4 +465,7 @@ export async function browserIntake(base, page, click, shots) {
     page.off('request', observe)
     await new Promise((done) => server.close(done))
   }
+  await selectBlueprints(base, page, click, shots, root, state, before)
+  assert.deepEqual(await read(policy), before)
+  assert.deepEqual(await read(root), draft)
 }

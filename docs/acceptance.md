@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.23.0
+
+Follow [the multi-publisher guide](combine-checks.md) or [die deutsche Anleitung](mehrere-tests.md). In a fresh runtime with Git, run `node qualification/install-blueprint.mjs --split`. Expect `preparedChecks` and `combinedChecks` to show `[1, 3]`. Confirm six cases across three test installations, rejection of duplicate claims and a changed fixture, then one ticket and one team message after separate approvals. Run `node qualification/plan-checks.mjs`. Require `combined: true`, coverage from zero to one to two, verification with distinct reviewer keys and rejection of changed paths or swapped fixtures. The two reader services use simulated responses. These tests run under one administrator.
+
+Run `node --test tests/prepare-checks.test.js tests/combine-checks.test.js tests/checks-batch-cli.test.js tests/install-blueprint-checks.test.js`. Require the same assignment across aliases, explicit overlaps, exact provider sets and safe handling of stale reviews and output paths. Try a reviewer that publishes another test's dependency. Both submission orders must fail, including when a single list reaches the installer directly. A previously accepted combination with that role conflict now requires a new endorsement from an independent key.
+
+In a built Studio, run `npm run test:ui` to exercise selection across three pages, the 16-item boundary, gap and overlap display, narrow screens and clearing a stale selection. Neither a full assignment nor an unsigned template should count as a verified result.
+
 ## Runtime 1.22.0
 
 Follow [the harness guide](harnesses.md) or [die deutsche Anleitung](testentwuerfe.md). Run both 1.21 exercises below. The Git trial now selects `forge/desk@1.0.0` from the signed catalog, checks its pinned wrapper, tests six cases and rejects a different commit fixture. The OpenAPI trial selects `operations/tools@1.0.0`, tests each exported reader with a distinct version and rejects swapped fixture files. Both trials start with empty reviewer fields. Check the returned `harness` references and the same output counts as in 1.21. Test roles and publishers share administrative control.

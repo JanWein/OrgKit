@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Controlled CLI trial. Only the test host executes the two known example
-// readers, against synthetic answers on loopback. The reviewer key is disposable.
+// readers, against synthetic answers on loopback. Both reviewer keys are disposable.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -64,6 +64,8 @@ const policy = 'catalog/policy.json'
 const releases = 'catalog/bindings.json'
 const catalog = ['--policy', policy, '--releases', releases]
 const plan = ['plan-checks', root, ...catalog]
+const combinedFile = 'combined.json'
+const inbox = (key) => 'received-' + key + '/checks.json'
 const install = (directory) =>
   directory === 'test-host'
     ? ['install-blueprint', harness, directory, '--policy', policy, '--releases', testReleases]
@@ -180,13 +182,9 @@ async function prepareHarness() {
   return { candidate, template, blueprint: sha(JSON.stringify(wrapper)) }
 }
 
-async function coverage(checks) {
+async function coverage(checks, source) {
   const args = [...plan]
-  if (checks.length) {
-    const filename = 'checks-' + checks.length + '.json'
-    await save(filename, { apiVersion: 'orgkit/install-checks-v1', checks })
-    args.push('--checks', filename, '--require-complete')
-  }
+  if (source) args.push('--checks', source, '--require-complete')
   const report = await cli(args, checks.length === 1 ? 2 : 0)
   assert.equal(report.scope, 'evidence-checklist')
   assert.equal(report.executed, false)
@@ -229,7 +227,7 @@ async function generate(key) {
 }
 
 async function stage(directory, checks) {
-  const mode = checks ? ['--checks', 'checks-2.json'] : ['--without-evidence']
+  const mode = checks ? ['--checks', combinedFile] : ['--without-evidence']
   const args = [...install(directory), ...mode]
   const preview = await cli(args)
   assert.equal(preview.executed, false)
@@ -290,9 +288,6 @@ async function observe(operator, { candidate, template, blueprint }) {
       operator.providers[provider(key)].destination =
         'http://127.0.0.1:' + server.address().port + paths[key]
     await save('catalog/test.json', operator)
-    await cli(['keygen', 'reviewer'])
-    const publicKey = 'reviewer.pub'
-    const { fingerprint: reviewer } = await cli(['fingerprint', publicKey])
     const checks = await both(async (key) => {
       const item = template.checks.find((c) => c.port === key)
       for (const field of ['fixtures', 'evidence', 'publicKey', 'reviewer', 'review'])
@@ -323,11 +318,10 @@ async function observe(operator, { candidate, template, blueprint }) {
       const statement = key + '-statement.json'
       await save(statement, report)
       const { review } = await cli(['review-statement', statement, ...request, '--policy', policy])
+      const { publicKey, privateKey } = await cli(['keygen', key + '-reviewer'])
+      const { fingerprint: reviewer } = await cli(['fingerprint', publicKey])
       const evidence = key + '-proof.json'
-      await save(
-        evidence,
-        await cli(['endorse', statement, '--key', 'reviewer.key', '--review', review]),
-      )
+      await save(evidence, await cli(['endorse', statement, '--key', privateKey, '--review', review]))
       const verified = await cli([
         'evidence',
         evidence,
@@ -357,11 +351,86 @@ async function observe(operator, { candidate, template, blueprint }) {
       }
     })
     assert(names.every((key) => counts[key] > 0))
+    assert.notEqual(checks[0].reviewer, checks[1].reviewer)
     return checks
   } finally {
     server.close()
     await once(server, 'close')
   }
+}
+
+// Each handoff uses the same local filenames and carries only public test
+// material. Keep the independently established reviewer pin and report digest.
+async function receive(checks) {
+  const expected = []
+  for (const claim of checks) {
+    const source = inbox(claim.port)
+    const directory = dirname(file(source))
+    await mkdir(directory, { mode: 0o700 })
+    const local = {
+      ...claim,
+      harness: 'harness.json',
+      releases: 'bindings.json',
+      fixtures: 'fixtures.json',
+      evidence: 'proof.json',
+      publicKey: 'reviewer.pub',
+    }
+    const absolute = { ...local }
+    for (const field of ['harness', 'releases', 'fixtures', 'evidence', 'publicKey']) {
+      absolute[field] = join(directory, local[field])
+      await copyFile(file(claim[field]), absolute[field])
+    }
+    await save(source, { apiVersion: 'orgkit/install-checks-v1', checks: [local] })
+    expected.push(absolute)
+  }
+  return expected
+}
+
+async function combine(checks) {
+  const args = (...sources) => ['combine-checks', root, ...sources, ...catalog, '--require-complete']
+  const approve = (review) => ['--save', combinedFile, '--review', review]
+  // Reverse catalog order so that sorting by component cannot pass unnoticed.
+  const [first, second] = names.toReversed().map(inbox)
+  const partial = await cli(args(first), 2)
+  assert.equal(partial.matched, 1)
+  assert.equal(partial.sources, 1)
+  assert.equal(partial.complete, false)
+  assert.equal(partial.executed, false)
+  await cli([...args(first), ...approve(partial.review)], 2)
+  assert(!existsSync(file(combinedFile)))
+
+  const preview = await cli(args(first, second))
+  assert.equal(preview.scope, 'combine-checks')
+  assert.equal(preview.sources, 2)
+  assert.equal(preview.matched, 2)
+  assert.equal(preview.complete, true)
+  assert.equal(preview.executed, false)
+  assert.equal(preview.output, undefined)
+  assert.match(preview.review, /^[a-f0-9]{64}$/)
+  for (const claim of checks) {
+    const row = preview.outputs.find((output) => output.provider === provider(claim.port))
+    assert.equal(row.status, 'verified')
+    assert.equal(row.reviewer, claim.reviewer)
+    assert.equal(row.review, claim.review)
+  }
+
+  // A byte-identical proof at another path must not inherit the approval.
+  const alternate = join(dirname(first), 'alternate.json')
+  const replacement = await read(first)
+  const item = replacement.checks[0]
+  await copyFile(file(join(dirname(first), item.evidence)), file(join(dirname(first), 'copy.json')))
+  item.evidence = 'copy.json'
+  await save(alternate, replacement)
+  await cli(args(first, alternate), /duplicate/i)
+  await cli([...args(alternate, second), ...approve(preview.review)], /review/i)
+  assert(!existsSync(file(combinedFile)))
+
+  const { output, ...approved } = await cli([...args(first, second), ...approve(preview.review)])
+  assert.equal(output, file(combinedFile))
+  assert.deepEqual(approved, preview)
+  const merged = await read(output)
+  assert.deepEqual(merged, { apiVersion: 'orgkit/install-checks-v1', checks: checks.toReversed() })
+  return merged.checks
 }
 
 async function refusals(checks) {
@@ -382,7 +451,7 @@ async function refusals(checks) {
     [...plan, '--checks', 'invalid.json', '--require-complete'],
     /signature verification failed/i,
   )
-  await cli([...install('recipient'), '--checks', 'checks-1.json'], /missing behavior checks/i)
+  await cli([...install('recipient'), '--checks', inbox(names[0])], /missing behavior checks/i)
   assert(!existsSync(file('recipient')))
 }
 
@@ -398,10 +467,12 @@ try {
       assert.equal(item[field], '')
   const prepared = await prepareHarness()
   await both(generate)
-  const checks = await observe(await stage('test-host'), prepared)
-  matched.push(await coverage(checks.slice(0, 1)), await coverage(checks))
-  await refusals(checks)
-  await stage('recipient', checks)
+  const received = await receive(await observe(await stage('test-host'), prepared))
+  matched.push(await coverage(received.slice(0, 1), inbox(names[0])))
+  const combined = await combine(received)
+  matched.push(await coverage(combined, combinedFile))
+  await refusals(combined)
+  await stage('recipient', combined)
   assert.deepEqual(await readFile(file(policy)), original)
   console.log(
     JSON.stringify({
@@ -412,6 +483,7 @@ try {
       exports: names,
       expected: 2,
       matched,
+      combined: true,
       swappedFixturesRefused: true,
       changedProofRefused: true,
       incompleteInstallRefused: true,
