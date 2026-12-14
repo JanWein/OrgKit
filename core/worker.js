@@ -186,7 +186,8 @@ export async function worker(file) {
       ensure(message.connection === grant.connection, 'Worker connection mismatch')
       if (grant.inventory || message.workerPin || grant.connection)
         ensure(
-          message.workerPin === workerBinding(executionPin(grant), grant.connection),
+          message.workerPin ===
+            workerBinding(executionPin(policy.providers[provider]), grant.connection),
           'Worker execution pin mismatch',
         )
       const snapshotContract = await checkRequest(dirname(client.policy), policy, grant, message)

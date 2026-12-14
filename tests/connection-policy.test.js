@@ -71,7 +71,7 @@ test('connection selectors match the worker path and size limits without wildcar
   invalid(grant({ ...full, extra: repo }))
 })
 
-test('local bindings need at least one valid alias and cannot broaden a grant', () => {
+test('local bindings without a destination need a valid alias and cannot broaden a grant', () => {
   const grant = (binding) => ({ ...local, connections: { repo: binding } })
   for (const binding of [
     { package: 'forge/git' },
@@ -84,7 +84,7 @@ test('local bindings need at least one valid alias and cannot broaden a grant', 
     { ...repo, secretFiles: { 'BAD-ALIAS': 'file' } },
     { ...repo, pin },
     { ...repo, actions: ['forge/revision#current'] },
-    { ...repo, destination: 'https://service.example.org/' },
+    { ...repo, endpoint: 'https://service.example.org/' },
     { ...repo, file: 'other.mjs' },
   ])
     invalid(grant(binding))
@@ -123,7 +123,7 @@ test('connections exclude global aliases, containers and Wasm', () => {
   invalid({ ...remote, ...token, workerPin, connections: { repo: remoteRepo }, ...isolated })
 })
 
-test('remote bindings carry a package and digest only, with an independent worker pin', () => {
+test('remote bindings require a package and digest with an independent worker pin', () => {
   const connections = { 'web/repo': remoteRepo }
   const grant = { ...remote, ...token, workerPin }
   valid({ ...grant, connections })

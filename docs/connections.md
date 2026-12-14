@@ -4,6 +4,8 @@ The [Portfolio add-on](../examples/portfolio/README.md) sets up persistent Git c
 
 Starting in OrgKit 1.12.0, an operator can use one reviewed adapter for several resources and supply a different checkout, report or service credential to each. In a project portfolio, Web and Mobile can both run `forge/git` with the same `REPOSITORY` alias while reading separate repositories.
 
+Starting in 1.13.0, each connection can also select a different service URL. The [Gitea and Matrix portfolio](project-destinations.md) uses the same signed components across teams. Each operator chooses the repositories, rooms and credentials for their installation.
+
 ## Try three local projects
 
 From a trusted [portable runtime](../START.md) or prepared checkout with Node.js 24, Git, a writable temporary directory and loopback access, run the [portfolio exercise](../qualification/portable/design.mjs).
@@ -82,19 +84,46 @@ The adapter receives the absolute report path as `ORGKIT_SECRET_REPORT`, reads t
 | `"secrets": {"TOKEN":"WEB_API_TOKEN"}`            | `ORGKIT_SECRET_TOKEN` contains the value of the execution host's `WEB_API_TOKEN` variable.                    |
 
 - A grant can contain 1–1,024 connections. Use an unversioned package name already listed in `packages`. The normal release restrictions still apply.
-- Each local entry needs at least one alias. You may combine all three maps using distinct aliases. Use uppercase letters, digits and underscores, beginning with a letter, up to 63 characters. The launcher prefixes aliases with `ORGKIT_SECRET_`.
+- Each local entry needs at least one alias or a [service URL](#choose-a-service-url). You may combine all three maps using distinct aliases. Use uppercase letters, digits and underscores, beginning with a letter, up to 63 characters. The launcher prefixes aliases with `ORGKIT_SECRET_`.
 - Both `paths` and `secretFiles` resolve relative to the execution host's policy directory. For `secretFiles` the launcher reads UTF-8 before each call, strips trailing whitespace and rejects empty values, NUL characters and values longer than 8,192 UTF-16 code units. Variables referenced by `secrets` must be nonempty.
 - Connections support native Node.js and Python. Container and Wasm grants cannot use this feature. A Hub running native providers directly requires `trustedLocal: true`. For remote execution put these local mappings on the worker.
 
+### Choose a service URL
+
+For a new deployment, add `destination` to each connection that needs a service. Here two [Gitea readers](../examples/projects/provider.mjs) share a `forge/gitea` grant on the execution host. The token files are relative to that host's policy directory.
+
+```json
+{
+  "connections": {
+    "projects/billing/repo": {
+      "package": "forge/gitea",
+      "destination": "https://git.example.org/api/v1/repos/acme/billing/",
+      "secretFiles": { "TOKEN": "secrets/billing-reader.secret" }
+    },
+    "projects/mobile/repo": {
+      "package": "forge/gitea",
+      "destination": "https://git.example.org/api/v1/repos/acme/mobile/",
+      "secretFiles": { "TOKEN": "secrets/mobile-reader.secret" }
+    }
+  }
+}
+```
+
+The adapter receives the selected URL as `ORGKIT_DESTINATION` and the token as `ORGKIT_SECRET_TOKEN`. Use a trailing slash for these repository base URLs. A public service that requires no credentials can use just `package` and `destination` on a native entry. Check what the adapter actually requires.
+
+- Use either one grant-level URL for all resources or individual URLs. Combining the two is invalid even when the URLs match. With individual URLs, an entry that omits `destination` receives no URL.
+- Supply a canonical HTTPS URL of at most 512 characters. Use a lowercase host, omit the default port and include the slash after a bare host. HTTP is allowed only on `127.0.0.1`, `[::1]` or `localhost`. Some adapters impose stricter rules. Omit credentials, query strings, fragments, literal whitespace and control characters.
+- Treat URLs as visible to operators. Pin exports, change reviews, workflow endpoints and delivery details can show them. Keep tokens out of paths as well as query strings. In the [portfolio setup](project-destinations.md), share the signed design separately from both hosts' policies.
+
 ## Connect a remote worker
 
-Use matching 1.12.0 or later builds on both hosts. Install the reviewed adapter under the [worker client's own policy](workload-identity.md#worker-setup) and configure its local entries as above. From the worker's installation, use the actual policy location.
+Use matching builds on both hosts. Connections require 1.12.0 or later. Entry-specific URLs require 1.13.0 or later. Install the reviewed adapter under the [worker client's own policy](workload-identity.md#worker-setup) and configure its local entries as above. From the worker's installation, use the actual policy location.
 
 ```sh
 node bin/orgkit.js connection-pins --policy worker-policy.json
 ```
 
-The command reports `workerPin` and `connections` under `providers[provider]` for native grants with connections. Each reported connection contains only `package` and `pin`. The command skips remote grants. It computes digests from the policy without running adapters or checking that the secret values, files or target accounts work.
+The command reports `workerPin` and `connections` under `providers[provider]` for native grants with connections. Each reported connection contains `package`, `pin` and, when configured on that entry, `destination`. The command skips remote grants. It computes digests from the policy without running adapters or checking that the secret values, files or target accounts work.
 
 Transfer the reviewed output through a trusted channel. Copy the provider's `workerPin` and relevant connection entries into the Hub's remote grant under `providers`. Replace the placeholders below with the approved adapter entry SHA-256 and the three corresponding lowercase hexadecimal digests. Keep existing release restrictions, provenance and action grants. This example uses a service token supplied through `ORGKIT_WORKER`.
 
@@ -115,20 +144,25 @@ Transfer the reviewed output through a trusted channel. Copy the provider's `wor
 }
 ```
 
-Repeat for the check provider if it runs remotely. Keep local alias maps and paths on the worker. The Hub needs a [worker credential](workload-identity.md#hub-setup) for the client that owns this policy. The runtime binds the worker execution pin to the selected connection on each request. The worker checks both against its own policy and records the resource binding before apply. A pin mismatch blocks execution.
+For a service such as Gitea, copy each exported entry in full. Keep the public `destination` alongside the exported `pin`. If you use one shared URL instead, configure the same grant-level `destination` on both hosts. The shared URL stays outside the exported entries. The remote grant's `endpoint` is always the worker's execution address.
+
+Repeat for the check provider if it runs remotely. Keep local alias maps and paths on the worker. The Hub needs a [worker credential](workload-identity.md#hub-setup) for the client that owns this policy. The runtime binds the worker execution pin to the selected connection on each request. The worker checks the URL and both digests against its own policy and records the resource binding before apply. A mismatch blocks execution.
 
 ## Review and rotate
 
-Plan with the intended operator policy. Check each affected step's `connection` against `lock.connections[id]` and the output of `connection-pins` on the execution host. Confirm the repository revision or service identity at the destination before allowing writes. A successful design review checks the package graph only.
+Plan with the intended operator policy. Compare the remote policy entry with the worker's `connection-pins` output. Check each affected step's `connection` against `lock.connections[id]` and verify the URL on each proposed change. Confirm the repository revision or service identity at the destination before allowing writes. A successful design review checks the package graph only.
 
-The connection digest covers the provider name, component package, expanded resource ID and all three alias maps. The [pin calculation](spec.md#resource-connections) hashes the ordered JSON array `["orgkit/connection-v1", provider, package, id, secrets, secretFiles, paths]` with SHA-256. Each map becomes an array of alias and reference pairs sorted by alias. An absent map becomes `[]`. File and directory references use resolved absolute paths. Environment references use variable names. Reordering aliases has no effect.
+The exported `pin` covers the provider name, component package, expanded resource ID and all three alias maps. The [pin calculation](spec.md#resource-connections) hashes the ordered JSON array `["orgkit/connection-v1", provider, package, id, secrets, secretFiles, paths]` with SHA-256. Each map becomes an array of alias and reference pairs sorted by alias. An absent map becomes `[]`. File and directory references use resolved absolute paths. Environment references use variable names. Reordering aliases has no effect.
+
+**With an entry-specific URL, the exported pin differs from the lock digest.** The Hub and worker independently hash `["orgkit/connection-destination-v1", pin, destination]` to obtain the final `connection`. Changing only that URL changes the lock digest while leaving the exported `pin` unchanged. Without an entry-specific URL, the lock uses `pin` directly. A shared grant-level URL remains part of the provider execution pin.
 
 Secret contents stay outside the digest. The lock and resource journal store the digest. The connection is also part of workflow route checks, including upstream dependencies.
 
 | Change                                                | Operator action                                                                                                                                                             |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Renew a credential for the same account               | Replace the protected file atomically at the same path or update the same environment variable and restart the service that inherits it. Verify the destination and health. |
-| Add a resource                                        | Add a new exact entry on the execution host. For a remote worker, copy its new pin into the Hub policy. Review a new plan and lock.                                         |
+| Add a resource                                        | Add a new exact entry on the execution host. For a remote worker, copy the full exported entry into the Hub policy. Review a new plan and lock.                            |
+| Add, remove or change an entry URL                    | Keep the old binding available. Use a fresh resource identity or a reviewed migration, even when the credentials stay the same.                                             |
 | Change an alias, source variable, resolved path or ID | Expect a different digest even if the file contents are identical. Restore the original references for existing resources or migrate deliberately.                          |
 | Lose access to a secret                               | Check the selected file and permissions or the service environment. Restore access before retrying. An adapter call can fail even after planning succeeds.                  |
 
@@ -144,4 +178,4 @@ For a planned change, keep the old grant usable and provision a fresh identity o
 
 ## Isolation limits
 
-The map selects the aliases supplied to each invocation. Provider code, allowed actions, destination and worker endpoint remain shared grant settings. Native code still runs with the host account's access to files, processes and networks. Protect the policy, reference files and adapter output. Use separate accounts or workers for mutually untrusted workloads. Two projects using the same policy and expanded ID can select the same connection.
+The map selects the aliases and optional URL supplied to each invocation. Provider code, allowed actions and the worker endpoint remain shared grant settings. A URL pin checks the configured string. It cannot verify the account behind a token, guarantee the service identity or restrict the adapter's network access. Native code still runs with the host account's access to files, processes and networks. Protect the policy, reference files and adapter output. Use separate accounts or workers for mutually untrusted workloads. Two projects using the same policy and expanded ID can select the same connection.

@@ -8,6 +8,42 @@ function check(condition) {
   if (!condition) throw Error()
 }
 
+function validateRule(rule) {
+  const { context, creator } = rule
+  check(
+    Object.keys(rule).length === 2 &&
+      typeof context === 'string' &&
+      /^[\x20-\x7e]{1,100}$/.test(context) &&
+      context === context.trim() &&
+      typeof creator === 'string' &&
+      /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(creator),
+  )
+  return rule
+}
+
+function ruleFor(id) {
+  const source = readFileSync(new URL('./rule.json', import.meta.url), 'utf8')
+  const config = JSON.parse(source)
+  // Count separators outside strings. JSON.parse alone hides duplicate keys,
+  // including equivalent escaped spellings. CI contexts can contain colons.
+  const members = source.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1
+  if (!Object.hasOwn(config, 'rules')) {
+    check(members === 2)
+    return validateRule(config)
+  }
+  const { rules } = config
+  check(Object.keys(config).length === 1 && rules && typeof rules === 'object' && !Array.isArray(rules))
+  check(typeof id === 'string' && Object.hasOwn(rules, id))
+  check(members === 1 + Object.keys(rules).length * 3)
+  for (const [key, rule] of Object.entries(rules)) {
+    check(/^[a-z][a-z0-9-]{0,47}(\/[a-z][a-z0-9-]{0,47}){0,23}$/.test(key))
+    validateRule(rule)
+  }
+  // The runtime supplies the original storage ID after a supported rename.
+  // Never select a rule from project data, a local suffix or editable inputs.
+  return rules[id]
+}
+
 function classify(page, headers, repository, commit, { context, creator }) {
   // Gitea may return null for an empty list. The total in the body can be page-local.
   const entries = page?.statuses ?? []
@@ -76,9 +112,8 @@ async function apply(db, req, previous) {
       !url.password &&
       (url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')),
   )
-  const rule = JSON.parse(readFileSync(new URL('./rule.json', import.meta.url), 'utf8'))
+  const rule = ruleFor(req.id)
   const { context, creator } = rule
-  check(typeof context === 'string' && context.trim() && typeof creator === 'string' && creator.trim())
   const state = await observe(url, decodeURIComponent(path[1]), commit, rule)
   const result = { project, commit, context, creator, state }
   const events = []

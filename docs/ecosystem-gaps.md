@@ -162,7 +162,13 @@ The receiving organization verifies the sender's key and digest, imports twelve 
 
 The receiver trial uses a private revocation list when no operator list is configured. A withdrawal of the ticket package after preview must block either transfer before any destination appears. An unrelated withdrawal stays in the receiver policy and out of the re-export. This test simulates policy changes locally. It does not measure delivery of revocations to operators.
 
-## Next evidence after Portfolio 1.0
+## Iteration 24 · Connect a signed portfolio to separate Gitea repositories and Matrix rooms
+
+The local portfolio shared a design while each receiver supplied private paths. For remote services, provider-wide addresses still forced every project to use the same endpoint. [Per-resource destinations](decisions/0014-resource-destinations.md) now let a reviewer see the exact repository and room, and a worker reject a changed binding. Existing policies keep their original pins. The [connected portfolio](project-destinations.md) packages four capability definitions, four components and three nested blueprints. Each receiver chooses CI rules, grants and actual services under a local wrapper.
+
+The [verification procedure](acceptance.md#runtime-1130) distinguishes a twelve-project design, simulated HTTP delivery and two projects on disposable services. These installations share an administrator. The local and connected portfolios use separate templates. A queued ticket still requires the reviewer to check whether the revision is current. Tracking a later CI regression, preserving an operator's decisions across a service migration and proving third-party adoption remain open.
+
+## Next evidence after runtime 1.13
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.

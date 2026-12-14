@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import tempfile
@@ -17,7 +18,13 @@ USER = "orgkitlab"
 
 
 def docker(*args):
-    result = subprocess.run(["docker", *args], stdout=subprocess.PIPE, text=True, timeout=180)
+    # Account creation passes ephemeral passwords to CLIs. Keep the arguments
+    # and any echoed credentials out of CI logs, including on a timeout.
+    try:
+        result = subprocess.run(["docker", *args], stdout=subprocess.PIPE, text=True, timeout=180,
+                                stderr=subprocess.DEVNULL if args[0] == "exec" else None)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("Docker step timed out: " + args[0]) from None
     if result.returncode:
         raise RuntimeError("Docker step failed: " + args[0])
     return result.stdout.strip()
@@ -58,6 +65,26 @@ def service(image, port, check, *options):
         docker("stop", container)
         # Wait for removal before releasing the temporary Synapse volume.
         docker("rm", "-v", container)
+
+
+def gitea_account(git, user):
+    # A leading '-' in a random value can be parsed as a CLI option.
+    password = secrets.token_hex(32)
+    docker("exec", "--user", "git", git, "gitea", "admin", "user", "create", "--username", user,
+           "--email", f"{user}@example.org", "--password", password, "--must-change-password=false")
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
+
+
+def matrix_room(matrix, port, user, name):
+    password = secrets.token_hex(32)
+    docker("exec", matrix, "register_new_matrix_user", "http://localhost:8008", "-c",
+           "/data/homeserver.yaml", "-u", user, "-p", password, "--no-admin")
+    token = request(port, "/_matrix/client/v3/login", {"type": "m.login.password",
+        "identifier": {"type": "m.id.user", "user": user}, "password": password})["access_token"]
+    room_id = request(port, "/_matrix/client/v3/createRoom", {
+        "name": name, "preset": "private_chat", "creation_content": {"m.federate": False}},
+        "Bearer " + token)["room_id"]
+    return "/_matrix/client/v3/rooms/" + quote(room_id, safe="") + "/", token
 
 
 def delayed_check(root, port, basic):
@@ -108,6 +135,101 @@ def delayed_check(root, port, basic):
                       "reviewedIssues": len(created), "readbackAfterTeardown": True}))
 
 
+def project_destinations(root, git, gp, matrix, mp):
+    """Verify both destinations directly while only Billing has passed, then after teardown."""
+    context = "orgkit/verify"
+    teams, commits, services = {}, {}, {}
+    tokens = set()
+
+    def credential(name, token):
+        assert token and token not in tokens
+        tokens.add(token)
+        path = root / (name + ".secret")
+        path.write_text(token, encoding="utf-8")
+        return path.name
+
+    def publish(key, state):
+        repo, basic, _, _ = services[key]
+        request(gp, repo + "statuses/" + commits[key], {"state": state, "context": context}, basic)
+
+    for key, project in [("billing", "Billing"), ("stock", "Stock")]:
+        user = "orgkit" + key
+        basic = gitea_account(git, user)
+        created = request(gp, "/api/v1/user/repos", {
+            "name": key, "private": True, "auto_init": True}, basic)
+        assert created["private"] and created["full_name"] == f"{user}/{key}"
+        repo = f"/api/v1/repos/{user}/{key}/"
+        commits[key] = request(gp, repo + "commits?limit=1", auth=basic)[0]["sha"]
+        endpoint = f"/api/v1/users/{user}/tokens"
+        issues = request(gp, endpoint, {
+            "name": "issues", "scopes": ["read:repository", "write:issue", "read:user"]}, basic)["sha1"]
+        reader = request(gp, endpoint, {
+            "name": "status-reader", "scopes": ["read:repository"]}, basic)["sha1"]
+        room, token = matrix_room(matrix, mp, user, "OrgKit " + project)
+        services[key] = (repo, basic, room, "Bearer " + token)
+        teams[key] = {
+            "id": key, "project": project,
+            "gitea": {"url": f"http://127.0.0.1:{gp}{repo}",
+                      "credentialFile": credential(key + "-gitea", issues)},
+            "commitStatus": {"context": context, "creator": user,
+                             "credentialFile": credential(key + "-ci", reader)},
+            "matrix": {"url": f"http://127.0.0.1:{mp}{room}",
+                       "credentialFile": credential(key + "-matrix", token)},
+        }
+        publish(key, "success" if key == "billing" else "pending")
+    assert commits["billing"] != commits["stock"]
+    assert teams["billing"]["matrix"]["url"] != teams["stock"]["matrix"]["url"]
+    (root / "portfolio.json").write_text(json.dumps({"teams": list(teams.values())}), encoding="utf-8")
+
+    def readback(key, ready):
+        repo, basic, room, bearer = services[key]
+        commit = commits[key]
+        project = teams[key]["project"]
+        user = teams[key]["commitStatus"]["creator"]
+        issues = request(gp, repo + "issues?state=all&type=issues", auth=basic)
+        events = request(mp, room + "messages?dir=b&limit=100", auth=bearer)["chunk"]
+        messages = [event for event in events if event["type"] == "m.room.message"]
+        if not ready:
+            assert issues == [] and messages == []
+            return
+        assert len(issues) == len(messages) == 1
+        issue, message = issues[0], messages[0]
+        assert issue["user"]["login"] == user and issue["title"] == f"Review {project} at {commit[:12]}"
+        prefix = f"Review Git commit {commit}.\n\norgkit-delivery-"
+        marker = issue["body"].removeprefix(prefix)
+        assert issue["body"].startswith(prefix) and re.fullmatch("[a-f0-9]{64}", marker)
+        assert message["sender"] == f"@{user}:localhost"
+        text = f"{project} · Review ticket #{issue['number']} opened for commit {commit}."
+        assert message["content"] == {"body": text, "msgtype": "m.text", "m.mentions": {}}
+        return issue["id"], marker, message["event_id"]
+
+    with subprocess.Popen(["node", "qualification/project-destinations.mjs", str(root)],
+                          stdin=subprocess.PIPE) as trial:
+        try:
+            deadline = time.monotonic() + 180
+            first = root / "first-project.json"
+            while not first.is_file():
+                if trial.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError("Billing did not finish while Stock was pending")
+                time.sleep(0.1)
+            assert json.loads(first.read_text(encoding="utf-8")) == commits
+            billing = readback("billing", True)
+            readback("stock", False)
+            publish("stock", "success")
+            trial.communicate(input=b"success", timeout=180)
+            if trial.returncode:
+                raise RuntimeError("Project destination trial failed after Stock passed")
+        finally:
+            if trial.poll() is None:
+                trial.kill()
+                trial.wait()
+    assert readback("billing", True) == billing
+    stock = readback("stock", True)
+    assert all(a != b for a, b in zip(billing, stock, strict=True))
+    print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
+                      "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True}))
+
+
 def run():
     with tempfile.TemporaryDirectory(prefix="orgkit-projects-") as directory, contextlib.ExitStack() as stack:
         root = Path(directory)
@@ -120,25 +242,14 @@ def run():
         git, gp = stack.enter_context(service(GITEA, 3000, "/api/v1/version",
             "-e", "GITEA__security__INSTALL_LOCK=true", "-e", "GITEA__database__DB_TYPE=sqlite3",
             "-e", "GITEA__service__DISABLE_REGISTRATION=true", "-e", "GITEA__server__DISABLE_SSH=true"))
-        # A leading '-' in a random value can be parsed as a CLI option.
-        password = secrets.token_hex(32)
-        docker("exec", "--user", "git", git, "gitea", "admin", "user", "create", "--username", USER,
-               "--email", "orgkitlab@example.org", "--password", password, "--must-change-password=false")
-        basic = "Basic " + base64.b64encode(f"{USER}:{password}".encode()).decode("ascii")
+        basic = gitea_account(git, USER)
         request(gp, "/api/v1/user/repos", {"name": "trial", "private": True, "auto_init": True}, basic)
         token = request(gp, f"/api/v1/users/{USER}/tokens", {
             "name": "trial", "scopes": ["read:repository", "write:issue", "read:user"]}, basic)["sha1"]
         repo = f"/api/v1/repos/{USER}/trial/"
         commit = request(gp, repo + "commits?limit=1", auth=basic)[0]["sha"]
-        mpw = secrets.token_hex(32)
-        docker("exec", matrix, "register_new_matrix_user", "http://localhost:8008", "-c",
-               "/data/homeserver.yaml", "-u", USER, "-p", mpw, "--no-admin")
-        matrix_token = request(mp, "/_matrix/client/v3/login", {"type": "m.login.password",
-            "identifier": {"type": "m.id.user", "user": USER}, "password": mpw})["access_token"]
+        room, matrix_token = matrix_room(matrix, mp, USER, "OrgKit trial")
         bearer = "Bearer " + matrix_token
-        room_id = request(mp, "/_matrix/client/v3/createRoom", {
-            "name": "OrgKit trial", "preset": "private_chat", "creation_content": {"m.federate": False}}, bearer)["room_id"]
-        room = "/_matrix/client/v3/rooms/" + quote(room_id, safe="") + "/"
         config = {}
         for name, value, port, path in [("matrix", matrix_token, mp, room), ("gitea", token, gp, repo)]:
             config[name] = {"url": f"http://127.0.0.1:{port}{path}", "credentialFile": name + ".secret"}
@@ -157,6 +268,7 @@ def run():
         print(json.dumps({"giteaIssues": len(issues), "matrixNotices": len(messages),
                           "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
+        project_destinations(root, git, gp, matrix, mp)
 
 
 if __name__ == "__main__":

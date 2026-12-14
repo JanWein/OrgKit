@@ -164,6 +164,12 @@ export function TransferReview({ change }) {
         <dd>
           {change.package}@{change.version}
         </dd>
+        {change.destination && (
+          <>
+            <dt>Destination</dt>
+            <dd>{change.destination}</dd>
+          </>
+        )}
         <dt>Port {port}</dt>
         <dd>{contract}</dd>
       </dl>

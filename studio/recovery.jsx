@@ -105,6 +105,7 @@ export function RecoveryReview({ plan }) {
       !plan.changes.some(
         (current) =>
           current.operation === 'transfer' &&
+          prior.destination === current.destination &&
           ['id', 'from', 'package', 'version', 'port', 'contract', 'retained', 'separateSnapshot'].every(
             (key) => prior[key] === current[key],
           ),

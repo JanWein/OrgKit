@@ -60,6 +60,8 @@ A second decision binds a reviewed executable to particular packages. Unsigned l
 
 Two instances of the same Git reader can use different repositories. The operator assigns [resource connections](spec.md#resource-connections) by full leaf ID and package within the provider grant. This keeps local paths and credential references out of shared blueprints. Each selected digest follows the resource into the deployment lock, state and affected workflow routes. [Decision 0013](decisions/0013-resource-connections.md) explains what can change during credential rotation.
 
+The same operator can assign a different Gitea repository or Matrix room to each resource. [Decision 0014](decisions/0014-resource-destinations.md) ties the public URL to the local credential reference, the worker call and the delivery review.
+
 ### 4. Recovery depends on durable local state
 
 The resource state machine follows `absent → pending → ready`. A second apply goes through pending again. A failed apply retains the journal entry for inspection or retry. A successful destroy removes the entry.

@@ -2,6 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OrgKit operator policy",
   "$defs": {
+    "connectionDestination": {
+      "$ref": "#/properties/providers/additionalProperties/properties/destination",
+      "type": "string",
+      "pattern": "^https?://(?![^/]*@)[^?#\\s\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
     "connectionPaths": {
       "$ref": "#/properties/providers/additionalProperties/properties/secretFiles",
       "type": "object",
@@ -285,7 +290,8 @@
                   "package": {
                     "$ref": "#/properties/providers/additionalProperties/properties/packages/items"
                   },
-                  "pin": { "$ref": "#/properties/providers/additionalProperties/properties/workerPin" }
+                  "pin": { "$ref": "#/properties/providers/additionalProperties/properties/workerPin" },
+                  "destination": { "$ref": "#/$defs/connectionDestination" }
                 },
                 "required": ["package", "pin"],
                 "additionalProperties": false
@@ -313,10 +319,12 @@
                     "$ref": "#/properties/providers/additionalProperties/properties/secrets"
                   },
                   "secretFiles": { "$ref": "#/$defs/connectionPaths" },
-                  "paths": { "$ref": "#/$defs/connectionPaths" }
+                  "paths": { "$ref": "#/$defs/connectionPaths" },
+                  "destination": { "$ref": "#/$defs/connectionDestination" }
                 },
                 "required": ["package"],
                 "anyOf": [
+                  { "required": ["destination"] },
                   {
                     "required": ["secrets"],
                     "properties": { "secrets": { "type": "object", "minProperties": 1 } }
@@ -336,6 +344,17 @@
           }
         },
         "dependentSchemas": {
+          "destination": {
+            "properties": {
+              "connections": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": { "destination": false }
+                }
+              }
+            }
+          },
           "connections": {
             "properties": {
               "runner": { "enum": ["node", "python", "remote"] },

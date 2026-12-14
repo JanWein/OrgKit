@@ -51,4 +51,12 @@ This example accepts one key per publisher, PEM with LF or CRLF and manifests wi
 
 ## Check worker connection pins
 
-Run `python -B test_connections.py` with the standard library. The [vectors](connection-vectors.json) cover the [connection and worker digests](https://github.com/JanWein/OrgKit/blob/v1.12.0/docs/spec.md#resource-connections) used when several instances of one provider have different operator-approved connections. Use the already resolved path strings as provided, even on a different OS. These examples test serialization and hashing. They do not read credentials or call a worker.
+Run `python -B test_connections.py` in this directory. The test uses only the standard library and the [five offline vectors](connection-vectors.json). It reads no credentials and makes no network requests.
+
+To compare your own worker, use the resolved path strings exactly as supplied, even on a different OS. For each array below, `H` means lowercase SHA-256 of compact UTF-8 JSON with no trailing newline. The test assumes validated policy entries and URLs.
+
+1. Compute the [reference digest](https://github.com/JanWein/OrgKit/blob/v1.12.0/docs/spec.md#resource-connections) from the provider, package, full resource ID and three sorted alias maps. The worker's `connection-pins` entry contains `package`, this digest as `pin` and the optional `destination`. Keep the provider's `workerPin` equal to the execution pin of the unbound grant.
+2. With no per-connection URL, use the reference digest directly as `connection`. The original three vectors use this form. With a URL, both local and remote execution use `connection = H(["orgkit/connection-destination-v1", pin, destination])`. Preserve the exact URL text, including the trailing slash.
+3. Compute `workerBinding = H(["orgkit/worker-connection-v1", workerPin, connection])`. The outer worker request carries this value in its `workerPin` field alongside `connection` and the selected destination, if present.
+
+Compare `environment`, `destination-alpha` and `destination-beta`. All three share the same reference digest and provider execution pin. Changing only the URL changes both `connection` and `workerBinding`.

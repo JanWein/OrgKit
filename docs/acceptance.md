@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.13.0
+
+Run `node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js` with Node.js 24. [Handoff](../tests/project-portfolio-release.test.js) checks a fresh recipient with different credentials and URLs, refusal of a signed change to an approval rule and a twelve-project design with 48 resources and 24 workflows. [Local HTTP doubles](../tests/project-destinations.test.js) exercise two projects. A changed Matrix destination must stop a reviewed delivery. Restoring the original destination and retrying requires another decision. [Browser coverage](../tests/browser-destinations.js) checks how reviewers see those bindings. The [interoperability vectors](../examples/interop/test_connections.py) include the previous pin format.
+
+With Linux Docker, Node.js and Python 3.12, `python qualification/projects.py` runs the [same two-project exercise](../qualification/project-destinations.mjs) against Gitea and Synapse. Billing should receive an issue and a message while Stock is still waiting for a successful check. After approving the second pair, verify the upstream contents and senders again after teardown. No external tenant is required. The twelve-project design test does not measure throughput. The two-project exercise uses synthetic data and coordinated accounts under one administrator.
+
 ## Portfolio with runtime 1.12.0
 
 From the [standalone Portfolio package](../examples/portfolio/README.md), run `node --test check/test.mjs`, `node restart.mjs` and `node configured.mjs`. The [restart test](../examples/portfolio/restart.mjs) exercises two logins, separate approvals, retained data and an offline design review without execution grants. The [configured test](../examples/portfolio/configured.mjs) removes the original installation before a second operator binds the signed portfolio inside a larger blueprint. It checks an incorrect digest, mismatched key, changed project, stale review, modified archive, replaced checkout and a report belonging to the other project. It also checks that the receiver can approve one ticket, leave its notice pending, keep both checkouts unchanged and pass on the original release with the same digest.

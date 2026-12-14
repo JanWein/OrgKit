@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { scratch } from './support.js'
+
+test('the project qualification sends tickets and notices only to the project whose check passed', async (t) => {
+  const root = await scratch(t)
+  const commits = { billing: 'a'.repeat(40), stock: 'b'.repeat(40) }
+  const state = { billing: 'success', stock: 'pending' }
+  const heads = new Set()
+  const checks = new Set()
+  const deliveries = new Set()
+  const writes = []
+  let failure
+
+  // Keep the first unexpected request, even if a provider handles the error and retries.
+  async function service() {
+    const routes = new Map()
+    const server = createServer(async (req, res) => {
+      try {
+        const prefix = [...routes.keys()].find((key) => req.url.startsWith(key))
+        assert(prefix, 'Unexpected destination')
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const [code, response] = routes.get(prefix)(
+          req.method + ' ' + req.url.slice(prefix.length),
+          req.headers.authorization,
+          chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined,
+        )
+        res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(response))
+      } catch (error) {
+        failure ??= error
+        res.writeHead(400).end('{}')
+      }
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => new Promise((done) => server.close(done)))
+    return (prefix, handler) => {
+      routes.set(prefix, handler)
+      return 'http://127.0.0.1:' + server.address().port + prefix
+    }
+  }
+
+  const gitea = await service()
+  const matrix = await service()
+  const teams = []
+  for (const [id, project] of [
+    ['billing', 'Billing'],
+    ['stock', 'Stock'],
+  ]) {
+    const creator = 'orgkit' + id
+    const repository = creator + '/' + id
+    const context = 'orgkit/verify'
+    const commit = commits[id]
+    const tokens = {}
+    for (const name of ['ci', 'gitea', 'matrix']) {
+      tokens[name] = randomBytes(20).toString('hex')
+      await writeFile(resolve(root, id + '-' + name + '.secret'), tokens[name], { mode: 0o600 })
+    }
+    let issue
+    let verified = false
+    const repo = gitea('/api/v1/repos/' + repository + '/', (route, auth, data) => {
+      const reader = route.startsWith('GET commits')
+      assert(auth === 'token ' + (reader ? tokens.ci : tokens.gitea), 'Wrong Gitea credential for ' + id)
+      if (route === 'GET commits?limit=1&page=1') {
+        heads.add(id)
+        return [200, [{ sha: commit }]]
+      }
+      if (route === 'GET commits/' + commit + '/status?limit=50&page=1') {
+        assert(heads.has(id), 'Status checked before reading the repository')
+        checks.add(id + ':' + state[id])
+        return [
+          200,
+          {
+            sha: commit,
+            repository: { full_name: repository },
+            total_count: 1,
+            statuses: [{ context, creator: { login: creator }, status: state[id] }],
+          },
+        ]
+      }
+      if (route === 'GET issues?limit=1&type=issues') return [200, issue ? [issue] : []]
+      if (route === 'GET issues/1') {
+        assert(issue)
+        verified = true
+        return [200, issue]
+      }
+      assert.equal(route, 'POST issues')
+      assert(!issue && checks.has(id + ':success'))
+      const delivery = data.body.slice(-64)
+      assert.match(delivery, /^[a-f0-9]{64}$/)
+      assert.deepEqual(data, {
+        title: 'Review ' + project + ' at ' + commit.slice(0, 12),
+        body: 'Review Git commit ' + commit + '.\n\norgkit-delivery-' + delivery,
+      })
+      issue = { ...data, number: 1 }
+      deliveries.add(delivery)
+      writes.push(id + ':issue')
+      return [201, issue]
+    })
+    const room = matrix('/_matrix/client/v3/rooms/%21' + id + '%3Alocalhost/', (route, auth, data) => {
+      assert(auth === 'Bearer ' + tokens.matrix, 'Wrong Matrix credential for ' + id)
+      if (route === 'GET state/m.room.create') return [200, {}]
+      if (route === 'GET state/m.room.encryption') return [404, { errcode: 'M_NOT_FOUND' }]
+      assert.match(route, /^PUT send\/m\.room\.message\/[a-f0-9]{64}$/)
+      assert(verified, 'Notice sent before Gitea readback')
+      assert.deepEqual(data, {
+        msgtype: 'm.text',
+        body: project + ' · Review ticket #1 opened for commit ' + commit + '.',
+        'm.mentions': {},
+      })
+      deliveries.add(route.slice(-64))
+      writes.push(id + ':notice')
+      return [200, { event_id: '$' + id }]
+    })
+    teams.push({
+      id,
+      project,
+      gitea: { url: repo, credentialFile: id + '-gitea.secret' },
+      commitStatus: { creator, context, credentialFile: id + '-ci.secret' },
+      matrix: { url: room, credentialFile: id + '-matrix.secret' },
+    })
+  }
+  await writeFile(resolve(root, 'portfolio.json'), JSON.stringify({ teams }))
+
+  const child = spawn(process.execPath, [resolve('qualification/project-destinations.mjs'), root], {
+    stdio: ['pipe', 'ignore', 'pipe'],
+    windowsHide: true,
+    env: {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      TEMP: root,
+      TMP: root,
+      TMPDIR: root,
+    },
+  })
+  const closed = once(child, 'close').catch((error) => {
+    failure ??= error
+  })
+  child.stdin.on('error', (error) => {
+    failure ??= error
+  })
+  let stderr = ''
+  child.stderr.setEncoding('utf8').on('data', (text) => {
+    stderr += text
+  })
+  try {
+    const deadline = Date.now() + 180_000
+    while (true) {
+      if (failure) throw failure
+      assert(child.exitCode === null && child.signalCode === null, 'Trial exited early\n' + stderr)
+      assert(Date.now() < deadline, 'Billing did not finish while Stock was pending')
+      const first = await readFile(resolve(root, 'first-project.json'), 'utf8').catch((error) => {
+        if (error.code !== 'ENOENT') throw error
+      })
+      if (first) {
+        assert.deepEqual(JSON.parse(first), commits)
+        break
+      }
+      await delay(100)
+    }
+    assert.deepEqual(checks, new Set(['billing:success', 'stock:pending']))
+    assert.deepEqual(writes, ['billing:issue', 'billing:notice'])
+    state.stock = 'success'
+    child.stdin.end('success')
+    const result = await Promise.race([closed, delay(180_000, null, { ref: false })])
+    if (failure) throw failure
+    assert(result, 'Trial did not finish after Stock passed')
+    assert.deepEqual(result, [0, null], stderr)
+    assert.deepEqual(writes, ['billing:issue', 'billing:notice', 'stock:issue', 'stock:notice'])
+    assert.equal(deliveries.size, 4)
+  } finally {
+    if (child.pid && child.exitCode === null && child.signalCode === null) child.kill()
+    await closed
+  }
+})

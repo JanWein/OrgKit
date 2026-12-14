@@ -85,14 +85,18 @@ The root is a locally selected blueprint, with optional `--input file.json`. It 
 
 Let `H(x)` mean lowercase hex SHA-256 of UTF-8 compact ECMAScript `JSON.stringify(x)`. Preserve array and object property order. Start with the grant's entry-file digest `sha256`. For a local inventory use `H([sha256, inventory, container ?? null])` as the base instead. A legacy remote grant uses `H([endpoint, sha256])`. With [workload identity](workload-identity.md), the remote base becomes `H([endpoint, sha256, workerClient])`. The client ID here is the stable local worker client name. Token contents and file paths are excluded.
 
-If neither `destination` nor `workerPin` is set, the base is the execution pin. Otherwise compute `H([base, destination ?? null, workerPin ?? null])`. A worker pin is the execution pin of the worker's local grant. The worker requires this when it has a bundle inventory. Its destination must match the value sent by the Hub. Never include a credential in these URLs. See [policy setup](one.md#upgrade-from-03) and the [reference implementation](../core/registry.js).
+Compute the provider execution pin from the shared grant before selecting a resource connection. If neither grant-level `destination` nor `workerPin` is set, the base is the execution pin. Otherwise compute `H([base, destination ?? null, workerPin ?? null])`. The remote grant's `workerPin` is the execution pin of the worker's local grant. The worker requires a pin for a bundle inventory or a resource connection. The [connection rules](#resource-connections) below bind any entry-specific URL separately. Never include a credential in these URLs. See [policy setup](one.md#upgrade-from-03) and the [reference implementation](../core/registry.js).
 
 ### Resource connections
 
 Starting in 1.12, a [provider grant](../spec/policy.schema.json) may declare `connections` with 1–1024 entries. Each key is the full expanded leaf ID, with 1–24 slash-separated node identifiers. Match the ID exactly, including all enclosing nodes. Reject missing entries, wildcards, or a `package` unequal to the selected component name. Every entry's unversioned package must occur in the grant's `packages`. Ordinary release and execution checks still apply.
 
-- A native `node` or `python` entry contains `package` and at least one alias across `secrets`, `secretFiles` and `paths`. The three maps can coexist. Reject duplicate aliases across maps and any other entry fields. Forbid these maps at grant level when using `connections`. Containers and Wasm cannot use this feature.
-- A `remote` entry contains exactly `package` and `pin`. The grant must also carry `workerPin`. Run `orgkit connection-pins --policy <worker-policy>` on the worker host. For each native grant with connections, `providers[provider]` in the output contains `workerPin` and `connections`. The command computes digests without testing credential availability.
+- A native `node` or `python` entry requires `package` and at least one alias across `secrets`, `secretFiles` and `paths`, a `destination`, or both. The three maps can coexist. Reject duplicate aliases across maps and any other entry fields. Forbid these maps at grant level when using `connections`. Containers and Wasm cannot use this feature.
+- A `remote` entry requires `package` and `pin`. Its only optional field is `destination`. The grant must also carry `workerPin`. Run `orgkit connection-pins --policy <worker-policy>` on the worker host. For each native grant with connections, `providers[provider]` in the output contains `workerPin` and the corresponding remote entries. The command computes digests without testing credentials or contacting the destination.
+
+Starting in 1.13, an entry may specify a public service URL in `destination`. If any entry does so, omit the grant-level `destination` for the whole provider. An entry without a URL then selects no destination. Earlier policies with a shared destination retain their existing behavior.
+
+Require an entry URL of 1–512 characters equal to its WHATWG `new URL(value).href` serialization. Use HTTPS, or HTTP only for `127.0.0.1`, `[::1]` or `localhost`. Reject user information, query strings and fragments, including empty user information and bare `?` or `#` delimiters. Reject literal whitespace and control characters. The URL can appear in the operator's plan, workflow endpoints, delivery reviews and pin export. Keep credentials and private data out of every part of it.
 
 For each native entry form three arrays of pairs. Sort each independently by ascending ASCII alias. Always include all three arrays, using `[]` for an absent map. The native adapter receives the selected value as `ORGKIT_SECRET_<alias>`.
 
@@ -102,9 +106,13 @@ For each native entry form three arrays of pairs. Sort each independently by asc
 
 Resolve both kinds of paths with the execution host's `path.resolve(policyDirectory, path)` semantics, preserving native separators and case. Do not follow symlinks for this calculation. Exclude environment values and file contents.
 
-Using [H](#execution-pins) with no trailing newline, compute `C = H(["orgkit/connection-v1", provider, package, id, E, F, D])`. Store `C` in the leaf step and resource record as `connection`, and in `lock.connections[id]`. The provider execution pin stays unchanged. Include the selected pin in [workflow route bindings](../core/delivery.js) for both endpoints and their transitive dependencies.
+Use [H](#execution-pins) with no trailing newline. Compute the [connection digests](../core/connections.js) in order.
 
-For remote execution set the policy entry's `pin` to `C` and the grant's `workerPin` to the worker's local execution pin `P`. Send `connection: C` and `workerPin: H(["orgkit/worker-connection-v1", P, C])` on the outer [worker message](providers.md#other-execution-modes). The worker computes both from its own client policy and rejects either mismatch before execution. Store `C` with the component binding before the first apply effect, scoped to the authenticated client, instance, provider, package and resource ID. Reject a changed binding even on apply. Only apply can establish a missing binding.
+1. The reference pin is `R = H(["orgkit/connection-v1", provider, package, id, E, F, D])`. The exported remote entry's `pin` always contains `R`.
+2. With an entry-specific URL `U`, compute `C = H(["orgkit/connection-destination-v1", R, U])`. Without one, use `C = R`, preserving the 1.12 calculation even when the grant has a shared URL.
+3. Store `C` as `connection` in the leaf step and resource record, and in `lock.connections[id]`. Include it in [workflow route bindings](../core/delivery.js) for both endpoints and their transitive dependencies.
+
+For remote execution copy the worker's exported entry, including `destination` when present. Set the remote grant's `workerPin` to the worker's shared execution pin `P`. Send `connection: C`, `workerPin: H(["orgkit/worker-connection-v1", P, C])` and the selected `destination`, if any, on the outer [worker message](providers.md#other-execution-modes). The worker resolves its own client policy and rejects any mismatch, including an unexpected or missing URL. Store `C` with the component binding before the first apply effect, scoped to the authenticated client, instance, provider, package and resource ID. Reject a changed binding even on apply. Only apply can establish a missing binding.
 
 For example, hash the following single line without its line ending.
 
@@ -113,6 +121,8 @@ For example, hash the following single line without its line ending.
 ```
 
 The result is `fc7223021b056e339dfdcc26337af2acdd477bcad20117d39018df211b89cd65`. With `P` equal to 64 lowercase `a` characters, the wire `workerPin` is `85f4b1549d261e1a4e90239f74a6eecd2172f9b941e3c683f884622f6eb29606`.
+
+The [interoperability vectors](../examples/interop/connection-vectors.json) include two destinations with the same references. For `destination-alpha`, the exported `pin` is `88a07469e08d18bc75b2ffae104ae1c402b80e6eafcb0b01754df9cbfd4512c3`. With `U` equal to `https://tickets.example.org/api/v1/projects/alpha/`, the lock stores `926ae52fa2ab68f069610c8adf268bd3dcef36457c535d04662d53d49b14a0d1`. The vector's `workerPin` is `P` and its `workerBinding` is the wire value. See the [Gitea and Matrix portfolio](project-destinations.md) for a deployment example.
 
 Without a connection, omit the extra fields and route digest element, and send the ordinary worker pin if configured. Omit `lock.connections` when no leaf uses one. Reject adding, removing or changing a connection on an existing resource, including a storage-preserving move. Recheck stored bindings for status, invocation, migration, pruning and destruction. On mismatch, status reports the affected resource as unhealthy. Restore the original references before retrying. See the [operator guide](connections.md) and [Decision 0013](decisions/0013-resource-connections.md) for compatibility and isolation limits.
 

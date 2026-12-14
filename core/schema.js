@@ -1,4 +1,5 @@
 import Ajv from 'ajv/dist/2020.js'
+import { serviceURL } from './http.js'
 import { ensure, inspect, read, sha } from './io.js'
 
 const ajv = new Ajv({ strict: true, strictRequired: false, ownProperties: true, addUsedSchema: false })
@@ -20,6 +21,15 @@ function validate(check, value, label) {
   return value
 }
 
+function canonicalDestination(value) {
+  try {
+    return serviceURL(value).href === value
+  } catch {
+    // URL parse errors can retain the original input, including credentials.
+    return false
+  }
+}
+
 export function validatePolicy(value) {
   const parsed = validate(policy, inspect(value), 'Operator policy')
   for (const grant of Object.values(parsed.providers)) {
@@ -27,6 +37,8 @@ export function validatePolicy(value) {
     const packages = new Set(grant.packages)
     for (const connection of Object.values(grant.connections)) {
       ensure(packages.has(connection.package), 'Connection package outside provider grant')
+      if (connection.destination !== undefined)
+        ensure(canonicalDestination(connection.destination), 'Invalid connection destination')
       const aliases = new Set()
       for (const group of [connection.secrets, connection.secretFiles, connection.paths])
         for (const alias of Object.keys(group || {})) {

@@ -20,6 +20,12 @@ export function connectionPin(provider, name, id, { secrets, secretFiles, paths 
   ])
 }
 
+// The worker exports an opaque reference digest and the public URL separately.
+// Both parties bind the two values before locking the selected resource.
+export function destinationPin(pin, destination) {
+  return destination === undefined ? pin : digest(['orgkit/connection-destination-v1', pin, destination])
+}
+
 // Only the operator chooses references. No input, alias port, workflow name
 // or value supplied by an adapter can select another resource's connection.
 export function bindConnection(base, grant, provider, name, id) {
@@ -27,9 +33,13 @@ export function bindConnection(base, grant, provider, name, id) {
   const { connections, ...shared } = grant
   const entry = Object.hasOwn(connections, id) && connections[id]
   ensure(entry && entry.package === name, 'Connection denied for ' + id)
+  if (entry.destination !== undefined) {
+    ensure(shared.destination === undefined, 'Ambiguous connection destination')
+    shared.destination = entry.destination
+  }
   if (grant.runner === 'remote') {
     ensure(grant.workerPin && entry.pin, 'Expected a pinned worker connection')
-    return { ...shared, connection: entry.pin }
+    return { ...shared, connection: destinationPin(entry.pin, entry.destination) }
   }
   ensure(
     ['node', 'python'].includes(grant.runner) &&
@@ -48,7 +58,8 @@ export function bindConnection(base, grant, provider, name, id) {
     secretFiles: absolute(entry.secretFiles),
     paths: absolute(entry.paths),
   }
-  return { ...shared, ...selected, connection: connectionPin(provider, name, id, selected) }
+  const pin = connectionPin(provider, name, id, selected)
+  return { ...shared, ...selected, connection: destinationPin(pin, entry.destination) }
 }
 
 // An older worker ignores extension fields. The extra digest domain also
@@ -62,9 +73,10 @@ export function connectionPins(base, policy) {
   for (const [provider, grant] of Object.entries(policy.providers)) {
     if (!grant.connections || grant.runner === 'remote') continue
     const connections = {}
-    for (const [id, { package: name }] of Object.entries(grant.connections)) {
-      const { connection: pin } = bindConnection(base, grant, provider, name, id)
-      connections[id] = { package: name, pin }
+    for (const [id, { package: name, destination }] of Object.entries(grant.connections)) {
+      const selected = bindConnection(base, grant, provider, name, id)
+      const pin = connectionPin(provider, name, id, selected)
+      connections[id] = { package: name, pin, ...(destination ? { destination } : {}) }
     }
     providers[provider] = { workerPin: executionPin(grant), connections }
   }

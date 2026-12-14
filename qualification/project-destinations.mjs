@@ -1,0 +1,197 @@
+// Run only with the disposable loopback services from qualification/projects.py
+// or tests/project-destinations.test.js. Never approve deliveries to external hosts.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { text } from 'node:stream/consumers'
+import { read, write } from '../core/io.js'
+import { projectPortfolio } from '../examples/projects/portfolio.mjs'
+import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
+import { launchOffice } from '../tests/office-stack.js'
+
+let phase = 'fixture'
+async function trial() {
+  const dir = resolve(process.argv[2])
+  const file = resolve(dir, 'portfolio.json')
+  const { teams } = await read(file)
+  assert.deepEqual(
+    teams.map((t) => [t.id, t.project]),
+    [
+      ['billing', 'Billing'],
+      ['stock', 'Stock'],
+    ],
+  )
+  for (const { id, gitea, commitStatus, matrix } of teams) {
+    assert.equal(new URL(gitea.url).origin, 'http://127.0.0.1:' + new URL(gitea.url).port)
+    assert.equal(new URL(gitea.url).pathname, '/api/v1/repos/orgkit' + id + '/' + id + '/')
+    assert.match(
+      matrix.url,
+      /^http:\/\/127\.0\.0\.1:\d+\/_matrix\/client\/v3\/rooms\/%21[\w.-]+(?:%3Alocalhost)?\/$/,
+    )
+    assert.equal(gitea.credentialFile, id + '-gitea.secret')
+    assert.equal(matrix.credentialFile, id + '-matrix.secret')
+    assert.deepEqual(commitStatus, {
+      creator: 'orgkit' + id,
+      context: 'orgkit/verify',
+      credentialFile: id + '-ci.secret',
+    })
+  }
+  phase = 'issuer'
+  const { archive, sha256, publisher, source } = await portfolioRelease(
+    resolve(dir, 'issuer'),
+    teams.map(({ id, project }) => ({ id, project })),
+  )
+  const transfer = { archive, sha256, publisher, publicKey: source.publicKey }
+  const installation = resolve(dir, 'recipient')
+  phase = 'adoption'
+  const { api, close, apply } = await launchOffice(installation, file, (base, settings) =>
+    projectPortfolio(base, settings, 4344, transfer),
+  )
+  const policyFile = resolve(installation, 'policy.json')
+  try {
+    assert.deepEqual(
+      await readFile(resolve(installation, 'Outbox/blueprint.json')),
+      await readFile(archive),
+    )
+    const project = 'portfolio'
+    const owner = api('operator', project),
+      planner = api('planner', project),
+      agent = api('agent', project)
+    const get = async (team, port, action = 'recent') =>
+      (await agent('invoke', { id: 'projects/' + team.id, port, action, input: {} })).output
+    const [first, second] = teams
+    phase = 'deployment preview'
+    const { root, dualControl } = await planner('workspace')
+    assert(dualControl)
+    assert.equal(root.nodes.projects.use, 'forge/live-portfolio@1.0.0')
+    const plan = await planner('plan', { root, propose: true })
+    const [proposal] = await owner('proposals')
+    assert.deepEqual(proposal.changes, plan.changes)
+    assert.equal(plan.changes.length, 8)
+    for (const { id, gitea, matrix } of teams) {
+      for (const path of ['repo', 'check', 'desk/tracker', 'desk/team']) {
+        const step = plan.changes.find((c) => c.id === 'projects/' + id + '/' + path)
+        assert.equal(step.destination, path === 'desk/team' ? matrix.url : gitea.url)
+      }
+    }
+    assert.doesNotMatch(JSON.stringify(proposal), /\.secret|secretFiles|TOKEN|credentialFile/)
+    await assert.rejects(planner('apply', { review: plan.review }))
+    phase = 'deployment'
+    const result = await owner('apply', { review: plan.review })
+    assert.equal(result.resources.length, 8)
+    const commits = {}
+    for (const team of teams) {
+      const {
+        id,
+        project,
+        commitStatus: { context, creator },
+      } = team
+      const { commit } = result.outputs[id]
+      assert.match(commit, /^[a-f0-9]{40}$/)
+      commits[id] = commit
+      assert.deepEqual(await get(team, 'head', 'current'), { project, commit })
+      assert.deepEqual(result.outputs[id], {
+        project,
+        commit,
+        context,
+        creator,
+        state: team === first ? 'success' : 'pending',
+      })
+      for (const port of ['queue', 'channel']) assert.deepEqual(await get(team, port), [])
+    }
+    assert.notEqual(commits.billing, commits.stock)
+    const path = (team) => 'projects/' + team.id
+    async function deliver(team) {
+      const prefix = path(team),
+        commit = commits[team.id]
+      const head = { project: team.project, commit }
+      for (const [name, target, destination] of [
+        ['review', 'queue.open', team.gitea.url],
+        ['notify', 'channel.post', team.matrix.url],
+      ]) {
+        phase = team.id + ' ' + name
+        const waiting = (await owner('deliveries')).filter((j) => j.status === 'waiting')
+        assert.equal(waiting.length, 1)
+        const [job] = waiting
+        assert.equal(job.name, prefix + '/' + name)
+        assert.equal(job.destination, destination)
+        assert.equal(job.target, prefix + '/desk.' + target)
+        if (name === 'review') assert.deepEqual(job.input, head)
+        else {
+          assert.deepEqual(await get(team, 'queue'), [{ ...head, number: 1 }])
+          assert.equal(
+            job.input.text,
+            team.project + ' · Review ticket #1 opened for commit ' + commit + '.',
+          )
+        }
+        assert.deepEqual(await get(team, 'channel'), [])
+        assert.deepEqual(await owner('dispatch', {}), [])
+        const approved = { id: job.id, decision: 'approve' }
+        await assert.rejects(agent('decide', approved))
+        await owner('decide', approved)
+        if (team === first && name === 'notify') {
+          phase = 'refuse a room change after approval'
+          const policy = await read(policyFile)
+          const changed = structuredClone(policy)
+          changed.providers['forge/matrix'].connections[prefix + '/desk/team'].destination =
+            second.matrix.url
+          await write(policyFile, changed)
+          try {
+            await assert.rejects(owner('reconcile', {}), /lock|connection/i)
+            assert.deepEqual(await owner('dispatch', {}), [{ id: job.id, status: 'failed' }])
+            await assert.rejects(owner('decide', { id: job.id, decision: 'retry' }), /lock|connection/i)
+          } finally {
+            await write(policyFile, policy)
+          }
+          assert.deepEqual(await get(team, 'channel'), [])
+          assert.deepEqual(await owner('dispatch', {}), [])
+          await owner('decide', { id: job.id, decision: 'retry' })
+        }
+        phase = 'dispatch ' + team.id + ' ' + name
+        assert.deepEqual(await owner('dispatch', {}), [{ id: job.id, status: 'done' }])
+        await owner('reconcile', {})
+      }
+      const notices = await get(team, 'channel')
+      assert.equal(notices.length, 1)
+      assert(notices[0].text.includes(commit))
+    }
+    await deliver(first)
+    phase = 'verify isolation'
+    assert.equal((await get(second, 'result', 'current')).state, 'pending')
+    for (const port of ['queue', 'channel']) assert.deepEqual(await get(second, port), [])
+    await write(resolve(dir, 'first-project.json'), commits)
+    assert.equal(await text(process.stdin), 'success')
+    await owner('reconcile', {})
+    assert.equal((await get(second, 'result', 'current')).state, 'success')
+    await deliver(second)
+    phase = 'readback and teardown'
+    const jobs = await owner('deliveries')
+    assert.equal(jobs.length, 4)
+    assert(jobs.every((j) => j.status === 'done'))
+    assert.deepEqual(await owner('dispatch', {}), [])
+    const status = await owner('status')
+    assert.equal(status.length, 8)
+    assert(status.every((r) => r.healthy))
+    assert.equal((await apply(project)).removed.length, 8)
+    console.log(
+      JSON.stringify({
+        projects: 2,
+        connections: 8,
+        approvals: 4,
+        roomChangeBlocked: true,
+        identicalTransfer: true,
+      }),
+    )
+  } finally {
+    await close()
+  }
+}
+
+try {
+  await trial()
+} catch (error) {
+  // Avoid logging service responses, tokens, private paths or commit IDs.
+  const line = error.stack?.match(/project-destinations\.mjs:(\d+):/)?.[1]
+  console.error('Project destination trial failed at ' + phase + (line ? ' (line ' + line + ')' : ''))
+  process.exitCode = 1
+}

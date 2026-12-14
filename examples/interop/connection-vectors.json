@@ -44,5 +44,33 @@
     "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "connection": "537868811974ed747e5e1f1f75212bf81963e4ac3dd3e77bd8d97166c4be86f7",
     "workerBinding": "c4a71d3b73ff002eb33883ef5e70be6f175ad1fd277804ad7c9fd04bb12e39d1"
+  },
+  {
+    "label": "destination-alpha",
+    "provider": "example/adapter",
+    "package": "example/tickets",
+    "id": "desk",
+    "secrets": {
+      "TOKEN": "EXAMPLE_TOKEN"
+    },
+    "destination": "https://tickets.example.org/api/v1/projects/alpha/",
+    "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "pin": "88a07469e08d18bc75b2ffae104ae1c402b80e6eafcb0b01754df9cbfd4512c3",
+    "connection": "926ae52fa2ab68f069610c8adf268bd3dcef36457c535d04662d53d49b14a0d1",
+    "workerBinding": "83a38627ab36bc0906210f8a5854bbf5f9096d2679a39043fb5e16ac834b17a4"
+  },
+  {
+    "label": "destination-beta",
+    "provider": "example/adapter",
+    "package": "example/tickets",
+    "id": "desk",
+    "secrets": {
+      "TOKEN": "EXAMPLE_TOKEN"
+    },
+    "destination": "https://tickets.example.org/api/v1/projects/beta/",
+    "workerPin": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "pin": "88a07469e08d18bc75b2ffae104ae1c402b80e6eafcb0b01754df9cbfd4512c3",
+    "connection": "ef65e57031f74004947cdd6ea6f86800b6e1540e5d98928032a185e2ede91fc6",
+    "workerBinding": "f0f0ffdb712703a13ee0813491a7f16e5d709a7118a55e42be83061a113ab7f4"
   }
 ]

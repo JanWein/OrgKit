@@ -150,6 +150,9 @@ async function preview(catalog, plan, resources) {
       id: s.id,
       package: s.package,
       version: s.version,
+      ...(catalog.policy.providers[s.provider].connections?.[s.id]?.destination
+        ? { destination: grant.destination }
+        : {}),
       ...(source
         ? {
             from: source.package,

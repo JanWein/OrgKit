@@ -353,6 +353,7 @@ jobs:
           cd "$RUNNER_TEMP/run here"
           test "$("./$RUNTIME/orgkit" --version)" = "${RUNTIME#orgkit-runtime-}"
           chmod -R a-w "$RUNTIME"
+          (cd "$RUNTIME" && node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js)
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
@@ -393,6 +394,10 @@ jobs:
           $runtime = Join-Path $base $zip.BaseName
           $version = & "$runtime\orgkit.cmd" --version
           if ($LASTEXITCODE -or "orgkit-runtime-$version" -ne $zip.BaseName) { throw 'Incorrect runtime' }
+          Set-Location -LiteralPath $runtime
+          node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location -LiteralPath $base.FullName
           node "$runtime/qualification/portable/verify.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/transfer.mjs" "$runtime"

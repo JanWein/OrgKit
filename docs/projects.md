@@ -1,5 +1,7 @@
 # IT projects with Git, tickets and Matrix
 
+For several repositories, see [one workspace with separate Gitea and Matrix destinations](project-destinations.md) or [die deutschsprachige Anleitung](projektziele.md). The portfolio uses one CI rule, issue tracker and room per project. This page covers the single-project setup.
+
 This pack starts with a real local Git repository, an SQLite issue tracker and a private local channel log. Approve an issue for the observed Git revision. Once the tracker confirms its number, review the exact text of a separate team notice. The same workflow can connect to Gitea and Matrix.
 
 ![The Project delivery blueprint with a repository, issue tracker and team log in Studio](projects.png)

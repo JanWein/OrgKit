@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connectionPin, workerBinding } from '../core/connections.js'
+import { connectionPin, destinationPin, workerBinding } from '../core/connections.js'
 import { read } from '../core/io.js'
 
 const vectors = await read(new URL('../examples/interop/connection-vectors.json', import.meta.url))
@@ -13,8 +13,10 @@ for (const vector of vectors) {
     }
     for (const refs of [vector, reordered]) {
       const pin = connectionPin(vector.provider, vector.package, vector.id, refs)
-      assert.equal(pin, vector.connection)
-      assert.equal(workerBinding(vector.workerPin, pin), vector.workerBinding)
+      assert.equal(pin, vector.pin ?? vector.connection)
+      const connection = destinationPin(pin, vector.destination)
+      assert.equal(connection, vector.connection)
+      assert.equal(workerBinding(vector.workerPin, connection), vector.workerBinding)
     }
   })
 }

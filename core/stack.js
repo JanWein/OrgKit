@@ -8,7 +8,7 @@ import { worker } from './worker.js'
 import { hub } from './hub.js'
 
 const variables = ['ORGKIT_OPERATOR', 'ORGKIT_PLANNER', 'ORGKIT_AGENT', 'ORGKIT_WORKER', 'ORGKIT_READER']
-export async function initStack(path, port = 4320) {
+export async function stackDirectory(path, port = 4320) {
   ensure(
     path && Number.isInteger(port) && port >= 1024 && port < 65534,
     'Specify a new directory and an unprivileged port below 65534',
@@ -16,6 +16,11 @@ export async function initStack(path, port = 4320) {
   const base = resolve(path)
   await mkdir(dirname(base), { recursive: true, mode: 0o700 })
   await mkdir(base, { mode: 0o700 })
+  return { base, port, variables: [...variables] }
+}
+
+export async function initStack(path, port = 4320) {
+  const { base } = await stackDirectory(path, port)
   await writeFile(resolve(base, '.gitignore'), 'publisher/keys/*.key\ncontrol/\nworkloads/\n.env\n')
   const pub = await demo(resolve(base, 'publisher'))
   const policy = await read(pub.policy)

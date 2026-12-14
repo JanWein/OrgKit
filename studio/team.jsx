@@ -498,7 +498,10 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     <TransferReview key={i} change={c} />
                   ) : (
                     <div className="row" key={i}>
-                      <strong>{c.id}</strong>
+                      <span>
+                        <strong>{c.id}</strong>
+                        {c.destination && <small>Destination · {c.destination}</small>}
+                      </span>
                       <em className={c.operation}>{c.operation}</em>
                     </div>
                   ),

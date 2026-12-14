@@ -154,7 +154,8 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
   const moves = {},
     workflows = []
   const steps = [],
-    providers = {}
+    providers = {},
+    destinations = new Map()
   const lock = { apiVersion: 'orgkit/lock-v1', root: digest({ root, inputs }), selections, providers }
   if (locked !== undefined)
     ensure(
@@ -188,7 +189,10 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
     if (m.kind === 'Component') {
       const grant = await authorize(catalog, m.provider, m.name, id)
       checkComponent(catalog.policy, grant, m.name, m.version, catalog.packages.get(ref).sha256)
-      providers[m.provider] = executionPin(grant)
+      // One provider can have many concrete targets. The shared provider pin
+      // stays stable, while the per-resource pin binds its selected URL.
+      providers[m.provider] = executionPin(catalog.policy.providers[m.provider])
+      if (grant.destination) destinations.set(id, grant.destination)
       if (grant.connection) {
         lock.connections ??= {}
         lock.connections[id] = grant.connection
@@ -272,9 +276,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
           package: step.package,
           version: step.version,
           adapter: providers[step.provider],
-          ...(catalog.policy.providers[step.provider].destination
-            ? { destination: catalog.policy.providers[step.provider].destination }
-            : {}),
+          ...(destinations.has(step.id) ? { destination: destinations.get(step.id) } : {}),
           inputs: digest(step.inputs),
         })
       }

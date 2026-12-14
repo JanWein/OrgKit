@@ -998,6 +998,7 @@ function App({ data }) {
                           {c.from && ' · from ' + c.from}
                           {c.retained && ' · previous data retained'}
                         </small>
+                        {c.destination && <small>Destination · {c.destination}</small>}
                       </span>
                       <em className={c.operation}>{c.operation}</em>
                     </div>
