@@ -94,6 +94,7 @@ jobs:
 
   projects:
     name: Git issues and Matrix delivery
+    needs: producer
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -117,7 +118,17 @@ jobs:
           python3 scripts/portfolio-audit.py "$RUNNER_TEMP/rebuild"
           cmp "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/rebuild/"*.zip
           python3 -m zipfile -e "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/unpacked"
+      - name: Receive the two public transfers and key from the publisher runner
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.producer.outputs.portfolio }}
+          path: ${{ runner.temp }}/portfolio
       - name: Check delivery and read back both projects with the packaged auditor
+        env:
+          ORGKIT_STAGE_INBOX: ${{ runner.temp }}/portfolio
+          ORGKIT_STAGE_PUBLISHER: ${{ needs.producer.outputs.publisher }}
+          ORGKIT_STAGE_INITIAL_SHA256: ${{ needs.producer.outputs.initial }}
+          ORGKIT_STAGE_SHA256: ${{ needs.producer.outputs.full }}
         run: |
           export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.1.0/audit.mjs"
           node qualification/staged-audit.mjs
@@ -286,6 +297,10 @@ jobs:
     outputs:
       anchor: ${{ steps.prepare.outputs.anchor }}
       artifact: ${{ steps.prepare.outputs.artifact }}
+      portfolio: ${{ steps.stages.outputs.portfolio }}
+      publisher: ${{ steps.stages.outputs.publisher }}
+      initial: ${{ steps.stages.outputs.initial }}
+      full: ${{ steps.stages.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -295,6 +310,21 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --no-fund --ignore-scripts
+      - id: stages
+        name: Issue both portfolio roots without access to operator configuration
+        run: |
+          node examples/projects/publish-stages.mjs "$RUNNER_TEMP/author" examples/projects/portfolio-teams.json billing > "$RUNNER_TEMP/pins.json"
+          echo "portfolio=portfolio-public-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          jq -er '{publisher, initial: .initialSha256, full: .sha256} | to_entries[] | select(.value | test("^[0-9a-f]{64}$")) | "\(.key)=\(.value)"' "$RUNNER_TEMP/pins.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.stages.outputs.portfolio }}
+          path: |
+            ${{ runner.temp }}/author/Outbox/forge.pub
+            ${{ runner.temp }}/author/Outbox/initial.json
+            ${{ runner.temp }}/author/Outbox/blueprint.json
+          if-no-files-found: error
+          retention-days: 1
       - id: prepare
         run: |
           node qualification/handoff/produce.mjs "$RUNNER_TEMP/handoff.json"
@@ -376,6 +406,7 @@ jobs:
           chmod -R a-w "$RUNTIME"
           (cd "$RUNTIME" && node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js)
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
+          (cd "$RUNTIME" && node qualification/staged-audit.mjs --adopt)
           node "$RUNTIME/qualification/intake.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/plan-checks.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME"
@@ -422,6 +453,8 @@ jobs:
           if ($LASTEXITCODE -or "orgkit-runtime-$version" -ne $zip.BaseName) { throw 'Incorrect runtime' }
           Set-Location -LiteralPath $runtime
           node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node qualification/staged-audit.mjs --adopt
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location -LiteralPath $base.FullName
           node "$runtime/qualification/portable/verify.mjs" "$runtime"

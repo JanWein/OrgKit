@@ -350,6 +350,14 @@ Action declarations can carry `effect` and `examples`. The [manifest schema](../
 
 The [publisher profile](../spec/publisher.schema.json) describes the signed data. Form the Ed25519 input from UTF-8 `orgkit/publisher-v1`, LF and the lowercase SHA-256 of the compact ECMAScript JSON representation of the validated profile, with fields ordered as in the schema. There is no final LF. Transport `{data,publicKey,signature}` with SPKI public PEM and padded base64 signature. Key fingerprints use SHA-256 of SPKI DER. An index is a single envelope or an array of up to 128 envelopes. The verifier checks each independently.
 
+### Staged portfolio handoff
+
+The [optional reference profile](portfolio-handoff.md) uses two ordinary `orgkit/transfer-v1` files. Each carries one signed `forge/live-portfolio` root and ten dependencies. The initial file selects 0.9.0, the full file 1.0.0. Both use the same Ed25519 publisher for every record. Neither includes executable Adapter releases. Require the exact SHA-256 of each whole transfer and the SHA-256 of the publisher's DER SPKI, all lowercase hex, from the operator. File order matters. An accompanying checksum file is informational. Use the root manifest digests inside the verified transfers for deployment review.
+
+The author document contains only `teams`, a list of 2–12 objects with the unique fields `id` and `project` following the [portfolio configuration](project-destinations.md#prepare-the-operator-files). Initial IDs must form a nonempty proper subset without duplicates. Verify both inventories, component identities, pins and the exact reference designs reconstructed from the IDs and project codes. Both roots map each team to its own `forge/checked-project@1.0.0` instance and export its result. Every shared reference has the same digest, signer and version. Reject swapped exports even when the record has a valid signature. Re-exporting the selected initial root must reproduce the pinned file.
+
+Only after verifying the pair may the recipient configure the local providers. Pin the union of twelve releases at the registry, Hub and worker. Each deployment selects eleven of them. Order the operator's targets according to its own configuration. Treat the two transfers as a new installation. They carry neither a running installation's deployment history nor its approvals. The [checkpoint profile](#staged-portfolio-checkpoints) can then track the two deployments.
+
 ### Staged portfolio checkpoints
 
 The optional [Portfolio Audit 1.1 profile](../examples/portfolio-audit/STAGES.md) covers a single expansion of the signed `forge/live-portfolio` blueprint. Both versions use the same publisher, shared packages, provider pins and existing routes. A nonempty proper subset of 2–12 teams starts on 0.9.0. All teams join on 1.0.0. The original single-deployment profile is unchanged.

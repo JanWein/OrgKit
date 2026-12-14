@@ -252,7 +252,13 @@ The first version of the check let a reserved team's credential reference change
 
 The first connected run exhausted the trial Synapse server's login budget while setting up the extra observer accounts. The [connected exercises](../qualification/projects.py) now use separate, freshly provisioned Gitea and Synapse instances with their default limits. This also keeps preexisting tickets and rooms out of the expansion test.
 
-## Next evidence after Portfolio Audit 1.1
+## Iteration 38 · Let another operator adopt both signed releases
+
+A complete portfolio could already be adopted without the private signing key. An operator starting with a subset still needed to sign a new release. The [publisher](portfolio-handoff.md) now needs only project IDs and codes. Another machine can verify the initial and full transfers before it writes local adapter grants. A controlled test removed the publisher and handed public files to two recipients. Each configured its own connections. A separately signed initial design with swapped team exports passed general transfer verification. The reference profile caught the wrong mapping. [Decision 0027](decisions/0027-staged-handoff.md) describes the two checks.
+
+This profile still assumes one publisher for the connected stack. The [five-repository exchange](exchange.md) exercises separate publishers in a controlled setting. Combining those boundaries with an independently maintained service integration remains a priority. The two-team exercise alone cannot establish that the issuer and recipient are independent.
+
+## Next evidence after 1.24
 
 Collect a handoff between independent operators with separately managed credentials. Check the observer identity after a service migrates, the treatment of revoked witness keys and the recovery of an uncertain write. A second additive deployment under one administrator leaves all three questions open. Replacing a team destination or adding a third revision requires a different migration procedure.
 

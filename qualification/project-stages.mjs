@@ -7,8 +7,8 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { read, sha, write } from '../core/io.js'
-import { stagedPortfolio } from '../examples/projects/staged-portfolio.mjs'
 import { launchOffice } from '../tests/office-stack.js'
+import { adoptStages } from './stage-handoff.mjs'
 
 let phase = 'fixture'
 const hex = /^[a-f0-9]{64}$/
@@ -94,11 +94,16 @@ async function trial() {
   const base = file('installation')
   const teams = await checkFixture(file)
   const [billing, stock] = teams
-  phase = 'prepare two signed releases'
+  phase = 'adopt two signed releases without the issuer key'
+  let handoffSource
   const { api, apply, close, whileStopped } = await launchOffice(
     base,
     file('portfolio.json'),
-    (dir, settings) => stagedPortfolio(dir, settings, ['billing'], 4344),
+    async (dir, settings) => {
+      const stack = await adoptStages(dir, settings, teams, ['billing'])
+      handoffSource = stack.handoffSource
+      return stack
+    },
   )
   const controller = createInterface({ input: process.stdin, terminal: false })
   const signals = controller[Symbol.asyncIterator]()
@@ -164,6 +169,18 @@ async function trial() {
       const proposed = file('proposal-' + revision + '.json')
       const review = file('review-' + revision + '.json')
       await write(proposed, proposal)
+      if (!initial) {
+        phase = 'reject changed room for new team'
+        const changed = await read(targets)
+        changed.teams[1].matrix.url = stock.matrix.url.replace(
+          /rooms\/[^/]+\/$/,
+          'rooms/%21other%3Alocalhost/',
+        )
+        assert.notEqual(changed.teams[1].matrix.url, stock.matrix.url)
+        await write(file('other-room.json'), changed)
+        audit('plan-stage', [proposed, file('other-room.json'), review, ...previous], true)
+      }
+      phase = 'approve stage ' + revision
       const result = audit('plan-stage', [proposed, targets, review, ...previous])
       assert.equal(result.revision, revision)
       assert.equal(result.teams, revision)
@@ -310,12 +327,19 @@ async function trial() {
     const wrong = [...prior.report]
     wrong[2] = final.report[2]
     audit('verify-stage', [...final.args.slice(0, -5), ...wrong], true)
+    phase = 'reject stale first-stage review'
+    assert.notEqual(first.digest, second.digest)
+    audit('verify-stage', [...final.report, file('access.json'), first.digest, ...prior.report], true)
     phase = 'observer readback after teardown'
     counts(audit('verify-stage', final.args), 2)
     await write(file('stock-delivered.json'), delivered)
     console.log(
       JSON.stringify({
         revisions: 2,
+        publicHandoff: true,
+        handoffSource,
+        changedRoomBlocked: true,
+        staleReviewBlocked: true,
         teams: 2,
         pairs: 2,
         rejected: 1,

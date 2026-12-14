@@ -1,7 +1,7 @@
 {
   "name": "orgkit",
   "description": "Compose and run versioned organization blueprints from independent publishers",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "license": "MIT",
   "private": true,
   "repository": "github:JanWein/OrgKit",

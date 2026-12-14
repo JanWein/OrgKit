@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0027](decisions/0027-staged-handoff.md) separates publishing a pair of project blueprints from writing local service policies.
+
 [Decision 0026](decisions/0026-portfolio-checkpoints.md) records how a separate examiner preserves a pending notice and a rejected ticket while another project joins the portfolio.
 
 [Decision 0025](decisions/0025-combining-checks.md) explains how several publishers can cover a design and why a recipient verifies reviewer independence across all reports.

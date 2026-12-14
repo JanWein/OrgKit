@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Create a private three-service stack. No upstream calls occur during setup.
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
@@ -9,8 +9,8 @@ import { connectionPins } from '../../core/connections.js'
 import { ensure, sha, write } from '../../core/io.js'
 import { validateManifest, validatePolicy } from '../../core/schema.js'
 import { treeDigest } from '../../core/artifacts.js'
-import { portfolioConfig } from './portfolio-config.mjs'
-import { portfolioRelease } from './portfolio-release.mjs'
+import { initialTeams, portfolioConfig } from './portfolio-config.mjs'
+import { portfolioOutbox, portfolioRelease } from './portfolio-release.mjs'
 
 const prefix = (id) => 'projects/' + id
 const providers = [
@@ -174,27 +174,33 @@ function workspace(teams, port) {
   }
 }
 
-export async function projectPortfolio(directory, file, port = 4344, transfer) {
+export async function projectPortfolio(directory, file, port = 4344, transfer, stages) {
   const { teams } = await portfolioConfig(file)
+  if (stages) initialTeams(teams, stages.initial)
   const stack = await stackDirectory(directory, port)
   const path = (name) => resolve(stack.base, name)
   await writeFile(path('.gitignore'), '*\n', { flag: 'wx', mode: 0o600 })
-  const { source, archive, sha256, publisher, root } = await portfolioRelease(
-    path('catalog'),
-    teams,
-    transfer,
+  const release = await portfolioRelease(path('catalog'), teams, transfer, stages?.initial)
+  const { source, sha256, publisher, root, first, targets, initialSha256 } = release
+  const company = (blueprint, ids) =>
+    validateManifest({
+      apiVersion: 'orgkit/v1',
+      kind: 'Blueprint',
+      name: 'recipient/company',
+      version: '1.0.0',
+      title: 'IT and project delivery',
+      icon: 'layers',
+      nodes: { projects: { use: blueprint.name + '@' + blueprint.version } },
+      provides: blueprint.provides,
+      exports: Object.fromEntries(ids.map((id) => [id, 'projects.' + id])),
+    })
+  const full = company(
+    root,
+    teams.map(({ id }) => id),
   )
-  const company = validateManifest({
-    apiVersion: 'orgkit/v1',
-    kind: 'Blueprint',
-    name: 'recipient/company',
-    version: '1.0.0',
-    title: 'IT and project delivery',
-    icon: 'layers',
-    nodes: { projects: { use: root.name + '@' + root.version } },
-    provides: root.provides,
-    exports: Object.fromEntries(teams.map(({ id }) => [id, 'projects.' + id])),
-  })
+  const active = first ? company(first, targets.initial) : full
+  // Both stages have been checked before any adapter configuration is written.
+  await portfolioOutbox(path('Outbox'), release)
   await policies(stack, source, teams)
   await write(path('registry.json'), {
     apiVersion: 'orgkit/registry-v1',
@@ -208,14 +214,20 @@ export async function projectPortfolio(directory, file, port = 4344, transfer) {
     storage: 'workloads',
     clients: { portfolio: { tokenEnv: 'ORGKIT_WORKER', policy: 'worker/policy.json' } },
   })
-  await write(path('company.json'), company)
+  if (first) {
+    await write(path('next-company.json'), full)
+    await write(path('staged-targets.json'), targets)
+  }
+  await write(path('company.json'), active)
   await write(path('hub.json'), workspace(teams, port))
   await write(path('stores.json'), { control: 'control', workloads: 'workloads' })
-  await mkdir(path('Outbox'), { mode: 0o700 })
-  await copyFile(archive, path('Outbox/blueprint.json'), 1)
-  await copyFile(source.publicKey, path('Outbox/forge.pub'), 1)
-  await writeFile(path('Outbox/SHA256.txt'), sha256 + '\n', { mode: 0o600, flag: 'wx' })
-  return { ...stack, sha256, publisher, projects: teams.length }
+  return {
+    ...stack,
+    sha256,
+    publisher,
+    projects: teams.length,
+    ...(first ? { targets, initialSha256 } : {}),
+  }
 }
 
 async function main() {

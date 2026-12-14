@@ -17,6 +17,8 @@ import { stagedPortfolio } from '../examples/projects/staged-portfolio.mjs'
 import { launchOffice } from '../tests/office-stack.js'
 
 const exec = promisify(execFile)
+const adopt = process.argv[2] === '--adopt'
+let handoffSource
 const entry = resolve(process.env.ORGKIT_AUDIT_ENTRY || 'examples/portfolio-audit/audit.mjs')
 const temporary = resolve(tmpdir())
 const base = await mkdtemp(resolve(temporary, 'orgkit-staged-audit-'))
@@ -366,7 +368,7 @@ async function checkpoint({ review, digest, revision }, whileStopped, rejected, 
   })
   phase = 'refuse stale review ' + revision
   const verifyArgs = [...proof, access, digest, ...previous]
-  await audit('verify-stage', [...proof, access, proof[1], ...previous], true)
+  await audit('verify-stage', [...proof, access, prior?.digest ?? proof[1], ...previous], true)
   if (prior) {
     phase = 'refuse substituted prior examiner'
     assert.notEqual(proof[3], previous[3])
@@ -409,7 +411,7 @@ async function checkpoint({ review, digest, revision }, whileStopped, rejected, 
       stock.event.sender = sender
     }
   }
-  return { proof, summary }
+  return { proof, summary, digest }
 }
 
 async function rollout({ api, whileStopped }, approved) {
@@ -542,12 +544,22 @@ async function rollout({ api, whileStopped }, approved) {
 }
 
 async function main() {
+  assert.deepEqual(process.argv.slice(2), adopt ? ['--adopt'] : [])
   const approved = await destinations()
-  phase = 'setup both signed versions'
-  const stack = await launchOffice(install, settings, (dir, config) =>
-    stagedPortfolio(dir, config, ['billing'], 4344),
-  )
+  phase = adopt ? 'adopt both public releases' : 'setup both signed versions'
+  // The original portable demo needs only the local issuer and the auditor.
+  const setup = async (dir, config) => {
+    if (!adopt) return stagedPortfolio(dir, config, ['billing'], 4344)
+    const { adoptStages } = await import('./stage-handoff.mjs')
+    const stack = await adoptStages(dir, config, approved, ['billing'])
+    handoffSource = stack.handoffSource
+    return stack
+  }
+  const stack = await launchOffice(install, settings, setup)
   try {
+    assert.deepEqual(writes, [])
+    assert.deepEqual(reads, [])
+    assert.equal(checks.size, 0)
     await approveTargets(approved)
     return await rollout(stack, approved)
   } finally {
@@ -558,7 +570,17 @@ async function main() {
 try {
   const latest = await main()
   if (failure) throw failure
-  console.log(JSON.stringify({ stages: 2, issues: 2, notices: 2, refused: refusals, ...latest.summary }))
+  assert.equal(refusals, 14)
+  console.log(
+    JSON.stringify({
+      stages: 2,
+      issues: 2,
+      notices: 2,
+      refused: refusals,
+      ...(adopt && { publicHandoff: true, handoffSource }),
+      ...latest.summary,
+    }),
+  )
 } catch (error) {
   const line = (failure || error).stack?.match(/staged-audit\.mjs:(\d+):/)?.[1]
   console.error('Staged audit failed at ' + phase + (line ? ' (line ' + line + ')' : ''))

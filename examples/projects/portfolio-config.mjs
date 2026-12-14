@@ -90,7 +90,7 @@ function destination(value, matrix, used) {
   used.add(key)
 }
 
-export async function portfolioConfig(file) {
+async function teamList(file, publicOnly = false) {
   const invalid = 'Expected a local UTF-8 portfolio configuration up to 1 MiB'
   check(localPath(file), invalid)
   const path = resolve(file)
@@ -124,14 +124,19 @@ export async function portfolioConfig(file) {
   )
   const ids = new Set(['constructor', 'prototype'])
   const projects = new Set()
-  const destinations = new Set()
-  const credentials = new Set([identity(info)])
   for (const team of config.teams) {
-    check(
-      fields(team, 'id', 'project', 'gitea', 'commitStatus', 'matrix'),
-      'Expected id, project, gitea, commitStatus and matrix for each team',
-    )
-    const { id, project, gitea, commitStatus, matrix } = team
+    if (publicOnly) {
+      check(
+        fields(team, 'id', 'project'),
+        'Only team IDs and project codes may be supplied for publication',
+      )
+    } else {
+      check(
+        fields(team, 'id', 'project', 'gitea', 'commitStatus', 'matrix'),
+        'Expected id, project, gitea, commitStatus and matrix for each team',
+      )
+    }
+    const { id, project } = team
     check(
       typeof id === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(id) && !ids.has(id),
       'Invalid or duplicate team ID',
@@ -144,6 +149,32 @@ export async function portfolioConfig(file) {
     )
     ids.add(id)
     projects.add(project)
+  }
+  return { config, path, info }
+}
+
+// Publishing only needs public design inputs. Reject a connection file instead
+// of silently accepting a document that belongs on the operator's machine.
+export async function publicProjects(file) {
+  const { config } = await teamList(file, true)
+  return config.teams
+}
+
+export const subsetError =
+  'Choose distinct initial team IDs covering at least one but not all configured teams'
+export function initialTeams(teams, initial) {
+  check(Array.isArray(initial) && initial.length > 0 && initial.length < teams.length, subsetError)
+  const first = teams.filter(({ id }) => initial.includes(id))
+  check(first.length === initial.length, subsetError)
+  return first
+}
+
+export async function portfolioConfig(file) {
+  const { config, path, info } = await teamList(file)
+  const destinations = new Set()
+  const credentials = new Set([identity(info)])
+  for (const team of config.teams) {
+    const { gitea, commitStatus, matrix } = team
     check(
       fields(gitea, 'url', 'credentialFile') && fields(matrix, 'url', 'credentialFile'),
       'Expected url and credentialFile for Gitea and Matrix',

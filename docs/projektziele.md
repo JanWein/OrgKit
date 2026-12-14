@@ -1,18 +1,18 @@
 # Mehrere Gitea-Projekte mit eigenen Matrix-Räumen betreiben
 
-[English](project-destinations.md) · OrgKit 1.23.0
+[English](project-destinations.md) · OrgKit 1.24.0
 
 Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team hat ein Gitea-Repository mit eigener Ticketverwaltung, eine verbindliche CI-Prüfung und einen Matrix-Raum. Bei erfolgreicher Prüfung bittet OrgKit um die Freigabe für ein echtes Ticket. Sobald Gitea das Ticket bestätigt hat, entscheidest du gesondert über die Nachricht im Raum. Beginne mit privaten Testprojekten.
 
 Die [Einrichtung für ein einzelnes Projekt](projects.md#connect-an-existing-repository-and-room) unterstützt weiterhin lokale Vorgaben und optionale Dienste. Hier sind alle Dienste erforderlich. Das eigenständige [Portfolio 1.0.0](../examples/portfolio/ANLEITUNG.md) arbeitet mit lokalen Git-Arbeitskopien, JSON-Berichten, Tickets und Protokollen. Es verwendet eigene Vorlagen und ein inkompatibles Übertragungsformat.
 
-Wenn du zuerst eine Teilgruppe und danach weitere Teams anbinden möchtest, nutze den [Ablauf mit zwei Prüfpunkten](../examples/portfolio-audit/STUFEN.md) aus dem Quellcode mit dem Tag `portfolio-audit-v1.1.0`. Bereite beide signierten Versionen vor der Installation vor. Im bereits veröffentlichten Laufzeitpaket 1.23.0 fehlt dieser Generator.
+Für die Aufnahme weiterer Teams in zwei Stufen kannst du [beide Versionen getrennt veröffentlichen und übernehmen](portfolio-uebergabe.md). Der Herausgeber braucht nur Team-IDs und Projektcodes. Der empfangende Betrieb richtet Repositorys, CI-Regeln und Räume selbst ein.
 
 ## Dateien für den Betrieb vorbereiten
 
-**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.23.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
+**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.24.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
 
-**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.23.0.
+**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.24.0.
 
 ```sh
 npm ci --ignore-scripts

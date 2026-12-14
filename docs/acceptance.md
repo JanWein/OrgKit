@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.24.0
+
+Follow [the staged portfolio handoff](portfolio-handoff.md) or [die deutsche Anleitung](portfolio-uebergabe.md). Run `node --test tests/project-portfolio-config.test.js tests/project-portfolio-release.test.js tests/staged-portfolio.test.js tests/stage-adoption.test.js tests/stage-publish-cli.test.js`. Require both the old full transfer and the new pair to work with independently chosen connections. Change a single archive digest, switch signers, or supply a correctly signed initial root that swaps team exports. Every mismatch must fail before any provider policy or Hub configuration is created.
+
+In the extracted runtime, run `node qualification/staged-audit.mjs --adopt` with Node.js 24. Check the recipient has no signing key and uses both original manifests. Require fourteen rejected audit variants, a retained decision with no dispatch, and two issue and message pairs. This path uses simulated endpoints. Run the same command without `--adopt` to check local issuance.
+
+The connected CI exercise issues two signed portfolios from [public project IDs and codes](../examples/projects/portfolio-teams.json) on the publisher runner. Only three named files travel to the Gitea and Matrix job. The public key fingerprint and two file digests travel as separate job outputs. Require verification of both releases before delivery and observer readback after teardown. The jobs share a repository and workflow administrator. See [decision 0027](decisions/0027-staged-handoff.md).
+
 ## Portfolio Audit 1.1.0
 
 Follow [the staged guide](../examples/portfolio-audit/STAGES.md) or [die deutsche Anleitung](../examples/portfolio-audit/STUFEN.md). Use source tagged `portfolio-audit-v1.1.0` with Node.js 24 and `npm ci --ignore-scripts` for the deployment exercise. The separate [examiner ZIP](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.1.0) needs only Node.js 24. Build a comparison copy with `python scripts/portfolio-audit.py NEW_DIRECTORY`. Extract it and set `ORGKIT_AUDIT_ENTRY` to the absolute path of its `audit.mjs`. Keep each review, file digest and witness fingerprint outside the installation.

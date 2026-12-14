@@ -1,0 +1,6 @@
+{
+  "teams": [
+    { "id": "billing", "project": "Billing" },
+    { "id": "stock", "project": "Stock" }
+  ]
+}

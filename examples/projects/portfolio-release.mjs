@@ -8,11 +8,20 @@ import { designBlueprint } from '../../core/closure.js'
 import { bounded } from '../../core/http.js'
 import { ensure, MAX_BYTES, pretty, sha, write } from '../../core/io.js'
 import { pinRelease } from '../../core/pins.js'
-import { keygen, openCatalog, publicFingerprint, publish, resolver } from '../../core/registry.js'
+import {
+  acceptRelease,
+  keygen,
+  openCatalog,
+  publicFingerprint,
+  publish,
+  resolver,
+} from '../../core/registry.js'
 import { packBlueprint, unpackBlueprint } from '../../core/transfer.js'
 import { designs } from './portfolio-design.mjs'
+import { initialTeams } from './portfolio-config.mjs'
 
 const rootRef = 'forge/live-portfolio@1.0.0'
+const firstRef = 'forge/live-portfolio@0.9.0'
 const ref = (m) => m.name + '@' + m.version
 const create = (path, data) => writeFile(path, data, { mode: 0o600, flag: 'wx' })
 const hex = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
@@ -75,8 +84,36 @@ function verify(catalog, drafts, publisher) {
   return packages.get(rootRef).manifest
 }
 
-export async function portfolioRelease(directory, teams, transfer) {
+// The first transfer has its own reviewed digest. Its ten dependencies must
+// already be present in the full transfer, under exactly the same signer.
+async function receiveInitial(transfer, policy, archive, full) {
+  const { initialArchive, initialSha256, publisher } = transfer
+  ensure(local(initialArchive) && hex(initialSha256), 'Supply the initial archive and its digest')
+  const bytes = await incoming(initialArchive, 32 * MAX_BYTES)
+  ensure(sha(bytes) === initialSha256, 'Initial portfolio archive digest mismatch')
+  await create(archive, bytes)
+  // Use the ordinary offline importer in preview mode. No new registry or
+  // provider grants are needed. Reuse the full registry after this check.
+  const preview = await unpackBlueprint(policy, archive, dirname(archive), initialSha256)
+  const shared = new Map(full.releases.filter((r) => r.ref !== rootRef).map((r) => [r.ref, r.sha256]))
+  ensure(
+    preview.root === firstRef &&
+      !preview.adapters.length &&
+      !preview.providerGrantsAdded &&
+      preview.releases.length === 11 &&
+      preview.releases.every(
+        (r) => r.signer === publisher && (r.ref === firstRef || shared.get(r.ref) === r.sha256),
+      ),
+    'Expected the initial portfolio with the same ten signed dependencies',
+  )
+  // Parse the same pinned bytes. acceptRelease will also check the signature
+  // against the exact manifest reconstructed from the recipient's team list.
+  return JSON.parse(bytes.toString('utf8')).records.find(({ entry }) => ref(entry) === firstRef).entry
+}
+
+export async function portfolioRelease(directory, teams, transfer, initial) {
   ensure(local(directory), 'Use an absolute local portfolio directory')
+  const subset = initial === undefined ? undefined : initialTeams(teams, initial)
   await mkdir(directory, { recursive: true, mode: 0o700 })
   ensure(!(await readdir(directory)).length, 'Use an empty portfolio directory')
   const drafts = designs(teams)
@@ -121,9 +158,84 @@ export async function portfolioRelease(directory, teams, transfer) {
     await unlink(join(folder, 'key-forge.pub'))
   }
   ensure(sha(await readFile(archive)) === review.sha256, 'Portfolio archive changed')
+  const initialArchive = join(directory, 'initial.json')
+  const entry =
+    subset && !issuing ? await receiveInitial(transfer, policy, initialArchive, review) : undefined
   forge.snapshot = Object.fromEntries(review.releases.map((r) => [r.ref, r.sha256]))
   await save()
   const catalog = await openCatalog(policy)
   const root = verify(catalog, drafts, publisher)
-  return { source: catalog.policy.sources.forge, archive, sha256: review.sha256, publisher, root }
+  const release = {
+    source: catalog.policy.sources.forge,
+    archive,
+    sha256: review.sha256,
+    publisher,
+    root,
+  }
+  if (!subset) return release
+
+  const draft = { ...designs(subset).at(-1), version: '0.9.0' }
+  const { manifest } = designBlueprint(catalog, { root: draft })
+  ensure(
+    isDeepStrictEqual(manifest.metadata['orgkit.dependencies'], root.metadata['orgkit.dependencies']),
+    'Staged portfolio dependency pins differ',
+  )
+  const first = issuing
+    ? await publish(manifest, location, keys.privateKey)
+    : await acceptRelease(manifest, entry, location, 'forge', createPublicKey(await readFile(publicKey)))
+  forge.snapshot[firstRef] = first.sha256
+  await save()
+  const combined = await openCatalog(policy)
+  ensure(
+    combined.packages.size === 12 && combined.packages.get(firstRef)?.sha256 === first.sha256,
+    'Expected both portfolio versions in the reviewed registry',
+  )
+  const planned = await packBlueprint(policy, firstRef, initialArchive)
+  if (issuing) await packBlueprint(policy, firstRef, initialArchive, [], planned.review)
+  else
+    ensure(
+      planned.sha256 === transfer.initialSha256,
+      'Initial transfer differs from the verified catalog',
+    )
+  const targets = {
+    publisher,
+    initial: [...initial],
+    versions: { '0.9.0': first.sha256, '1.0.0': forge.snapshot[rootRef] },
+  }
+  return {
+    ...release,
+    source: combined.policy.sources.forge,
+    first: manifest,
+    targets,
+    initialArchive,
+    initialSha256: planned.sha256,
+  }
+}
+
+export async function portfolioOutbox(directory, release) {
+  const { source, archive, sha256, initialArchive, initialSha256, publisher } = release
+  await mkdir(directory, { mode: 0o700 })
+  const output = (file) => join(directory, file)
+  const key = await readFile(source.publicKey)
+  ensure(publicFingerprint(key) === publisher, 'Portfolio key changed')
+  await create(output('forge.pub'), key)
+  const transfer = {
+    publicKey: output('forge.pub'),
+    archive: output('blueprint.json'),
+    publisher,
+    sha256,
+  }
+  const copy = async (input, file, expected, receipt) => {
+    const bytes = await incoming(input, 32 * MAX_BYTES)
+    ensure(sha(bytes) === expected, 'Portfolio archive changed')
+    await create(file, bytes)
+    await create(output(receipt), expected + '\n')
+  }
+  await copy(archive, transfer.archive, sha256, 'SHA256.txt')
+  if (initialArchive) {
+    transfer.initialArchive = output('initial.json')
+    transfer.initialSha256 = initialSha256
+    await copy(initialArchive, transfer.initialArchive, initialSha256, 'initial-SHA256.txt')
+  }
+  return transfer
 }
