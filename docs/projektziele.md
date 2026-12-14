@@ -49,7 +49,7 @@ In beiden Verzeichnissen zeigt `node examples/projects/portfolio.mjs --help` die
 
 | Feld           | Konto und Aufgabe                                                                                                                                                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gitea`        | Aktiviere die Ticketverwaltung und erstelle mindestens einen Commit. Das Ticketkonto braucht Leserechte für das Repository und Schreibrechte für Tickets.                                                                                                           |
+| `gitea`        | Aktiviere die Ticketverwaltung und erstelle mindestens einen Commit. Das Ticketkonto prüft mit `read:repository` den Commit und den CI-Status erneut und erstellt mit `write:issue` das Ticket.                                                                     |
 | `commitStatus` | Ein separates Token mit `read:repository` liest den letzten Commit des Standardzweigs und dessen Status. Deine CI veröffentlicht das Ergebnis. Übernimm den Kontext und den Gitea-Anmeldenamen des veröffentlichenden Kontos mit exakter Groß- und Kleinschreibung. |
 | `matrix`       | Verwende ein Konto, das dem unverschlüsselten Raum bereits beigetreten ist, den Raumzustand lesen und Nachrichten senden darf. Der Adapter lehnt verschlüsselte Räume ab.                                                                                           |
 
@@ -79,7 +79,12 @@ Die Übernahme prüft beide Werte, die Signaturen und alle elf Pakete anhand der
 
 ## Installation prüfen und bereitstellen
 
-Prüfe in `policy.json` die erwarteten Pakete und die Prüfsummen der Verbindungen, in `worker/policy.json` jede URL, jeden Token-Pfad und jeden Adapter sowie in `worker/check/rule.json` den Kontext und das veröffentlichende Konto jeder CI-Prüfung. Kontrolliere Rollen und Freigaberegeln in `hub.json`. Starte die geprüfte Installation. Als Herausgeber verwendest du diesen Befehl.
+Prüfe in `policy.json` die erwarteten Pakete und die Prüfsummen der Verbindungen, in `worker/policy.json` jede URL, jeden Token-Pfad und jeden Adapter sowie in `hub.json` die Rollen und Freigaberegeln. Vergleiche die beiden Dateien mit den CI-Regeln.
+
+- Kontrolliere in `worker/check/rule.json` für jeden Lesepfad wie `projects/billing/check` den Kontext (`context`) und das veröffentlichende Konto (`creator`).
+- Suche in `worker/issues/rule.json` unter `rules` den vollständigen Pfad der Ticketverwaltung, etwa `projects/billing/desk/tracker`. Prüfe, ob `context` und `creator` übereinstimmen und ob Projektcode (`project`) und Repository-URL (`destination`) stimmen. Eine eigene Prüfsumme erfasst alle Dateien in `worker/issues/`, einschließlich der Regeln und `checked-issues.mjs`.
+
+Starte die geprüfte Installation. Als Herausgeber verwendest du diesen Befehl.
 
 ```sh
 node bin/orgkit.js team ../private/live
@@ -102,8 +107,23 @@ node bin/orgkit.js team ../receiver/live
 
 Abgleich und Verarbeitung erfolgen standardmäßig manuell. Der Operator darf Aufträge freigeben. Direkte Schreibzugriffe sind deaktiviert. Der Agent darf nur die vier gespeicherten Ergebnisse pro Team lesen.
 
+### Wenn ein freigegebener Ticketauftrag fehlschlägt
+
+Kurz vor dem ersten POST an Gitea liest `worker/issues/checked-issues.mjs` den aktuellen Stand des Standardzweigs und prüft erneut, ob für den freigegebenen Commit, den Kontext und das Konto `success` vorliegt. Dafür nutzt der Adapter ausschließlich das Ticketkonto. Pro Abfrage gilt ein Zeitlimit von zwei Sekunden. Der reguläre Lesezugriff behält sein eigenes Token. Diese Zusatzprüfung gilt nur für die hier erstellten oder übernommenen Portfolios. Die Einrichtung für Einzelprojekte bleibt unverändert.
+
+Zwischen den Abfragen und dem POST können sich die Daten ändern. Kontrolliere daher Commit und CI-Status vor der Freigabe weiterhin direkt in Gitea.
+
+- **Vor dem ersten Erstellversuch** stoppt der Auftrag ohne POST, wenn der Commit abweicht oder sich der CI-Erfolg nicht bestätigen lässt. Lehne überholte Aufträge unter **Deliveries** mit **reject** ab. Ist derselbe Commit wieder aktuell und die Prüfung erfolgreich, kontrolliere den Auftrag erneut und wähle **retry → Back to deliveries → Process due deliveries**.
+- **Sobald der Worker einen Erstellversuch gespeichert hat**, kann ein erneuter Versuch für diesen Auftrag nur noch ein vorhandenes Ticket bestätigen. Der Worker wiederholt den POST auch bei verlorener Antwort nicht. Suche in Gitea nach dem passenden Commit und der Kennung `orgkit-delivery-` gefolgt von der **Delivery ID**. Studio zählt auch fehlgeschlagene Prüfungen als Versuche. Der Zähler sagt daher nicht aus, ob Gitea einen POST erhalten hat.
+
+### Grenzen im Betrieb
+
 Alle Dienste laufen beim gemeinsamen Start unter demselben Betriebssystemkonto. Separate Token bieten daher keine Isolation auf Systemebene. Schütze lokale Dateien und begrenze den Netzwerkzugriff des Workers. Beachte vor einem Zielwechsel die Hinweise zu [Verbindungen](connections.md), [Wiederherstellung von Aufträgen](deliveries.md) und [getrenntem Betrieb](hub.md). Beim Entfernen der Ressourcen bleiben externe Tickets und Nachrichten erhalten.
 
 ## Prüfungen nachvollziehen
 
-`node --test tests/project-destinations.test.js` startet den [Versuch mit zwei Teams](../qualification/project-destinations.mjs) mit lokalen HTTP-Testdiensten. Billing erhält ein Ticket und eine Nachricht, während Stock auf `pending` bleibt. Ein Raumwechsel nach der Freigabe blockiert die Zustellung. Nach erfolgreicher Prüfung erhält Stock ein eigenes Ticket und eine Nachricht. Mit Python 3.12 und Linux-Docker prüft `python qualification/projects.py` die Ergebnisse nach dem Entfernen der Ressourcen direkt in temporären Gitea- und Synapse-Instanzen. Beide Übungen simulieren die Rollen unter gemeinsamer Administration.
+`node --test tests/checked-issues.test.js` prüft überholte Commits, abweichende Regeln sowie verlorene Antworten und fehlgeschlagene POST-Anfragen.
+
+`node --test tests/project-destinations.test.js` startet den [Versuch mit zwei Teams](../qualification/project-destinations.mjs) mit lokalen HTTP-Testdiensten. Bei Billing wechselt der CI-Status zwischen Freigabe und erster Verarbeitung von `success` auf `failure`. Erst wenn die CI wieder Erfolg meldet und der Operator den Auftrag erneut anstößt, entsteht ein Ticket. Ein Raumwechsel nach der Freigabe blockiert ebenfalls die Zustellung. Stock bleibt zunächst auf `pending` und erhält nach erfolgreicher Prüfung ein eigenes Ticket und eine Nachricht.
+
+Mit Python 3.12 und Linux-Docker prüft `python qualification/projects.py` die Ergebnisse nach dem Entfernen der Ressourcen direkt in temporären Gitea- und Synapse-Instanzen. Die Übungen simulieren die Rollen unter gemeinsamer Administration.

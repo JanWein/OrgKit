@@ -15,6 +15,13 @@ test('the project qualification sends tickets and notices only to the project wh
   const state = { billing: 'success', stock: 'pending' }
   const heads = new Set()
   const checks = new Set()
+  // Each dispatch must use the issue writer's token for fresh HEAD and CI checks.
+  const expectedReads = []
+  function publish(id, status) {
+    assert.deepEqual(expectedReads, [])
+    state[id] = status
+    expectedReads.push(id + ':head', id + ':' + status)
+  }
   const deliveries = new Set()
   const writes = []
   let failure
@@ -67,15 +74,18 @@ test('the project qualification sends tickets and notices only to the project wh
     let issue
     let verified = false
     const repo = gitea('/api/v1/repos/' + repository + '/', (route, auth, data) => {
-      const reader = route.startsWith('GET commits')
-      assert(auth === 'token ' + (reader ? tokens.ci : tokens.gitea), 'Wrong Gitea credential for ' + id)
+      const reader = auth === 'token ' + tokens.ci
+      const writer = auth === 'token ' + tokens.gitea
+      assert(reader || writer, 'Wrong Gitea credential for ' + id)
       if (route === 'GET commits?limit=1&page=1') {
-        heads.add(id)
+        if (writer) assert.equal(expectedReads.shift(), id + ':head')
+        else heads.add(id)
         return [200, [{ sha: commit }]]
       }
       if (route === 'GET commits/' + commit + '/status?limit=50&page=1') {
         assert(heads.has(id), 'Status checked before reading the repository')
-        checks.add(id + ':' + state[id])
+        if (writer) assert.equal(expectedReads.shift(), id + ':' + state[id])
+        else checks.add(id + ':' + state[id])
         return [
           200,
           {
@@ -86,6 +96,7 @@ test('the project qualification sends tickets and notices only to the project wh
           },
         ]
       }
+      assert(writer, 'Reader must never access issues')
       if (route === 'GET issues?limit=1&type=issues') return [200, issue ? [issue] : []]
       if (route === 'GET issues/1') {
         assert(issue)
@@ -93,6 +104,8 @@ test('the project qualification sends tickets and notices only to the project wh
         return [200, issue]
       }
       assert.equal(route, 'POST issues')
+      assert.deepEqual(expectedReads, [])
+      assert.equal(state[id], 'success')
       assert(!issue && checks.has(id + ':success'))
       const delivery = data.body.slice(-64)
       assert.match(delivery, /^[a-f0-9]{64}$/)
@@ -151,29 +164,43 @@ test('the project qualification sends tickets and notices only to the project wh
   child.stderr.setEncoding('utf8').on('data', (text) => {
     stderr += text
   })
-  try {
+  async function checkpoint(name) {
     const deadline = Date.now() + 180_000
     while (true) {
       if (failure) throw failure
       assert(child.exitCode === null && child.signalCode === null, 'Trial exited early\n' + stderr)
-      assert(Date.now() < deadline, 'Billing did not finish while Stock was pending')
-      const first = await readFile(resolve(root, 'first-project.json'), 'utf8').catch((error) => {
+      assert(Date.now() < deadline, 'Trial did not reach ' + name)
+      const data = await readFile(resolve(root, name + '.json'), 'utf8').catch((error) => {
         if (error.code !== 'ENOENT') throw error
       })
-      if (first) {
-        assert.deepEqual(JSON.parse(first), commits)
-        break
-      }
+      if (data) return JSON.parse(data)
       await delay(100)
     }
+  }
+  try {
+    const review = await checkpoint('billing-approved')
+    assert.equal(review.commit, commits.billing)
+    assert.match(review.id, /^[a-f0-9]{64}$/)
+    assert.deepEqual(writes, [])
+    publish('billing', 'failure')
+    child.stdin.write('billing-failure\n')
+    assert.deepEqual(await checkpoint('billing-blocked'), review)
+    assert.deepEqual(expectedReads, [])
+    assert.deepEqual(writes, [])
+    publish('billing', 'success')
+    child.stdin.write('billing-recovered\n')
+    assert.deepEqual(await checkpoint('first-project'), commits)
+    assert(deliveries.has(review.id))
     assert.deepEqual(checks, new Set(['billing:success', 'stock:pending']))
     assert.deepEqual(writes, ['billing:issue', 'billing:notice'])
-    state.stock = 'success'
+    publish('stock', 'success')
     child.stdin.end('success')
     const result = await Promise.race([closed, delay(180_000, null, { ref: false })])
     if (failure) throw failure
     assert(result, 'Trial did not finish after Stock passed')
     assert.deepEqual(result, [0, null], stderr)
+    assert.deepEqual(expectedReads, [])
+    assert(checks.has('stock:success'))
     assert.deepEqual(writes, ['billing:issue', 'billing:notice', 'stock:issue', 'stock:notice'])
     assert.equal(deliveries.size, 4)
   } finally {

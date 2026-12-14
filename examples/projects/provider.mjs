@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, rmSync, existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 
 const file = 'project.sqlite'
 const req = JSON.parse(readFileSync(0, 'utf8'))
@@ -21,7 +22,7 @@ const validHead = ({ project, commit }) =>
 const signature = ({ project, commit }) => project + '@' + commit
 const dbJSON = (row) => row && JSON.parse(row.data)
 
-async function call(path, body) {
+async function call(path, body, timeout = 4500) {
   const base = new URL(process.env.ORGKIT_DESTINATION)
   check(
     !base.username &&
@@ -42,7 +43,7 @@ async function call(path, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
     redirect: 'error',
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(timeout),
   })
   const chunks = []
   let bytes = 0
@@ -62,11 +63,11 @@ async function call(path, body) {
   check(response.ok)
   return value
 }
+const commits = (timeout) => call('commits?limit=1&page=1', undefined, timeout)
 async function head(project) {
   let commit
   if (remote) {
-    const commits = await call('commits?limit=1&page=1')
-    commit = commits[0].sha
+    commit = (await commits())[0].sha
   } else {
     const path = process.env.ORGKIT_SECRET_REPOSITORY
     check(path && isAbsolute(path))
@@ -87,7 +88,7 @@ function message({ project, commit, number }) {
   check(Number.isSafeInteger(number) && number > 0 && validHead({ project, commit }))
   return project + ' · Review ticket #' + number + ' opened for commit ' + commit + '.'
 }
-async function issue(db) {
+async function issue(db, beforeCreate) {
   const title = 'Review ' + input.project + ' at ' + input.commit.slice(0, 12)
   const marker = 'orgkit-delivery-' + delivery
   const body = 'Review Git commit ' + input.commit + '.\n\n' + marker
@@ -109,13 +110,15 @@ async function issue(db) {
     }
     throw Error()
   }
+  // A failed check is safe to retry. Once recorded, the only recovery is readback.
+  if (beforeCreate) await beforeCreate(commits)
   db.prepare('INSERT INTO attempts VALUES(?,?)').run(delivery, JSON.stringify(input))
   const created = await call('issues', { title, body })
   check(match(created))
   check(match(await call('issues/' + created.number)))
   return created.number
 }
-async function invoke(db) {
+async function invoke(db, beforeCreate) {
   check(
     (git && req.port === 'head') ||
       (tickets && req.port === 'queue') ||
@@ -137,7 +140,9 @@ async function invoke(db) {
   let record
   if (tickets) {
     check(db.prepare('SELECT 1 FROM observed WHERE key=?').get(signature(input)))
-    const number = remote ? await issue(db) : db.prepare('SELECT count(*)+1 AS n FROM receipts').get().n
+    const number = remote
+      ? await issue(db, beforeCreate)
+      : db.prepare('SELECT count(*)+1 AS n FROM receipts').get().n
     record = { project: input.project, commit: input.commit, number }
   } else {
     const text = message(input)
@@ -205,8 +210,11 @@ async function apply(db, previous) {
   db.exec('COMMIT')
   return result
 }
-async function main() {
+async function main(prepareWriter) {
   check(req.apiVersion === 'orgkit/provider-v1' && (git || tickets || channel))
+  if (prepareWriter) check(kind === 'forge/gitea-issues')
+  const beforeCreate = prepareWriter?.(req)
+  if (prepareWriter) check(typeof beforeCreate === 'function')
   if (op === 'destroy') {
     // Keep ticket and message receipts after disconnect. Never delete upstream work.
     if (git)
@@ -231,19 +239,24 @@ async function main() {
       if (tickets && remote) check(Array.isArray(await call('issues?limit=1&type=issues')))
       return { healthy: db.prepare('PRAGMA quick_check').get().quick_check === 'ok' }
     }
-    if (op === 'invoke' && previous) return await invoke(db)
+    if (op === 'invoke' && previous) return await invoke(db, beforeCreate)
     throw Error()
   } finally {
     db.close()
   }
 }
-try {
-  console.log(JSON.stringify({ ok: true, ...(await main()) }))
-} catch {
-  console.log(
-    JSON.stringify({
-      ok: false,
-      error: 'Check repository, delivery history, project code and service access',
-    }),
-  )
+export async function runProjectProvider(prepareWriter) {
+  try {
+    console.log(JSON.stringify({ ok: true, ...(await main(prepareWriter)) }))
+  } catch {
+    console.log(
+      JSON.stringify({
+        ok: false,
+        error: 'Check repository, delivery history, project code and service access',
+      }),
+    )
+  }
 }
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  await runProjectProvider()

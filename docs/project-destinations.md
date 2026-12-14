@@ -49,7 +49,7 @@ In either directory, run `node examples/projects/portfolio.mjs --help` to check 
 
 | Field          | Account and purpose                                                                                                                                                                          |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gitea`        | Enable issues and create at least one commit. The issue account needs repository read and issue write access.                                                                                |
+| `gitea`        | Enable issues and create at least one commit. The issue account uses `read:repository` to recheck the commit and CI status and `write:issue` to create the issue.                            |
 | `commitStatus` | A separate `read:repository` token reads both the default branch head and its status. Existing CI publishes the result. Match its context and Gitea publisher login exactly, including case. |
 | `matrix`       | Use an account already joined to an unencrypted room with permission to read room state and send messages. The adapter refuses encrypted rooms.                                              |
 
@@ -79,7 +79,12 @@ Adoption checks both values, signatures and all eleven releases against the loca
 
 ## Review the installation and deploy
 
-Inspect `policy.json` for the expected releases and connection pins, `worker/policy.json` for each URL, token path and adapter, and `worker/check/rule.json` for each CI context and creator. Check the roles and routes in `hub.json`. Start the installation you reviewed. For the issuer, run
+Inspect `policy.json` for the expected releases and connection pins, `worker/policy.json` for each URL, token path and adapter, and `hub.json` for roles and routes. Compare the two sets of CI rules.
+
+- In `worker/check/rule.json`, check the reader's `context` and `creator` for each path such as `projects/billing/check`.
+- In `worker/issues/rule.json`, find the full tracker path, for example `projects/billing/desk/tracker`, under `rules`. Verify the same `context` and `creator` plus the project code (`project`) and repository URL (`destination`). A separate inventory digest covers all of `worker/issues/`, including the rules and `checked-issues.mjs`.
+
+Start the installation you reviewed. For the issuer, run
 
 ```sh
 node bin/orgkit.js team ../private/live
@@ -102,8 +107,23 @@ node bin/orgkit.js team ../receiver/live
 
 Reconciliation and dispatch are manual by default. The operator can approve deliveries. Direct writes are disabled. The agent can only read the four stored results per team.
 
+### If an approved ticket fails
+
+Shortly before the first issue POST, `worker/issues/checked-issues.mjs` uses only the issue account to fetch the default branch head and verify `success` again for the approved commit, context and creator. Each read has a two-second timeout. The regular reader keeps its separate token. This extra check applies only to portfolios created or adopted here. The single-project setup retains its existing behavior.
+
+The reads and POST cannot be atomic. Keep checking the live commit and CI result before approval.
+
+- **Before a creation attempt**, a mismatched head or unverifiable success stops the delivery without a POST. In **Deliveries**, choose **reject** for a superseded request. If the same commit is current again and its check passes, review the request and choose **retry → Back to deliveries → Process due deliveries**.
+- **After the worker records a creation attempt**, a retry for that delivery can only confirm an existing issue. It never repeats the POST, even if the response was lost. Check Gitea for the matching commit and `orgkit-delivery-` marker followed by the **Delivery ID**. The attempt count in Studio includes failed checks, so it cannot tell you whether Gitea received a POST.
+
+### Operating limits
+
 The launcher runs all services under one OS account, so separate tokens alone provide no host isolation. Protect local files and restrict worker network access. Review [connection changes](connections.md), [delivery recovery](deliveries.md) and [service isolation](hub.md) before changing a live target. Removing resources leaves external issues and messages in place.
 
 ## Reproduce the checks
 
-`node --test tests/project-destinations.test.js` runs the [two-team trial](../qualification/project-destinations.mjs) with local HTTP fixtures. Billing gets a ticket and notice while Stock stays pending. Changing a room after approval blocks delivery. Stock gets its own pair after success. With Python 3.12 and Linux Docker, `python qualification/projects.py` also verifies the results directly in disposable Gitea and Synapse instances after teardown. Both exercises simulate the operator roles under one administrator.
+`node --test tests/checked-issues.test.js` covers stale commits, mismatched rules and lost or failed POST responses.
+
+`node --test tests/project-destinations.test.js` runs the [two-team trial](../qualification/project-destinations.mjs) with local HTTP fixtures. Billing's CI status changes from `success` to `failure` between approval and first dispatch. No issue is created until CI recovers and the operator retries. Changing a room after approval also blocks delivery. Stock stays pending and gets its own ticket and notice after success.
+
+With Python 3.12 and Linux Docker, `python qualification/projects.py` also verifies the results directly in disposable Gitea and Synapse instances after teardown. The trials simulate the operator roles under one administrator.

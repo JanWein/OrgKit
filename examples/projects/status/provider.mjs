@@ -1,6 +1,7 @@
 // Read one bounded status page per reconciliation. No polling loop, callbacks or CI code.
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 
 const file = 'check.sqlite'
 const states = new Set(['pending', 'running', 'success', 'failure', 'error', 'warning', 'skipped'])
@@ -8,7 +9,7 @@ function check(condition) {
   if (!condition) throw Error()
 }
 
-function validateRule(rule) {
+export function validateRule(rule) {
   const { context, creator } = rule
   check(
     Object.keys(rule).length === 2 &&
@@ -21,12 +22,17 @@ function validateRule(rule) {
   return rule
 }
 
-function ruleFor(id) {
-  const source = readFileSync(new URL('./rule.json', import.meta.url), 'utf8')
+export function readRuleDocument(file) {
+  const source = readFileSync(file, 'utf8')
   const config = JSON.parse(source)
   // Count separators outside strings. JSON.parse alone hides duplicate keys,
   // including equivalent escaped spellings. CI contexts can contain colons.
   const members = source.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1
+  return { config, members }
+}
+
+function ruleFor(id) {
+  const { config, members } = readRuleDocument(new URL('./rule.json', import.meta.url))
   if (!Object.hasOwn(config, 'rules')) {
     check(members === 2)
     return validateRule(config)
@@ -66,7 +72,7 @@ function classify(page, headers, repository, commit, { context, creator }) {
   return record.status
 }
 
-async function observe(url, repository, commit, rule) {
+export async function observe(url, repository, commit, rule, timeout = 4500) {
   const token = process.env.ORGKIT_SECRET_TOKEN
   check(token && !/\s/.test(token))
   try {
@@ -75,7 +81,7 @@ async function observe(url, repository, commit, rule) {
       method: 'GET',
       headers: { Accept: 'application/json', Authorization: 'token ' + token },
       redirect: 'error',
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(timeout),
     })
     if (response.status !== 200) {
       await response.body?.cancel()
@@ -162,8 +168,12 @@ async function main() {
   }
 }
 
-try {
-  console.log(JSON.stringify({ ok: true, ...(await main()) }))
-} catch {
-  console.log(JSON.stringify({ ok: false, error: 'Check the commit monitor configuration and storage' }))
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  try {
+    console.log(JSON.stringify({ ok: true, ...(await main()) }))
+  } catch {
+    console.log(
+      JSON.stringify({ ok: false, error: 'Check the commit monitor configuration and storage' }),
+    )
+  }
 }

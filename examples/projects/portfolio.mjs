@@ -22,23 +22,44 @@ const providers = [
 
 async function adapters(base, teams) {
   const local = resolve(base, 'worker')
-  const bundle = resolve(local, 'check')
   await mkdir(local, { mode: 0o700 })
-  const rules = Object.fromEntries(
-    teams.map(({ id, commitStatus: { context, creator } }) => [
-      prefix(id) + '/check',
-      { context, creator },
-    ]),
-  )
-  await write(resolve(bundle, 'rule.json'), { rules })
-  const copy = async (path, file) => {
-    const bytes = await readFile(new URL(path, import.meta.url))
+  const checks = {},
+    issues = {}
+  for (const {
+    id,
+    project,
+    gitea,
+    commitStatus: { context, creator },
+  } of teams) {
+    const rule = { context, creator }
+    checks[prefix(id) + '/check'] = rule
+    issues[prefix(id) + '/desk/tracker'] = { ...rule, project, destination: gitea.url }
+  }
+  await write(resolve(local, 'check/rule.json'), { rules: checks })
+  await write(resolve(local, 'issues/rule.json'), { rules: issues })
+  await mkdir(resolve(local, 'issues/status'), { mode: 0o700 })
+  const copy = async (bytes, file) => {
     await writeFile(resolve(local, file), bytes, { flag: 'wx', mode: 0o600 })
     return { file, sha256: sha(bytes) }
   }
-  const projects = await copy('./provider.mjs', 'projects.mjs')
-  const status = await copy('./status/provider.mjs', 'check/provider.mjs')
-  return { projects, status: { ...status, inventoryRoot: 'check', inventory: await treeDigest(bundle) } }
+  const pin = async (entry, inventoryRoot) => ({
+    ...entry,
+    inventoryRoot,
+    inventory: await treeDigest(resolve(local, inventoryRoot)),
+  })
+  const source = (path) => readFile(new URL(path, import.meta.url))
+  const project = await source('./provider.mjs')
+  const monitor = await source('./status/provider.mjs')
+  await copy(project, 'issues/provider.mjs')
+  await copy(monitor, 'issues/status/provider.mjs')
+  const writer = await copy(await source('./checked-issues.mjs'), 'issues/checked-issues.mjs')
+  const reader = await copy(project, 'projects.mjs')
+  return {
+    gitea: reader,
+    matrix: reader,
+    'gitea-status': await pin(await copy(monitor, 'check/provider.mjs'), 'check'),
+    'gitea-issues': await pin(writer, 'issues'),
+  }
 }
 
 function bind(teams, slug, path) {
@@ -82,7 +103,7 @@ async function policies({ base, port }, source, teams) {
       readOnly: [action(get)],
       durableApply: [name],
     }
-    const program = slug === 'gitea-status' ? programs.status : programs.projects
+    const program = programs[slug]
     worker.providers[name] = {
       ...shared,
       ...program,
@@ -214,7 +235,7 @@ async function main() {
   const usage = [
     'node examples/projects/portfolio.mjs init NEW_DIR CONNECTIONS.json [--port 4344]',
     'node examples/projects/portfolio.mjs adopt NEW_DIR CONNECTIONS.json --from OUTBOX --sha256 HASH --publisher FINGERPRINT [--port 4344]',
-    'Review policy.json, worker/policy.json and worker/check/rule.json before running node bin/orgkit.js team NEW_DIR.',
+    'Review policy.json, worker/policy.json, worker/check/rule.json and worker/issues/rule.json before running node bin/orgkit.js team NEW_DIR.',
     'Keep the installation private. Only Outbox is for sharing. It includes project IDs and codes.',
   ].join('\n')
   if (values.help || !cmd) return console.log(usage)

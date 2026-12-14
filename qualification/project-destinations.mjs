@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { text } from 'node:stream/consumers'
+import { createInterface } from 'node:readline'
 import { read, write } from '../core/io.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
@@ -48,6 +48,13 @@ async function trial() {
     projectPortfolio(base, settings, 4344, transfer),
   )
   const policyFile = resolve(installation, 'policy.json')
+  // Only the external controller changes Gitea. Each signal follows a committed status.
+  const controller = createInterface({ input: process.stdin, terminal: false })
+  const signals = controller[Symbol.asyncIterator]()
+  async function checkpoint(name, data, reply) {
+    await write(resolve(dir, name + '.json'), data)
+    assert.deepEqual(await signals.next(), { value: reply, done: false })
+  }
   try {
     assert.deepEqual(
       await readFile(resolve(installation, 'Outbox/blueprint.json')),
@@ -129,6 +136,27 @@ async function trial() {
         const approved = { id: job.id, decision: 'approve' }
         await assert.rejects(agent('decide', approved))
         await owner('decide', approved)
+        if (team === first && name === 'review') {
+          phase = 'refuse a failed check after approval'
+          const review = { commit, id: job.id }
+          await checkpoint('billing-approved', review, 'billing-failure')
+          // No reconciliation has refreshed the monitor. The writer must query Gitea.
+          assert.equal((await get(team, 'result', 'current')).state, 'success')
+          assert.deepEqual(await owner('dispatch', {}), [{ id: job.id, status: 'failed' }])
+          const failed = await owner('deliveries')
+          assert.equal(failed.length, 1)
+          assert.equal(failed[0].id, job.id)
+          assert.equal(failed[0].attempts, 1)
+          assert.equal(failed[0].status, 'failed')
+          for (const project of teams)
+            for (const port of ['queue', 'channel']) assert.deepEqual(await get(project, port), [])
+          phase = 'retry the same approved ticket after CI recovery'
+          await checkpoint('billing-blocked', review, 'billing-recovered')
+          assert.deepEqual(await owner('dispatch', {}), [])
+          const retry = { id: job.id, decision: 'retry' }
+          await assert.rejects(agent('decide', retry))
+          await owner('decide', retry)
+        }
         if (team === first && name === 'notify') {
           phase = 'refuse a room change after approval'
           const policy = await read(policyFile)
@@ -149,6 +177,11 @@ async function trial() {
         }
         phase = 'dispatch ' + team.id + ' ' + name
         assert.deepEqual(await owner('dispatch', {}), [{ id: job.id, status: 'done' }])
+        if (team === first && name === 'review') {
+          const [delivered] = await owner('deliveries')
+          assert.equal(delivered.id, job.id)
+          assert.equal(delivered.attempts, 2)
+        }
         await owner('reconcile', {})
       }
       const notices = await get(team, 'channel')
@@ -159,8 +192,7 @@ async function trial() {
     phase = 'verify isolation'
     assert.equal((await get(second, 'result', 'current')).state, 'pending')
     for (const port of ['queue', 'channel']) assert.deepEqual(await get(second, port), [])
-    await write(resolve(dir, 'first-project.json'), commits)
-    assert.equal(await text(process.stdin), 'success')
+    await checkpoint('first-project', commits, 'success')
     await owner('reconcile', {})
     assert.equal((await get(second, 'result', 'current')).state, 'success')
     await deliver(second)
@@ -178,11 +210,14 @@ async function trial() {
         projects: 2,
         connections: 8,
         approvals: 4,
+        regressedCheckBlocked: true,
+        sameTicketRetried: true,
         roomChangeBlocked: true,
         identicalTransfer: true,
       }),
     )
   } finally {
+    controller.close()
     await close()
   }
 }

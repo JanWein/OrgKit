@@ -166,7 +166,9 @@ The receiver trial uses a private revocation list when no operator list is confi
 
 The local portfolio shared a design while each receiver supplied private paths. For remote services, provider-wide addresses still forced every project to use the same endpoint. [Per-resource destinations](decisions/0014-resource-destinations.md) now let a reviewer see the exact repository and room, and a worker reject a changed binding. Existing policies keep their original pins. The [connected portfolio](project-destinations.md) packages four capability definitions, four components and three nested blueprints. Each receiver chooses CI rules, grants and actual services under a local wrapper.
 
-The [verification procedure](acceptance.md#runtime-1130) distinguishes a twelve-project design, simulated HTTP delivery and two projects on disposable services. These installations share an administrator. The local and connected portfolios use separate templates. A queued ticket still requires the reviewer to check whether the revision is current. Tracking a later CI regression, preserving an operator's decisions across a service migration and proving third-party adoption remain open.
+The [verification procedure](acceptance.md#runtime-1130) distinguishes a twelve-project design, simulated HTTP delivery and two projects on disposable services. These installations share an administrator. The local and connected portfolios use separate templates.
+
+An approved request could wait long enough for a new commit or a failed build. The [portfolio ticket writer](../examples/projects/checked-issues.mjs) now uses the issue account's existing read permission to check the revision and CI before creating a ticket. It records the attempt only after the checks pass. After an uncertain attempt the writer can only look up the issue. This avoids a second creation when a response is lost. No transaction spans those reads and the Gitea write. Preserving an operator's decisions across a service migration and proving third-party adoption remain open.
 
 ## Next evidence after runtime 1.13
 

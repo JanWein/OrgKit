@@ -8,8 +8,9 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { read, sha, write } from '../core/io.js'
 import { packBlueprint } from '../core/transfer.js'
-import { openCatalog, publish } from '../core/registry.js'
+import { executionPin, openCatalog, publish } from '../core/registry.js'
 import { designBlueprint } from '../core/closure.js'
+import { treeDigest } from '../core/artifacts.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
 import { scratch } from './support.js'
@@ -92,7 +93,14 @@ test('the CLI exchanges only the signed public design, with separate receiver de
   assert.doesNotMatch(JSON.stringify(hub), /secretFiles|\.secret|author\.example\.org/)
   const worker = await read(resolve(receiver, 'worker/policy.json'))
   const rules = await read(resolve(receiver, 'worker/check/rule.json'))
-  for (const { id } of projects) {
+  const writer = worker.providers['forge/gitea-issues']
+  const folder = resolve(receiver, 'worker/issues')
+  const guarded = await read(resolve(folder, 'rule.json'))
+  assert.equal(writer.file, 'issues/checked-issues.mjs')
+  assert.equal(writer.inventoryRoot, 'issues')
+  assert.equal(writer.inventory, await treeDigest(folder))
+  assert.equal(hub.providers['forge/gitea-issues'].workerPin, executionPin(writer))
+  for (const { id, project } of projects) {
     const key = 'projects/' + id
     const def = hub.providers['forge/gitea-issues'].connections[key + '/desk/tracker']
     assert.equal(def.destination, 'https://recipient.example.org/api/v1/repos/ops/' + id + '/')
@@ -102,7 +110,15 @@ test('the CLI exchanges only the signed public design, with separate receiver de
       resolve(base, 'recipient', id + '-status.secret'),
     )
     assert.equal(rules.rules[key + '/check'].creator, 'builder-recipient')
+    assert.deepEqual(guarded.rules[key + '/desk/tracker'], {
+      ...rules.rules[key + '/check'],
+      project,
+      destination: def.destination,
+    })
   }
+  guarded.rules['projects/web/desk/tracker'].creator = 'unreviewed'
+  await write(resolve(folder, 'rule.json'), guarded)
+  assert.notEqual(writer.inventory, await treeDigest(folder))
 })
 
 test('a twelve-project installation resolves 48 resources with matching worker and Hub bindings', async (t) => {

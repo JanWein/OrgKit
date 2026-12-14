@@ -136,7 +136,7 @@ def delayed_check(root, port, basic):
 
 
 def project_destinations(root, git, gp, matrix, mp):
-    """Verify both destinations directly while only Billing has passed, then after teardown."""
+    """Regress and restore an approved check, then verify both projects after teardown."""
     context = "orgkit/verify"
     teams, commits, services = {}, {}, {}
     tokens = set()
@@ -150,7 +150,15 @@ def project_destinations(root, git, gp, matrix, mp):
 
     def publish(key, state):
         repo, basic, _, _ = services[key]
-        request(gp, repo + "statuses/" + commits[key], {"state": state, "context": context}, basic)
+        commit = commits[key]
+        assert request(gp, repo + "commits?limit=1&page=1", auth=basic)[0]["sha"] == commit
+        request(gp, repo + "statuses/" + commit, {"state": state, "context": context}, basic)
+        # Verify the same context and revision before releasing the waiting operator.
+        status = request(gp, repo + f"commits/{commit}/status?limit=50&page=1", auth=basic)
+        assert status["sha"] == commit and len(status["statuses"]) == 1
+        entry = status["statuses"][0]
+        assert entry["creator"]["login"] == teams[key]["commitStatus"]["creator"]
+        assert entry["context"] == context and entry["status"] == state
 
     for key, project in [("billing", "Billing"), ("stock", "Stock")]:
         user = "orgkit" + key
@@ -205,15 +213,30 @@ def project_destinations(root, git, gp, matrix, mp):
 
     with subprocess.Popen(["node", "qualification/project-destinations.mjs", str(root)],
                           stdin=subprocess.PIPE) as trial:
-        try:
+        def checkpoint(name):
             deadline = time.monotonic() + 180
-            first = root / "first-project.json"
-            while not first.is_file():
+            path = root / (name + ".json")
+            while not path.is_file():
                 if trial.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("Billing did not finish while Stock was pending")
+                    raise RuntimeError("Project trial did not reach " + name)
                 time.sleep(0.1)
-            assert json.loads(first.read_text(encoding="utf-8")) == commits
+            return json.loads(path.read_text(encoding="utf-8"))
+
+        try:
+            review = checkpoint("billing-approved")
+            assert review["commit"] == commits["billing"] and re.fullmatch("[a-f0-9]{64}", review["id"])
+            publish("billing", "failure")
+            trial.stdin.write(b"billing-failure\n")
+            trial.stdin.flush()
+            assert checkpoint("billing-blocked") == review
+            readback("billing", False)
+            readback("stock", False)
+            publish("billing", "success")
+            trial.stdin.write(b"billing-recovered\n")
+            trial.stdin.flush()
+            assert checkpoint("first-project") == commits
             billing = readback("billing", True)
+            assert billing[1] == review["id"]
             readback("stock", False)
             publish("stock", "success")
             trial.communicate(input=b"success", timeout=180)
@@ -227,6 +250,7 @@ def project_destinations(root, git, gp, matrix, mp):
     stock = readback("stock", True)
     assert all(a != b for a, b in zip(billing, stock, strict=True))
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
+                      "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True}))
 
 
