@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { checkRemote } from '../examples/portfolio-audit/readback.mjs'
+import { checkRemote, checkStagedRemote, stagedRequests } from '../examples/portfolio-audit/readback.mjs'
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'orgkit-readback-'))
@@ -90,8 +90,183 @@ async function fixture(t) {
       credentialFile: join(root, 'matrix'),
     },
   }
-  return { team, record, responses, seen, run: () => checkRemote(team, record) }
+  return { root, team, record, responses, seen, run: () => checkRemote(team, record) }
 }
+
+async function stagedFixture(t) {
+  const sample = await fixture(t)
+  const { root, team, record } = sample
+  const { credentialFile: git, ...gitea } = team.gitea
+  const { credentialFile: matrix, ...chat } = team.matrix
+  const target = {
+    id: team.id,
+    project: team.project,
+    commitStatus: { context: 'orgkit/verify', creator: 'ci' },
+    gitea,
+    matrix: chat,
+  }
+  const stock = structuredClone(target)
+  stock.id = 'stock'
+  stock.project = 'Stock'
+  stock.gitea.repositoryId = 3
+  for (const service of ['gitea', 'matrix'])
+    stock[service].url = stock[service].url.replace('billing', 'stock')
+  const teams = [target, stock]
+  const access = {
+    teams: teams
+      .map(({ id, gitea, matrix }) => ({
+        id,
+        gitea: { url: gitea.url, credentialFile: id === 'billing' ? 'git' : 'git-stock' },
+        matrix: { url: matrix.url, credentialFile: id === 'billing' ? 'matrix' : 'matrix-stock' },
+      }))
+      .reverse(),
+  }
+  await writeFile(join(root, 'git-stock'), randomUUID())
+  await writeFile(join(root, 'matrix-stock'), randomUUID())
+  const done = { ...record, reviewState: 'done', notifyState: 'done' }
+  const pending = { commit: 'd'.repeat(64), review: 'e'.repeat(64), reviewState: 'waiting' }
+  const plan = (records) => stagedRequests(teams, [{ id: team.id, records }], access, root)
+  return { ...sample, teams, access, done, pending, plan }
+}
+
+test('staged verification schedules only completed tickets, including when chat is undecided', async (t) => {
+  const { root, team, teams, access, done, pending, plan, seen } = await stagedFixture(t)
+  assert.deepEqual(await stagedRequests(teams, [], access, root), [])
+  assert.deepEqual(await plan([]), [])
+  for (const reviewState of ['waiting', 'rejected']) {
+    const unsent = { ...pending, reviewState }
+    assert.deepEqual(await plan([unsent]), [])
+    await assert.rejects(checkStagedRemote(team, unsent), /Invalid readback/)
+  }
+  const { reference, ...ticket } = done
+  for (const notifyState of ['waiting', 'rejected']) {
+    const row = { ...ticket, notifyState }
+    const requests = await plan([pending, row])
+    assert.deepEqual(requests, [[{ ...team, commitStatus: teams[0].commitStatus }, row]])
+    assert.deepEqual(seen, [])
+    await assert.rejects(checkRemote(team, row), /Invalid readback/)
+    await checkStagedRemote(...requests[0])
+    assert.deepEqual(seen.splice(0), ['repository', 'issue'])
+  }
+  const requests = await plan([done])
+  assert.deepEqual(seen, [])
+  await checkStagedRemote(...requests[0])
+  assert.deepEqual(seen, ['repository', 'issue', 'event'])
+})
+
+test('staged readback enforces repository and issue identity before a completed Matrix notice', async (t) => {
+  const { plan, done, responses, seen } = await stagedFixture(t)
+  const [request] = await plan([done])
+  const { repository, issue, event } = responses
+  responses.repository = { ...repository, id: 12 }
+  await assert.rejects(checkStagedRemote(...request), /Gitea repository identity/)
+  assert.deepEqual(seen.splice(0), ['repository'])
+  responses.repository = repository
+  responses.issue = { ...issue, body: 'private-response' }
+  await assert.rejects(checkStagedRemote(...request), { message: 'Cannot confirm Gitea ticket' })
+  assert.deepEqual(seen.splice(0), ['repository', 'issue'])
+  responses.issue = issue
+  responses.event = { ...event, unsigned: { transaction_id: done.review } }
+  await assert.rejects(checkStagedRemote(...request), /Matrix notice/)
+  assert.deepEqual(seen, ['repository', 'issue', 'event'])
+})
+
+test('staged records reject inconsistent decisions, extra fields and aliases before any readback', async (t) => {
+  const { team, done, pending, plan, seen } = await stagedFixture(t)
+  const { reference, ...ticket } = done
+  for (const invalid of [
+    { ...pending, number: 1 },
+    { ...pending, notify: done.notify, notifyState: 'waiting' },
+    { ...pending, reviewState: 'failed' },
+    { ...done, reviewState: 'rejected' },
+    { ...done, notifyState: 'waiting' },
+    { ...done, notifyState: 'rejected' },
+    { ...ticket, notifyState: 'failed' },
+    ticket,
+    { ...done, notify: done.review },
+    { ...done, review: 'short' },
+    { ...done, commit: 'bad' },
+    { ...done, number: 0 },
+    { ...done, reference: '$one/two' },
+    { ...done, credentialFile: 'forged' },
+  ]) {
+    await assert.rejects(plan([invalid]))
+    await assert.rejects(checkStagedRemote(team, invalid), /Invalid readback/)
+  }
+  const other = {
+    ...done,
+    ...pending,
+    reviewState: 'done',
+    notify: 'f'.repeat(64),
+    number: 18,
+    reference: '$other',
+  }
+  for (const field of ['commit', 'review', 'notify', 'number', 'reference'])
+    await assert.rejects(plan([done, { ...other, [field]: done[field] }]))
+  await assert.rejects(plan([done, { ...pending, review: done.notify }]))
+  assert.deepEqual(seen, [])
+})
+
+test('all local reader destinations, credentials and file aliases are checked even for inactive teams', async (t) => {
+  const { root, teams, access, plan, done, seen } = await stagedFixture(t)
+  const active = { id: 'billing', records: [done] }
+  for (const invalid of [
+    { id: 'unknown', records: [] },
+    { id: 'billing', records: [] },
+    { id: 'stock', records: [], extra: true },
+    { id: 'stock', records: null },
+    { id: 'stock', records: [done] },
+  ])
+    await assert.rejects(stagedRequests(teams, [active, invalid], access, root))
+  const [stock, billing] = access.teams
+  for (const invalid of [
+    [billing],
+    [billing, billing],
+    [billing, { ...stock, extra: true }],
+    [billing, { ...stock, matrix: billing.matrix }],
+    [billing, { ...stock, gitea: { ...stock.gitea, credentialFile: 'git' } }],
+    [billing, { ...stock, matrix: { ...stock.matrix, credentialFile: 'private-missing' } }],
+  ])
+    await assert.rejects(stagedRequests(teams, [active], { teams: invalid }, root), {
+      message: 'Invalid reader settings or credentials',
+    })
+  const unsafe = structuredClone(teams)
+  unsafe[1].matrix.url = unsafe[1].matrix.url.replace('127.0.0.1', 'example.org')
+  const matching = structuredClone(access)
+  matching.teams[0].matrix.url = unsafe[1].matrix.url
+  await assert.rejects(stagedRequests(unsafe, [active], matching, root))
+  await link(join(root, 'git'), join(root, 'alias'))
+  stock.matrix.credentialFile = 'alias'
+  await assert.rejects(plan([done]))
+  stock.matrix.credentialFile = 'matrix-stock'
+  for (const token of ['invalid\nprivate', 'x'.repeat(8193), await readFile(join(root, 'git'))]) {
+    await writeFile(join(root, 'matrix-stock'), token)
+    await assert.rejects(plan([done]), { message: 'Invalid reader settings or credentials' })
+  }
+  assert.deepEqual(seen, [])
+})
+
+test('the 1,000 record staged limit includes pending decisions across all teams', async (t) => {
+  const { root, teams, access, done, seen } = await stagedFixture(t)
+  const pending = Array.from({ length: 1000 }, (_, i) => ({
+    commit: i.toString(16).padStart(40, '0'),
+    review: i.toString(16).padStart(64, '0'),
+    reviewState: 'waiting',
+  }))
+  const plan = (count) =>
+    stagedRequests(
+      teams,
+      [
+        { id: 'billing', records: [done] },
+        { id: 'stock', records: pending.slice(0, count) },
+      ],
+      access,
+      root,
+    )
+  assert.equal((await plan(999)).length, 1)
+  await assert.rejects(plan(1000))
+  assert.deepEqual(seen, [])
+})
 
 test('readback binds Gitea repository, ticket author, delivery marker and ticket number', async (t) => {
   const { run, responses, seen } = await fixture(t)

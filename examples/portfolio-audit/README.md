@@ -1,14 +1,16 @@
-# Portfolio Audit 1.0.0
+# Portfolio Audit 1.1.0
 
-[Deutsch](ANLEITUNG.md) · [Download the standalone ZIP](https://github.com/JanWein/OrgKit/releases/download/portfolio-audit-v1.0.0/orgkit-portfolio-audit-1.0.0.zip) · [Release and checksums](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.0.0)
+[Deutsch](ANLEITUNG.md) · [Download the standalone ZIP](https://github.com/JanWein/OrgKit/releases/download/portfolio-audit-v1.1.0/orgkit-portfolio-audit-1.1.0.zip) · [Release and checksums](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.1.0)
+
+**Rolling out to more teams?** Use [signed checkpoints between two deployments](STAGES.md). That procedure can track waiting and explicitly rejected requests. The single-deployment check below still requires completed pairs.
 
 Did the reviewed installation deliver the expected ticket and team message for the same commit? Save the proposal before approval, check the stopped installation and let another operator look up the issue and event directly. The last check also works after decommissioning OrgKit if the services still retain the records.
 
 Use Node.js 24 and the [connected Gitea and Matrix portfolio in OrgKit 1.15.0](https://github.com/JanWein/OrgKit/blob/v1.15.0/docs/project-destinations.md). This guide covers the original generated configuration, one deployment and 1–12 teams. Each team needs at least one completed ticket and notice pair. A portfolio with pending or rejected deliveries falls outside this check. **Keep the operator's decision even if it prevents a successful check.**
 
-Before extracting the ZIP, compare its SHA-256 with the release checksum. In PowerShell use `Get-FileHash orgkit-portfolio-audit-1.0.0.zip`. On Linux use `sha256sum orgkit-portfolio-audit-1.0.0.zip`. No npm install is needed.
+Before extracting the ZIP, compare its SHA-256 with the release checksum. In PowerShell use `Get-FileHash orgkit-portfolio-audit-1.1.0.zip`. On Linux use `sha256sum orgkit-portfolio-audit-1.1.0.zip`. No npm install is needed.
 
-Run the commands from a new private directory beside `orgkit-portfolio-audit-1.0.0` and the installation `live`. Keep it outside version control and synced folders. Use UTF-8 JSON with unique keys and a new filename for each output. Keep the tool's files byte-for-byte, including field order and line endings. Treat the files as confidential.
+Run the commands from a new private directory beside `orgkit-portfolio-audit-1.1.0` and the installation `live`. Keep it outside version control and synced folders. Use UTF-8 JSON with unique keys and a new filename for each output. Keep the tool's files byte-for-byte, including field order and line endings. Treat the files as confidential.
 
 ## 1. Record the expected destinations before approval
 
@@ -42,7 +44,7 @@ In Gitea check the repository's numeric `id` and `full_name` using `GET /api/v1/
 3. Check the planner, release selections, provider and connection pins, both approval rules and all four destinations per team against the installation and the reviewed design. Run the following command **before** choosing **Approve deployment**.
 
 ```sh
-node ../orgkit-portfolio-audit-1.0.0/audit.mjs prepare proposal.json targets.json review.json
+node ../orgkit-portfolio-audit-1.1.0/audit.mjs prepare proposal.json targets.json review.json
 ```
 
 Check the team count and save the printed `sha256` separately from `review.json`, for example in the operator's change record. Approve only the proposal you checked. If it expires or changes, review its replacement and repeat with fresh files.
@@ -54,7 +56,7 @@ Follow the [two separate approval steps](https://github.com/JanWein/OrgKit/blob/
 Replace `REVIEW_SHA256` with the 64 lowercase hexadecimal characters recorded in step 1.
 
 ```sh
-node ../orgkit-portfolio-audit-1.0.0/audit.mjs capture ../live review.json REVIEW_SHA256 receipt.json
+node ../orgkit-portfolio-audit-1.1.0/audit.mjs capture ../live review.json REVIEW_SHA256 receipt.json
 ```
 
 Capture checks the local deployment revision, signed catalog, policies, installed adapter files and CI rules. It matches the audit history, workflow events, approvals, retries and recorded CI successes with the worker's saved issue and message receipts. It needs no running Hub or service tokens. Check `teams` and `pairs` against your records. Keep the printed receipt `sha256` separate from the review digest.
@@ -91,7 +93,7 @@ Obtain **both original digests** independently of the received file. Never copy 
 - Replace `REVIEW_SHA256` with the digest recorded **before deployment** in step 1.
 
 ```sh
-node ../orgkit-portfolio-audit-1.0.0/audit.mjs verify receipt.json RECEIPT_SHA256 access.json REVIEW_SHA256
+node ../orgkit-portfolio-audit-1.1.0/audit.mjs verify receipt.json RECEIPT_SHA256 access.json REVIEW_SHA256
 ```
 
 The tool checks the receipt and its embedded review against both expected digests **before any network request**. On success, compare `teams` and `pairs` with the expected totals. The local installation stays with the operator.

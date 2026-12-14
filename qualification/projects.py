@@ -139,8 +139,8 @@ def delayed_check(root, port, basic):
                       "reviewedIssues": len(created), "readbackAfterTeardown": True}))
 
 
-def project_destinations(root, git, gp, matrix, mp):
-    """Regress and restore an approved check, then verify both projects after teardown."""
+def portfolio_fixture(root, git, gp, matrix, mp, prefix):
+    """Create isolated repositories, rooms and observer accounts on the loopback servers."""
     context = "orgkit/verify"
     teams, commits, services = {}, {}, {}
     targets, access = [], []
@@ -166,7 +166,7 @@ def project_destinations(root, git, gp, matrix, mp):
         assert entry["context"] == context and entry["status"] == state
 
     for key, project in [("billing", "Billing"), ("stock", "Stock")]:
-        user = "orgkit" + key
+        user = prefix + key
         basic = gitea_account(git, user)
         created = request(gp, "/api/v1/user/repos", {
             "name": key, "private": True, "auto_init": True}, basic)
@@ -223,7 +223,7 @@ def project_destinations(root, git, gp, matrix, mp):
     (root / "targets.json").write_text(json.dumps({"teams": targets}), encoding="utf-8")
     (root / "access.json").write_text(json.dumps({"teams": access}), encoding="utf-8")
 
-    def readback(key, ready):
+    def readback(key, ready, *, waiting=False):
         repo, basic, room, bearer = services[key]
         commit = commits[key]
         project = teams[key]["project"]
@@ -234,27 +234,40 @@ def project_destinations(root, git, gp, matrix, mp):
         if not ready:
             assert issues == [] and messages == []
             return
-        assert len(issues) == len(messages) == 1
-        issue, message = issues[0], messages[0]
+        assert len(issues) == 1 and len(messages) == (0 if waiting else 1)
+        issue = issues[0]
         assert issue["user"]["login"] == user and issue["title"] == f"Review {project} at {commit[:12]}"
         prefix = f"Review Git commit {commit}.\n\norgkit-delivery-"
         marker = issue["body"].removeprefix(prefix)
         assert issue["body"].startswith(prefix) and re.fullmatch("[a-f0-9]{64}", marker)
+        if waiting:
+            return issue["id"], marker
+        message = messages[0]
         assert message["sender"] == f"@{user}:localhost"
         text = f"{project} · Review ticket #{issue['number']} opened for commit {commit}."
         assert message["content"] == {"body": text, "msgtype": "m.text", "m.mentions": {}}
         return issue["id"], marker, message["event_id"]
 
+    return commits, services, publish, readback
+
+
+def project_checkpoint(root, trial, name):
+    deadline = time.monotonic() + 180
+    path = root / (name + ".json")
+    while not path.is_file():
+        if trial.poll() is not None or time.monotonic() > deadline:
+            raise RuntimeError("Project trial did not reach " + name)
+        time.sleep(0.1)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def project_destinations(root, git, gp, matrix, mp):
+    """Regress and restore an approved check, then verify both projects after teardown."""
+    commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkit")
     with subprocess.Popen(["node", "qualification/project-destinations.mjs", str(root)],
                           stdin=subprocess.PIPE) as trial:
         def checkpoint(name):
-            deadline = time.monotonic() + 180
-            path = root / (name + ".json")
-            while not path.is_file():
-                if trial.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("Project trial did not reach " + name)
-                time.sleep(0.1)
-            return json.loads(path.read_text(encoding="utf-8"))
+            return project_checkpoint(root, trial, name)
 
         try:
             review = checkpoint("billing-approved")
@@ -287,6 +300,71 @@ def project_destinations(root, git, gp, matrix, mp):
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,
                       "separateObserverAccounts": True}))
+
+
+def project_stages(root, git, gp, matrix, mp):
+    """Extend a running portfolio with a second team, retaining the first team's decisions."""
+    root.mkdir(mode=0o700)
+    commits, services, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkitstage")
+    with subprocess.Popen(["node", "qualification/project-stages.mjs", str(root)],
+                          stdin=subprocess.PIPE) as trial:
+        def resume(signal):
+            trial.stdin.write((signal + "\n").encode("ascii"))
+            trial.stdin.flush()
+
+        try:
+            rejected = project_checkpoint(root, trial, "billing-rejected")
+            assert rejected["commit"] == commits["billing"]
+            readback("billing", False)
+            readback("stock", False)
+
+            # The controller alone can advance the branch. A second success on
+            # the rejected SHA would be deduplicated by the status monitor.
+            repo, basic, _, _ = services["billing"]
+            branch = request(gp, repo.rstrip("/"), auth=basic)["default_branch"]
+            result = request(gp, repo + "contents/next-review.json", {
+                "branch": branch, "message": "Review the next Billing revision",
+                "content": base64.b64encode(b'{"project":"Billing","revision":2}\n').decode("ascii"),
+            }, basic)
+            latest = request(gp, repo + "commits?limit=2&page=1", auth=basic)
+            assert len(latest) == 2 and latest[1]["sha"] == rejected["commit"]
+            commits["billing"] = latest[0]["sha"]
+            assert commits["billing"] == result["commit"]["sha"]
+            assert commits["billing"] not in (rejected["commit"], commits["stock"])
+            publish("billing", "success")
+            resume("billing-next")
+
+            pending = project_checkpoint(root, trial, "billing-waiting")
+            assert pending["commit"] == commits["billing"] and pending["id"] != rejected["id"]
+            ticket = readback("billing", True, waiting=True)
+            assert ticket[1] == pending["id"]
+            readback("stock", False)
+            resume("upgrade")
+
+            upgraded = project_checkpoint(root, trial, "stock-pending")
+            assert upgraded["commit"] == commits["stock"]
+            billing = readback("billing", True)
+            assert billing[:2] == ticket and billing[2] == upgraded["reference"]
+            readback("stock", False)
+            publish("stock", "success")
+            trial.communicate(input=b"stock-ready\n", timeout=180)
+            if trial.returncode:
+                raise RuntimeError("Staged portfolio trial failed after Stock passed")
+        finally:
+            if trial.poll() is None:
+                trial.kill()
+                trial.wait()
+
+    # Check every issue and room message independently of the signed audit.
+    # This also rules out extra effects on the previously rejected revision.
+    assert readback("billing", True) == billing
+    stock = readback("stock", True)
+    delivered = json.loads((root / "stock-delivered.json").read_text(encoding="utf-8"))
+    assert stock[1:] == (delivered["id"], delivered["reference"])
+    assert all(a != b for a, b in zip(billing, stock, strict=True))
+    print(json.dumps({"appliedStages": 2, "billingCommits": 2, "rejectedWithoutWrite": 1,
+                      "waitingNoticePreserved": True, "giteaIssues": 2, "matrixNotices": 2,
+                      "readbackAfterTeardown": True, "separateObserverAccounts": True}))
 
 
 def run():
@@ -328,6 +406,7 @@ def run():
                           "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
         project_destinations(root, git, gp, matrix, mp)
+        project_stages(root / "stages", git, gp, matrix, mp)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ One Studio workspace, `portfolio`, manages **1–12 teams**. Each team has a Git
 
 The [single-project setup](projects.md#connect-an-existing-repository-and-room) still supports local defaults and optional services. Here every service is required. The standalone [Portfolio 1.0.0](../examples/portfolio/README.md) uses local checkouts, JSON reports, tickets and logs. It has separate templates and an incompatible transfer format.
 
+For a planned expansion from a subset to the full group, use the [two-stage workflow](../examples/portfolio-audit/STAGES.md) from the source tagged `portfolio-audit-v1.1.0`. Prepare both signed roots before installation. The published OrgKit 1.23.0 runtime predates that generator.
+
 ## Prepare the operator files
 
 **Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.23.0` directory. Studio and dependencies are included. Skip the npm steps.

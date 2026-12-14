@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Targets and credentials come only from the reader's private configuration.
-import { isAbsolute } from 'node:path'
+import { lstat } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { check, fileBytes, hex, parseJSON } from './files.mjs'
+import { check, fields, fileBytes, hex, parseJSON } from './files.mjs'
+import { checkTeams } from './review.mjs'
 
 // Keep event IDs to one path segment, including URL-safe hashes in modern rooms.
 export function validReference(value) {
@@ -16,6 +18,119 @@ async function token(file) {
   const text = bytes.toString('latin1')
   check(/^[\x21-\x7e]+(?:\r?\n)?$/.test(text))
   return text.trim()
+}
+
+function reserve(set, id) {
+  check(!set.has(id))
+  set.add(id)
+}
+
+// Check even the inactive teams. The receipt cannot choose a token file or
+// redirect a reader to an address missing from the local configuration.
+export async function bindReaders(teams, access, base) {
+  try {
+    checkTeams(teams)
+    fields(access, 'teams')
+    check(Array.isArray(access.teams) && access.teams.length === teams.length)
+    const readers = new Map(),
+      files = new Set(),
+      credentials = new Set()
+    for (const team of teams) {
+      const local = access.teams.find((t) => t.id === team.id)
+      fields(local, 'id', 'gitea', 'matrix')
+      const reader = { ...team }
+      for (const service of ['gitea', 'matrix']) {
+        fields(local[service], 'url', 'credentialFile')
+        const { url, credentialFile } = local[service]
+        check(
+          url === team[service].url &&
+            typeof credentialFile === 'string' &&
+            credentialFile.trim() &&
+            !/^[\\/]{2}|[\x00-\x1f]/.test(credentialFile),
+        )
+        const path = resolve(base, credentialFile)
+        const info = await lstat(path, { bigint: true })
+        check(info.isFile() && info.size > 0 && info.size <= 8192)
+        reserve(files, info.dev + '/' + info.ino)
+        reserve(credentials, await token(path))
+        reader[service] = { ...team[service], url, credentialFile: path }
+      }
+      readers.set(team.id, reader)
+    }
+    return readers
+  } catch {
+    // Filesystem errors can disclose the private access directory.
+    throw Error('Invalid reader settings or credentials')
+  }
+}
+
+function checkReview({ commit, review }) {
+  check(typeof commit === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) && hex(review))
+}
+
+function checkTicket({ number, review, notify, reference }, sent) {
+  check(
+    Number.isSafeInteger(number) &&
+      number > 0 &&
+      hex(notify) &&
+      notify !== review &&
+      (!sent || validReference(reference)),
+  )
+}
+
+function stagedTicket(record) {
+  const keys = ['commit', 'review', 'reviewState']
+  checkReview(record)
+  if (record.reviewState !== 'done') {
+    fields(record, ...keys)
+    check(record.reviewState === 'waiting' || record.reviewState === 'rejected')
+    return false
+  }
+  const sent = record.notifyState === 'done'
+  check(sent || record.notifyState === 'waiting' || record.notifyState === 'rejected')
+  fields(record, ...keys, 'number', 'notify', 'notifyState', ...(sent ? ['reference'] : []))
+  checkTicket(record, sent)
+  return true
+}
+
+// The signed capture determines which teams are active. A decision without
+// a completed ticket still consumes one record and a unique delivery ID.
+export function stagedRecords(teams, deliveries) {
+  checkTeams(teams)
+  check(Array.isArray(deliveries) && deliveries.length <= teams.length)
+  const ids = new Set(),
+    jobs = new Set(),
+    requests = []
+  let count = 0
+  for (const delivery of deliveries) {
+    fields(delivery, 'id', 'records')
+    const { id, records } = delivery
+    reserve(ids, id)
+    const team = teams.find((team) => team.id === id)
+    check(team && Array.isArray(records))
+    count += records.length
+    check(count <= 1000)
+    const commits = new Set(),
+      issues = new Set(),
+      events = new Set()
+    for (const record of records) {
+      const ticket = stagedTicket(record)
+      reserve(commits, record.commit)
+      reserve(jobs, record.review)
+      if (!ticket) continue
+      reserve(jobs, record.notify)
+      reserve(issues, record.number)
+      if (record.notifyState === 'done') reserve(events, record.reference)
+      requests.push([team, record])
+    }
+  }
+  return requests
+}
+
+export async function stagedRequests(teams, deliveries, access, base) {
+  const records = stagedRecords(teams, deliveries)
+  const readers = await bindReaders(teams, access, base)
+  return records.map(([team, record]) => [readers.get(team.id), record])
 }
 
 async function get(url, authorization) {
@@ -50,20 +165,24 @@ function address(value) {
 }
 
 export async function checkRemote(team, record) {
+  return readback(team, record, false)
+}
+
+export async function checkStagedRemote(team, record) {
+  return readback(team, record, true)
+}
+
+async function readback(team, record, staged) {
   let message = 'Invalid readback settings or receipt'
   try {
     const { project, gitea, matrix } = team
     const { commit, number, review, notify, reference } = record
-    check(
-      typeof commit === 'string' &&
-        /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) &&
-        Number.isSafeInteger(number) &&
-        number > 0 &&
-        hex(review) &&
-        hex(notify) &&
-        notify !== review &&
-        validReference(reference),
-    )
+    if (staged) check(stagedTicket(record))
+    else {
+      checkReview(record)
+      checkTicket(record, true)
+    }
+    const sent = !staged || record.notifyState === 'done'
     const [, fullName] = /\/api\/v1\/repos\/([\w.-]+\/[\w.-]+)\/$/.exec(address(gitea.url))
     const [, room] = /\/_matrix\/client\/v3\/rooms\/([^/]+)\/$/.exec(address(matrix.url))
     const roomId = decodeURIComponent(room)
@@ -97,6 +216,7 @@ export async function checkRemote(team, record) {
         issue.body === 'Review Git commit ' + commit + '.\n\norgkit-delivery-' + review,
     )
 
+    if (!sent) return
     message = 'Cannot confirm Matrix notice'
     const event = await get(matrix.url + 'event/' + encodeURIComponent(reference), 'Bearer ' + chatToken)
     const unsigned = event.unsigned === undefined ? {} : event.unsigned

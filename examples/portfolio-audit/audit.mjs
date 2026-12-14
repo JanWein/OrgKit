@@ -1,36 +1,24 @@
 // SPDX-License-Identifier: MIT
-import { writeFile, lstat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { check, fields, fileBytes, hex, parseJSON, sha } from './files.mjs'
+import { check, encode, fields, hex, load, pinned, save, sha } from './files.mjs'
+import { stageCommand } from './stages.mjs'
 import { checkTeams, prepare } from './review.mjs'
 import { capture } from './capture.mjs'
 import { checkRemote, validReference } from './readback.mjs'
 
 const usage = [
-  'Portfolio Audit 1.0.0 for OrgKit 1.15.0 · Node.js 24',
+  'Portfolio Audit 1.1.0 · Node.js 24',
   'node audit.mjs prepare PROPOSAL TARGETS NEW-REVIEW',
   'node audit.mjs capture INSTALLATION REVIEW REVIEW-SHA256 NEW-RECEIPT',
   'node audit.mjs verify RECEIPT RECEIPT-SHA256 ACCESS REVIEW-SHA256',
-  'Only verify accesses the network. Supply your own private access file.',
+  'node audit.mjs plan-stage PROPOSAL TARGETS NEW-REVIEW [PREVIOUS]',
+  'node audit.mjs capture-stage INSTALLATION REVIEW REVIEW-SHA256 NEW-CHECKPOINT [PREVIOUS]',
+  'node audit.mjs verify-stage CHECKPOINT SHA256 PUBLIC-KEY KEY-SHA256 SIGNATURE ACCESS REVIEW-SHA256 [PREVIOUS]',
+  'For stage two append PREVIOUS as five arguments: CHECKPOINT SHA256 PUBLIC-KEY KEY-SHA256 SIGNATURE.',
+  'Only verify and verify-stage access the network. Supply your own private access file.',
 ].join('\n')
-const encode = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
-const load = async (path) => parseJSON(await fileBytes(path))
-async function pinned(path, expected) {
-  check(hex(expected))
-  const bytes = await fileBytes(path)
-  check(sha(bytes) === expected)
-  const data = parseJSON(bytes)
-  check(bytes.equals(encode(data)))
-  return data
-}
-async function save(path, data) {
-  const bytes = encode(data)
-  check(bytes.length <= 1024 * 1024)
-  await writeFile(path, bytes, { flag: 'wx', mode: 0o600 })
-  return sha(bytes)
-}
-
 export async function verificationRequests(receipt, access, base) {
   fields(receipt, 'apiVersion', 'reviewSha256', 'review', 'chain', 'deliveries')
   const { review, deliveries, chain } = receipt
@@ -112,6 +100,8 @@ export async function verificationRequests(receipt, access, base) {
 }
 
 async function main([command, ...args], stage) {
+  if (['plan-stage', 'capture-stage', 'verify-stage'].includes(command))
+    return stageCommand(command, args, stage)
   const [a, b, c, d] = args
   if (command === 'prepare' && args.length === 3) {
     stage('check the unexpired initial proposal and expected project destinations')

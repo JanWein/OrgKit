@@ -6,10 +6,12 @@ import { readdir } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { check, fields, hex, readJSON, readBytes, parseJSON, digest, sha } from './files.mjs'
-import { uuid } from './review.mjs'
+import { checkTeams, uuid } from './review.mjs'
 
 const version = '1.0.0'
+const initialVersion = '0.9.0'
 const ref = (slug) => 'forge/' + slug + '@' + version
+const portfolioRef = (release) => 'forge/live-portfolio@' + release
 const providers = [
   {
     slug: 'gitea',
@@ -53,22 +55,69 @@ const providers = [
 const same = (left, right) => check(isDeepStrictEqual(left, right))
 const dependency = (input) => ref(input === 'head' ? 'revision' : 'queue')
 
+// Both stages share the approved grants and rule files. Only the exact
+// subset selected by the active signed portfolio may appear in its lock.
+function rolloutTeams(rollout, active) {
+  fields(rollout, 'initial', 'teams', 'versions', 'publisher', 'version')
+  const { initial, teams, versions } = rollout
+  fields(versions, initialVersion, version)
+  check([initialVersion, version].includes(rollout.version) && Object.values(versions).every(hex))
+  checkTeams(teams)
+  checkTeams(active)
+  check(Array.isArray(initial) && initial.length > 0 && initial.length < teams.length)
+  const first = teams.filter(({ id }) => initial.includes(id))
+  same(first.length, initial.length)
+  const selected = rollout.version === initialVersion ? first : teams
+  const byId = (list) => new Map(list.map((team) => [team.id, team]))
+  same(byId(active), byId(selected))
+  return first
+}
+
+function checkPortfolio(manifest, teams, selections, staged) {
+  const dependencies = { apiVersion: 'orgkit/dependencies-v1', selections }
+  const nodes = Object.fromEntries(
+    teams.map(({ id, project }) => [id, { use: ref('checked-project'), inputs: { project } }]),
+  )
+  if (!staged) {
+    same(manifest.metadata['orgkit.dependencies'], dependencies)
+    same(manifest.nodes, nodes)
+    return
+  }
+  same(manifest, {
+    apiVersion: 'orgkit/v1',
+    kind: 'Blueprint',
+    name: 'forge/live-portfolio',
+    version: manifest.version,
+    title: 'IT project portfolio',
+    description: 'Separate Git projects, checks, issue trackers and team rooms.',
+    icon: 'layers',
+    nodes,
+    provides: Object.fromEntries(teams.map(({ id }) => [id, ref('commit-status')])),
+    exports: Object.fromEntries(teams.map(({ id }) => [id, id + '.result'])),
+    metadata: { 'orgkit.dependencies': dependencies },
+  })
+}
+
 // The approved lock covers the portfolio manifest. Its dependency pins bind
 // the publisher fingerprint. A key supplied by the installation alone is not trust.
-async function catalog(base, teams, lock) {
+async function catalog(base, teams, lock, rollout) {
+  const initial = rollout === undefined ? undefined : rolloutTeams(rollout, teams)
+  const current = portfolioRef(rollout?.version ?? version)
   const refs = [
-    'live-portfolio',
     'checked-project',
     'live-desk',
     ...providers.flatMap(({ slug, contract }) => [slug, contract]),
   ].map(ref)
-  fields(lock.selections, ...refs)
+  fields(lock.selections, ...refs, current)
+  refs.push(portfolioRef(version))
+  if (rollout) refs.push(portfolioRef(initialVersion))
   const publicKey = 'catalog/forge.pub'
   const pem = await readBytes(base, publicKey)
   const key = createPublicKey(pem)
   same(key.asymmetricKeyType, 'ed25519')
   same(key.export({ type: 'spki', format: 'pem' }), pem.toString('utf8'))
   const fingerprint = sha(key.export({ type: 'spki', format: 'der' }))
+  if (rollout) same(fingerprint, rollout.publisher)
   const directory = 'catalog/registries/forge'
   const index = await readJSON(base, directory + '/index.json')
   fields(index, 'apiVersion', 'packages')
@@ -76,21 +125,23 @@ async function catalog(base, teams, lock) {
   check(Array.isArray(index.packages) && index.packages.length === refs.length)
   const snapshot = {}
   const selections = {}
-  let portfolio
+  const portfolios = new Map()
   for (const entry of index.packages) {
     fields(entry, 'name', 'version', 'sha256', 'signature')
-    const { name, sha256, signature } = entry
-    const request = name + '@' + version
+    const { name, version: release, sha256, signature } = entry
+    check(typeof release === 'string' && typeof name === 'string')
+    const request = name + '@' + release
     check(refs.includes(request) && !snapshot[request] && hex(sha256))
-    same(entry.version, version)
-    same(lock.selections[request], { version, sha256 })
-    const message = Buffer.from(['orgkit/v1', name, version, sha256, ''].join('\n'))
+    if (name === 'forge/live-portfolio' && rollout) same(sha256, rollout.versions[release])
+    if (name !== 'forge/live-portfolio' || request === current)
+      same(lock.selections[request], { version: release, sha256 })
+    const message = Buffer.from(['orgkit/v1', name, release, sha256, ''].join('\n'))
     const bytes = Buffer.from(signature, 'base64')
     check(bytes.toString('base64') === signature && verify(null, message, key, bytes))
     const document = await readBytes(base, directory + '/' + sha256 + '.json')
     same(sha(document), sha256)
     const manifest = parseJSON(document)
-    same([manifest.name, manifest.version, manifest.apiVersion], [name, version, 'orgkit/v1'])
+    same([manifest.name, manifest.version, manifest.apiVersion], [name, release, 'orgkit/v1'])
     const component = providers.find((p) => ref(p.slug) === request)
     if (component) {
       same(manifest.kind, 'Component')
@@ -106,14 +157,11 @@ async function catalog(base, teams, lock) {
         providers.some((p) => ref(p.contract) === request) ? 'Capability' : 'Blueprint',
       )
     snapshot[request] = sha256
-    if (request === ref('live-portfolio')) portfolio = manifest
+    if (name === 'forge/live-portfolio') portfolios.set(release, manifest)
     else selections[request] = { version, sha256, signer: fingerprint }
   }
-  same(portfolio.metadata['orgkit.dependencies'], { apiVersion: 'orgkit/dependencies-v1', selections })
-  const nodes = Object.fromEntries(
-    teams.map(({ id, project }) => [id, { use: ref('checked-project'), inputs: { project } }]),
-  )
-  same(portfolio.nodes, nodes)
+  checkPortfolio(portfolios.get(version), rollout?.teams ?? teams, selections, !!rollout)
+  if (rollout) checkPortfolio(portfolios.get(initialVersion), initial, selections, true)
   return {
     location: resolve(base, directory),
     publicKey: resolve(base, publicKey),
@@ -122,7 +170,7 @@ async function catalog(base, teams, lock) {
   }
 }
 
-async function adapters(base, teams, trusted) {
+async function adapters(base, teams, trusted, staged) {
   const files = [
     'projects.mjs',
     'check/provider.mjs',
@@ -148,7 +196,9 @@ async function adapters(base, teams, trusted) {
     }
     const prefix = 'worker/' + folder
     const bytes = await readBytes(base, prefix + '/rule.json')
-    same(parseJSON(bytes), { rules })
+    const document = parseJSON(bytes)
+    same(document, { rules })
+    if (staged) same(Object.keys(document.rules), Object.keys(rules))
     // Enumerate only the expected directories after checking their fixed files.
     // Unexpected entries invalidate the inventory without opening their contents.
     const names = files
@@ -295,12 +345,29 @@ function checkRoutes(steps, source, lock, workflows, routes) {
   same(pending.size, 0)
 }
 
-export async function checkInstallation({ base, teams, lock, resources, trusted, workflows, routes }) {
+export async function checkInstallation(options) {
+  return (await installationEvidence(options)).workloads
+}
+
+export async function installationEvidence({
+  base,
+  teams,
+  lock,
+  resources,
+  trusted,
+  workflows,
+  routes,
+  rollout,
+}) {
   let phase = 'catalog'
   try {
-    const source = await catalog(base, teams, lock)
+    const source = await catalog(base, teams, lock, rollout)
+    if (rollout)
+      same(await readJSON(base, 'catalog/policy.json'), { sources: { forge: source }, providers: {} })
+    const configured = rollout?.teams ?? teams
+    const active = new Set(teams.map(({ id }) => id))
     phase = 'adapter files or rules'
-    const inventories = await adapters(base, teams, trusted)
+    const inventories = await adapters(base, configured, trusted, !!rollout)
     phase = 'provider configuration'
     const hub = await readJSON(base, 'policy.json')
     const worker = await readJSON(base, 'worker/policy.json')
@@ -331,6 +398,8 @@ export async function checkInstallation({ base, teams, lock, resources, trusted,
         byId.size === count &&
         Object.keys(lock.connections).length === count,
     )
+    const accounts = new Map()
+    const connections = {}
     const workloads = new Map(),
       steps = []
     for (const spec of providers) {
@@ -363,8 +432,8 @@ export async function checkInstallation({ base, teams, lock, resources, trusted,
       same(grant, { ...shared, runner: 'remote', endpoint, tokenEnv: 'ORGKIT_WORKER', workerPin })
       same(lock.providers[provider], digest([digest([endpoint, sha256]), null, workerPin]))
       for (const map of [local, remote])
-        fields(map, ...teams.map((team) => 'projects/' + team.id + '/' + path))
-      for (const team of teams) {
+        fields(map, ...configured.map((team) => 'projects/' + team.id + '/' + path))
+      for (const team of configured) {
         phase = 'connection'
         const id = 'projects/' + team.id + '/' + path
         const destination = slug === 'matrix' ? team.matrix.url : team.gitea.url
@@ -372,9 +441,21 @@ export async function checkInstallation({ base, teams, lock, resources, trusted,
         const token = local[id].secretFiles.TOKEN
         check(typeof token === 'string' && isAbsolute(token) && resolve(token) === token)
         same(local[id], { package: provider, destination, secretFiles: { TOKEN: token } })
+        if (rollout) {
+          // The reference Git and CI readers share a read credential. Each
+          // writer has a distinct file, including those reserved for later.
+          const account = team.id + '/' + (slug === 'gitea-status' ? 'gitea' : slug)
+          if (slug === 'gitea-status') same(accounts.get(token), account)
+          else {
+            check(!accounts.has(token))
+            accounts.set(token, account)
+          }
+        }
         const pin = digest(['orgkit/connection-v1', provider, provider, id, [], [['TOKEN', token]], []])
         same(remote[id], { package: provider, destination, pin })
         const connection = digest(['orgkit/connection-destination-v1', pin, destination])
+        connections[id] = connection
+        if (!active.has(team.id)) continue
         same(lock.connections[id], connection)
         phase = 'deployed resource'
         const { workload, step } = checkResource(
@@ -397,9 +478,9 @@ export async function checkInstallation({ base, teams, lock, resources, trusted,
     }
     same(workloads.size, count)
     phase = 'workflow bindings'
-    if (workflows !== undefined || routes !== undefined)
+    if (rollout || workflows !== undefined || routes !== undefined)
       checkRoutes(steps, source, lock, workflows, routes)
-    return workloads
+    return { workloads, connections }
   } catch {
     throw Error('Portfolio installation mismatch (' + phase + ')')
   }

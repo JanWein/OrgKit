@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0026](decisions/0026-portfolio-checkpoints.md) records how a separate examiner preserves a pending notice and a rejected ticket while another project joins the portfolio.
+
 [Decision 0025](decisions/0025-combining-checks.md) explains how several publishers can cover a design and why a recipient verifies reviewer independence across all reports.
 
 [Decision 0024](decisions/0024-portable-harnesses.md) explains how to reuse signed test blueprints while keeping each recipient in charge of local files and reviewer trust.

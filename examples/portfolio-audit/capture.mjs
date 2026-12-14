@@ -4,7 +4,7 @@ import { isDeepStrictEqual as same } from 'node:util'
 import { check, checkedPath, digest, fields, hex, parseJSON, readJSON } from './files.mjs'
 import { checkTeams, uuid, validateDesired } from './review.mjs'
 import { checkInstallation } from './installation.mjs'
-import { checkReceipts } from './receipts.mjs'
+import { checkReceipts, checkStagedReceipts } from './receipts.mjs'
 
 // Sources from the verified OrgKit 1.15.0 portable distribution, not the worker being examined.
 export const trusted = {
@@ -21,7 +21,7 @@ const pairsLimit = 1000
 
 // Keep a read transaction open on both of the service lock databases.
 // In rollback-journal mode a running server holds an exclusive lock.
-async function database(base, file, body) {
+export async function database(base, file, body) {
   const db = new DatabaseSync(await checkedPath(base, file), { readOnly: true })
   try {
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN')
@@ -33,7 +33,7 @@ async function database(base, file, body) {
   }
 }
 
-function rows(db, sql, limit = pairsLimit, ...args) {
+export function rows(db, sql, limit = pairsLimit, ...args) {
   const items = []
   for (const row of db.prepare(sql).iterate(...args)) {
     check(items.length < limit)
@@ -86,17 +86,18 @@ export function ledgerEvidence(db, review) {
   return { desired, audit: trail.slice(applied), chain: { rows: trail.length, head: previous } }
 }
 
-function examineEvents(db, audit, workflows, teams) {
+export function examineEvents(db, audit, workflows, teams, staged = false) {
   const [stream] = rows(db, 'SELECT id FROM stream', 1)
   check(uuid(stream.id))
   const routes = rows(db, 'SELECT * FROM workflow_routes', workflows.length)
   check(routes.length === workflows.length)
   const jobs = rows(
     db,
-    'SELECT j.*, c.approval, c.checks, c.baseline, c.started FROM jobs j LEFT JOIN delivery_checks c ON c.id=j.id ORDER BY j.rowid',
+    'SELECT j.*, c.id AS decision, c.approval, c.checks, c.baseline, c.started FROM jobs j LEFT JOIN delivery_checks c ON c.id=j.id ORDER BY j.rowid',
     2 * pairsLimit,
   )
-  check(db.prepare('SELECT count(*) AS n FROM delivery_checks').get().n === jobs.length)
+  const decisions = db.prepare('SELECT count(*) AS n FROM delivery_checks').get().n
+  check(decisions === (staged ? jobs.filter((j) => j.decision !== null).length : jobs.length))
   const ids = new Set(jobs.map((j) => j.id))
   for (const row of audit) {
     if (
@@ -109,7 +110,8 @@ function examineEvents(db, audit, workflows, teams) {
     seen = new Set(),
     heads = new Map(),
     passed = new Set()
-  for (const row of rows(db, 'SELECT envelope FROM events ORDER BY seq', 20000)) {
+  const entries = rows(db, 'SELECT seq,envelope FROM events ORDER BY seq', 20000)
+  for (const row of entries) {
     const event = parseJSON(row.envelope)
     check(
       uuid(event.id) &&
@@ -170,7 +172,7 @@ function examineEvents(db, audit, workflows, teams) {
     )
     events.delete(job.event)
   }
-  return { jobs, routes }
+  return { jobs, routes, stream: stream.id, entries }
 }
 
 export function checkHub(config, workflows, teams) {
@@ -230,7 +232,7 @@ export function checkHub(config, workflows, teams) {
   }
 }
 
-async function workerEvidence(base, team, paths, audit, jobs) {
+export async function workerEvidence(base, team, paths, audit, jobs, staged = false) {
   const prefix = 'projects/' + team.id + '/'
   const resource = (name, db, fn) => {
     const key = paths.get(prefix + name)
@@ -242,7 +244,8 @@ async function workerEvidence(base, team, paths, audit, jobs) {
     attempts: rows(db, 'SELECT id,data FROM attempts'),
   }))
   const notices = await resource('desk/team', 'project', (db) => rows(db, 'SELECT * FROM receipts'))
-  const pairs = checkReceipts({
+  const verify = staged ? checkStagedReceipts : checkReceipts
+  const pairs = verify({
     team,
     jobs: jobs.filter((j) => j.name.startsWith(prefix)),
     audit,
@@ -266,7 +269,8 @@ async function workerEvidence(base, team, paths, audit, jobs) {
       ),
     )
   }
-  return { id: team.id, records: pairs }
+  const delivery = { id: team.id, records: pairs }
+  return staged ? { delivery, tickets, attempts, notices } : delivery
 }
 
 export async function capture(base, review, reviewSha256, stage) {

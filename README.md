@@ -20,7 +20,9 @@ OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects ver
 
 **Hand a reviewed update to an operator** · [Pin the eleven dependencies of a portfolio](docs/updates.md) and compare the blueprint SHA-256 with the deployment proposal. [Deutsche Anleitung](docs/aktualisierungen.md).
 
-**Check delivery after teardown** · [Portfolio Audit 1.0.0](examples/portfolio-audit/README.md) runs separately with Node.js 24. Save a connected portfolio proposal before approval. Compare its deployment with the installed adapters, approvals and worker records. A second reader can check the original Gitea issues and Matrix events after OrgKit disconnects. [Deutsche Anleitung](examples/portfolio-audit/ANLEITUNG.md).
+**Add a team while a notice is waiting** · [Verify the two deployments](examples/portfolio-audit/STAGES.md). From a source checkout with dependencies installed, run `node qualification/staged-audit.mjs`. Billing keeps its original rejection and pending notice as Stock joins. The exercise uses local HTTP fixtures. The [separate auditor](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.1.0) needs only Node.js 24. [Deutsche Anleitung](examples/portfolio-audit/STUFEN.md).
+
+**Check delivery after teardown** · [Portfolio Audit 1.1.0](examples/portfolio-audit/README.md) runs separately with Node.js 24. Save a connected portfolio proposal before approval. Compare its deployment with the installed adapters, approvals and worker records. A second reader can check the original Gitea issues and Matrix events after OrgKit disconnects. [Deutsche Anleitung](examples/portfolio-audit/ANLEITUNG.md).
 
 **Connect several teams** · [Run 1–12 Gitea projects with separate Matrix rooms](docs/project-destinations.md). Each team has its own repository, CI rule and accounts. Review destinations in Studio, approve each ticket and message separately and share the signed blueprint without credentials. [Deutsche Anleitung](docs/projektziele.md).
 

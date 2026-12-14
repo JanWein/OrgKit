@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto'
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -80,3 +80,20 @@ export async function fileBytes(path) {
 }
 export const readBytes = async (base, relative) => fileBytes(await checkedPath(base, relative))
 export const readJSON = async (base, relative) => parseJSON(await readBytes(base, relative))
+
+export const encode = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
+export const load = async (path) => parseJSON(await fileBytes(path))
+export async function pinned(path, expected) {
+  check(hex(expected))
+  const bytes = await fileBytes(path)
+  check(sha(bytes) === expected)
+  const data = parseJSON(bytes)
+  check(bytes.equals(encode(data)))
+  return data
+}
+export async function save(path, data) {
+  const bytes = encode(data)
+  check(bytes.length <= 1024 * 1024)
+  await writeFile(path, bytes, { flag: 'wx', mode: 0o600 })
+  return sha(bytes)
+}

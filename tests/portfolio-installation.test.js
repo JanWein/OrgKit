@@ -11,14 +11,16 @@ import { trusted, checkHub, ledgerEvidence } from '../examples/portfolio-audit/c
 import { prepare, checkTeams } from '../examples/portfolio-audit/review.mjs'
 import { parseJSON } from '../examples/portfolio-audit/files.mjs'
 import { ledger } from '../core/ledger.js'
+import { publish } from '../core/registry.js'
 import { checkInstallation } from '../examples/portfolio-audit/installation.mjs'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
+import { stagedPortfolio } from '../examples/projects/staged-portfolio.mjs'
 import { launchOffice } from './office-stack.js'
 import { scratch } from './support.js'
 
 // Generate a real revision with the public project setup and a local worker.
 // The auditor gets no service credentials, even when examining the worker.
-async function fixture(t) {
+async function fixture(t, staged = false) {
   const folder = await scratch(t)
   const base = resolve(folder, 'portfolio')
   const server = createServer((req, res) => {
@@ -34,41 +36,72 @@ async function fixture(t) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const origin = 'http://127.0.0.1:' + server.address().port
-  const teams = [
-    {
-      id: 'web',
-      project: 'Site',
-      gitea: { url: origin + '/api/v1/repos/demo/web/', credentialFile: 'writer' },
-      commitStatus: { context: 'ci/web', creator: 'ci', credentialFile: 'reader' },
-      matrix: { url: origin + '/_matrix/client/v3/rooms/%21web%3Achat.test/', credentialFile: 'chat' },
+  const team = (id, project) => ({
+    id,
+    project,
+    gitea: { url: origin + '/api/v1/repos/demo/' + id + '/', credentialFile: id + '-writer' },
+    commitStatus: { context: 'ci/' + id, creator: 'ci', credentialFile: id + '-reader' },
+    matrix: {
+      url: origin + '/_matrix/client/v3/rooms/%21' + id + '%3Achat.test/',
+      credentialFile: id + '-chat',
     },
-  ]
-  const files = ['writer', 'reader', 'chat'].map((name) => resolve(folder, name))
+  })
+  const teams = [team('web', 'Site')]
+  if (staged) teams.unshift(team('mobile', 'Mobile'))
+  const files = teams.flatMap((item) =>
+    [item.gitea, item.commitStatus, item.matrix].map((role) => resolve(folder, role.credentialFile)),
+  )
   const config = resolve(folder, 'connections.json')
-  let lock, resources, workflows, routes, proposal
+  let targets, evidence
   try {
     for (const file of files) await writeFile(file, 'synthetic'.repeat(5), { mode: 0o600 })
     await write(config, { teams })
-    const { api, close, whileStopped } = await launchOffice(base, config, projectPortfolio)
+    async function setup(directory, file) {
+      if (!staged) return projectPortfolio(directory, file)
+      const stack = await stagedPortfolio(directory, file, ['web'])
+      targets = stack.targets
+      return stack
+    }
+    const { api, close, whileStopped } = await launchOffice(base, config, setup)
     try {
       const planner = api('planner', 'portfolio')
-      const { root } = await planner('workspace')
-      const plan = await planner('plan', { root, propose: true })
-      const { review } = plan
-      workflows = plan.workflows
-      proposal = (await api('operator', 'portfolio')('proposals'))[0]
-      await api('operator', 'portfolio')('apply', { review })
-      lock = (await planner('workspace')).lock
-      await whileStopped(async () => {
-        const storage = resolve(base, 'control/project-portfolio')
-        resources = (await read(resolve(storage, 'state.json'))).resources
-        const db = new DatabaseSync(resolve(storage, 'events.sqlite'), { readOnly: true })
-        try {
-          routes = db.prepare('SELECT * FROM workflow_routes').all()
-        } finally {
-          db.close()
+      const operator = api('operator', 'portfolio')
+      async function deploy(root) {
+        const { review, workflows } = await planner('plan', { root, propose: true })
+        const [proposal] = await operator('proposals')
+        await operator('apply', { review })
+        const { lock } = await planner('workspace')
+        return whileStopped(async () => {
+          const storage = resolve(base, 'control/project-portfolio')
+          const { resources } = await read(resolve(storage, 'state.json'))
+          const db = new DatabaseSync(resolve(storage, 'events.sqlite'), { readOnly: true })
+          try {
+            const routes = db.prepare('SELECT * FROM workflow_routes').all()
+            return { base, teams, lock, resources, trusted, workflows, routes, proposal }
+          } finally {
+            db.close()
+          }
+        })
+      }
+      evidence = await deploy((await planner('workspace')).root)
+      if (staged) {
+        const approved = teams.map(({ id, project, gitea, matrix, commitStatus }, index) => ({
+          id,
+          project,
+          gitea: { url: gitea.url, repositoryId: 12 + index, author: id + '-writer' },
+          matrix: { url: matrix.url, sender: '@' + id + ':chat.test' },
+          commitStatus: { context: commitStatus.context, creator: commitStatus.creator },
+        }))
+        const rollout = { ...targets, teams: approved }
+        const initial = {
+          ...evidence,
+          teams: approved.filter((team) => targets.initial.includes(team.id)),
+          rollout: { ...rollout, version: '0.9.0' },
         }
-      })
+        const next = await deploy(await read(resolve(base, 'next-company.json')))
+        const full = { ...next, teams: approved, rollout: { ...rollout, version: '1.0.0' } }
+        evidence = { initial, full }
+      }
     } finally {
       await close()
     }
@@ -76,7 +109,7 @@ async function fixture(t) {
     await new Promise((done) => server.close(done))
   }
   for (const file of files) await unlink(file)
-  return { base, teams, lock, resources, trusted, workflows, routes, proposal }
+  return evidence
 }
 
 test('review binds the original proposal and all roles before accepting the stored deployment', async (t) => {
@@ -167,6 +200,160 @@ test('audit JSON rejects duplicate keys, and Matrix room IDs retain their case',
   assert.throws(() => checkTeams([web, team('mobile', '!test:CHAT.test')]))
 })
 
+async function change(evidence, path, update, reason) {
+  const file = resolve(evidence.base, path)
+  const bytes = await readFile(file)
+  try {
+    const value = JSON.parse(bytes)
+    update(value)
+    await write(file, value)
+    await assert.rejects(checkInstallation(evidence), reason)
+  } finally {
+    await writeFile(file, bytes)
+  }
+}
+
+test('a staged portfolio verifies both signed roots and keeps one active workload map per revision', async (t) => {
+  const { initial, full } = await fixture(t, true)
+  const first = await checkInstallation(initial)
+  const second = await checkInstallation(full)
+  assert.equal(first.size, 4)
+  assert.equal(second.size, 8)
+  for (const [id, workload] of first) {
+    assert.match(id, /^projects\/web\//)
+    assert.equal(second.get(id), workload)
+  }
+  for (const item of [initial, full]) {
+    const { version, versions } = item.rollout
+    assert.equal(Object.keys(item.lock.selections).length, 11)
+    assert.deepEqual(item.lock.selections['forge/live-portfolio@' + version], {
+      version,
+      sha256: versions[version],
+    })
+    // Neither stage may be mistaken for an ordinary one-release installation.
+    await assert.rejects(checkInstallation({ ...item, rollout: undefined }), /catalog/)
+    for (const release of ['0.9.0', '1.0.0']) {
+      const rollout = structuredClone(item.rollout)
+      rollout.versions[release] = '0'.repeat(64)
+      await assert.rejects(checkInstallation({ ...item, rollout }), /catalog/)
+    }
+  }
+  assert.deepEqual(
+    full.routes.filter((r) => r.name.startsWith('projects/web/')),
+    initial.routes,
+  )
+  assert.equal(full.proposal.changes.filter((c) => c.operation === 'check').length, 4)
+  assert.equal(full.proposal.changes.filter((c) => c.operation === 'create').length, 4)
+
+  async function reject(update, reason) {
+    const next = structuredClone(initial)
+    // Model an independently supplied list of currently active destinations.
+    next.teams = structuredClone(initial.teams)
+    update(next)
+    await assert.rejects(checkInstallation(next), reason)
+  }
+  await reject((d) => (d.rollout.publisher = '0'.repeat(64)), /catalog/)
+  await reject((d) => (d.rollout.version = '1.0.0'), /catalog/)
+  await reject((d) => (d.rollout.initial = ['mobile']), /catalog/)
+  await reject((d) => d.rollout.initial.push('web'), /catalog/)
+  await reject((d) => (d.teams[0].gitea.repositoryId += 1), /catalog/)
+  await reject((d) => (d.teams[0].matrix.sender = '@other:chat.test'), /catalog/)
+  await reject((d) => (d.rollout.teams[0].project = 'Other'), /catalog/)
+  await reject((d) => d.rollout.teams.reverse(), /adapter files or rules/)
+  await reject((d) => (d.rollout.teams[0].commitStatus.creator = 'other'), /adapter files or rules/)
+  await reject((d) => (d.resources[1].aliases[0].port = 'mobile'), /deployed resource/)
+  await reject((d) => (d.routes[0].binding = d.routes[1].binding), /workflow bindings/)
+  await reject((d) => (d.routes = d.workflows = undefined), /workflow bindings/)
+  await reject((d) => (d.lock.connections = full.lock.connections), /provider configuration/)
+  await reject((d) => (d.resources = full.resources), /provider configuration/)
+  await reject((d) => Object.assign(d.lock.selections, full.lock.selections), /catalog/)
+
+  // The inactive root, its CI rules and its reserved connections are checked
+  // already at the first deployment, even without any active Mobile resource.
+  await change(
+    initial,
+    'catalog/policy.json',
+    (d) => {
+      delete d.sources.forge.snapshot['forge/live-portfolio@1.0.0']
+    },
+    /catalog/,
+  )
+  await change(
+    initial,
+    'catalog/registries/forge/index.json',
+    (d) => {
+      const entry = d.packages.find((p) => p.name === 'forge/live-portfolio' && p.version === '1.0.0')
+      entry.signature = d.packages.find((p) => p.version === '0.9.0').signature
+    },
+    /catalog/,
+  )
+  await change(
+    initial,
+    'worker/issues/rule.json',
+    (d) => {
+      d.rules['projects/mobile/desk/tracker'].project = 'Other'
+    },
+    /adapter files or rules/,
+  )
+  await change(
+    initial,
+    'policy.json',
+    (d) => {
+      d.providers['forge/matrix'].connections['projects/mobile/desk/team'].pin = '0'.repeat(64)
+    },
+    /connection/,
+  )
+  await change(
+    initial,
+    'worker/policy.json',
+    (d) => {
+      d.providers['forge/gitea'].connections['projects/mobile/repo'].secretFiles.TOKEN += '.other'
+    },
+    /connection/,
+  )
+  await change(
+    initial,
+    'policy.json',
+    (d) => {
+      d.providers['forge/gitea'].connections['projects/extra/repo'] = {}
+    },
+    /provider grant/,
+  )
+  await change(
+    initial,
+    'worker/policy.json',
+    (d) => {
+      d.providers['forge/matrix'].actions.push('forge/queue#open')
+    },
+    /provider grant/,
+  )
+  assert.deepEqual(await checkInstallation(initial), first)
+
+  // Even valid publisher signatures and matching pins cannot switch the
+  // teams behind the two status exports on the proposed expansion.
+  const { base, rollout } = initial
+  const registry = resolve(base, 'catalog/registries/forge')
+  const index = await read(resolve(registry, 'index.json'))
+  const prior = rollout.versions['1.0.0']
+  const replacement = await read(resolve(registry, prior + '.json'))
+  replacement.exports = { web: 'mobile.result', mobile: 'web.result' }
+  const signed = await publish(
+    replacement,
+    resolve(base, 'alternate'),
+    resolve(base, 'catalog/forge.key'),
+  )
+  rollout.versions['1.0.0'] = signed.sha256
+  index.packages = index.packages.map((entry) => (entry.sha256 === prior ? signed : entry))
+  await write(resolve(registry, signed.sha256 + '.json'), replacement)
+  await write(resolve(registry, 'index.json'), index)
+  for (const file of ['catalog/policy.json', 'policy.json', 'worker/policy.json']) {
+    const policy = await read(resolve(base, file))
+    policy.sources.forge.snapshot['forge/live-portfolio@1.0.0'] = signed.sha256
+    await write(resolve(base, file), policy)
+  }
+  await assert.rejects(checkInstallation(initial), /catalog/)
+})
+
 test('a stopped portfolio matches the approved lock, deployed steps, worker files and bindings', async (t) => {
   const evidence = await fixture(t)
   const { base, resources } = evidence
@@ -197,53 +384,42 @@ test('a stopped portfolio matches the approved lock, deployed steps, worker file
   await reject((d) => d.routes.pop(), /workflow bindings/)
   await reject((d) => (d.workflows[0].invoke = 'projects/web/desk.channel.post'), /workflow bindings/)
 
-  async function change(path, update, reason) {
-    const file = resolve(base, path)
-    const bytes = await readFile(file)
-    try {
-      const value = JSON.parse(bytes)
-      update(value)
-      await write(file, value)
-      await assert.rejects(checkInstallation(evidence), reason)
-    } finally {
-      await writeFile(file, bytes)
-    }
-  }
-  await change(
+  const tamper = (path, update, reason) => change(evidence, path, update, reason)
+  await tamper(
     'catalog/registries/forge/index.json',
     (d) => (d.packages[0].signature = d.packages[1].signature),
     /catalog/,
   )
   const component = evidence.lock.selections['forge/gitea@1.0.0'].sha256
-  await change(
+  await tamper(
     'catalog/registries/forge/' + component + '.json',
     (d) => (d.provider = 'forge/other'),
     /catalog/,
   )
-  await change(
+  await tamper(
     'worker/check/rule.json',
     (d) => (d.rules['projects/web/check'].context = 'different'),
     /adapter files or rules/,
   )
-  await change(
+  await tamper(
     'worker/policy.json',
     (d) =>
       (d.providers['forge/matrix'].connections['projects/web/desk/team'].secretFiles.TOKEN += 'other'),
     /connection/,
   )
-  await change(
+  await tamper(
     'policy.json',
     (d) => (d.providers['forge/gitea-status'].workerPin = '0'.repeat(64)),
     /provider grant/,
   )
-  await change(
+  await tamper(
     'worker.json',
     (d) => (d.clients.portfolio.policy = 'different'),
     /provider configuration/,
   )
-  await change('worker.json', (d) => (d.port = 0), /provider configuration/)
-  await change('registry.json', (d) => (d.storage = 'other'), /provider configuration/)
-  await change(
+  await tamper('worker.json', (d) => (d.port = 0), /provider configuration/)
+  await tamper('registry.json', (d) => (d.storage = 'other'), /provider configuration/)
+  await tamper(
     'workloads/.orgkit-component-' + mappings.get('projects/web/desk/tracker') + '.json',
     (d) => (d.connection = '0'.repeat(64)),
     /worker binding/,

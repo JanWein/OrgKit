@@ -6,6 +6,8 @@ Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team 
 
 Die [Einrichtung für ein einzelnes Projekt](projects.md#connect-an-existing-repository-and-room) unterstützt weiterhin lokale Vorgaben und optionale Dienste. Hier sind alle Dienste erforderlich. Das eigenständige [Portfolio 1.0.0](../examples/portfolio/ANLEITUNG.md) arbeitet mit lokalen Git-Arbeitskopien, JSON-Berichten, Tickets und Protokollen. Es verwendet eigene Vorlagen und ein inkompatibles Übertragungsformat.
 
+Wenn du zuerst eine Teilgruppe und danach weitere Teams anbinden möchtest, nutze den [Ablauf mit zwei Prüfpunkten](../examples/portfolio-audit/STUFEN.md) aus dem Quellcode mit dem Tag `portfolio-audit-v1.1.0`. Bereite beide signierten Versionen vor der Installation vor. Im bereits veröffentlichten Laufzeitpaket 1.23.0 fehlt dieser Generator.
+
 ## Dateien für den Betrieb vorbereiten
 
 **Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.23.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.

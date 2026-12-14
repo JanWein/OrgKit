@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Portfolio Audit 1.1.0
+
+Follow [the staged guide](../examples/portfolio-audit/STAGES.md) or [die deutsche Anleitung](../examples/portfolio-audit/STUFEN.md). Use source tagged `portfolio-audit-v1.1.0` with Node.js 24 and `npm ci` for the deployment exercise. The separate [examiner ZIP](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.1.0) needs only Node.js 24. Build a comparison copy with `python scripts/portfolio-audit.py NEW_DIRECTORY`. Extract it and set `ORGKIT_AUDIT_ENTRY` to the absolute path of its `audit.mjs`. Keep the two prior approvals, file digests and witness fingerprints outside the installation.
+
+Run `node --test tests/stage-continuity.test.js tests/stage-witness.test.js tests/staged-portfolio.test.js tests/portfolio-*.test.js` and `node qualification/staged-audit.mjs`. Expect two signed checkpoints, one refusal with zero attempts, one pending notice carried forward, two final pairs and fourteen blocked inconsistencies. Check that changing a reserved team's credential reference fails at planning and that a substituted witness key fails before service access. This exercise runs the Hub and worker locally with simulated service endpoints.
+
+With Docker available on Linux run `python3 qualification/projects.py`. Keep the original single-deployment test. The additional Gitea and Matrix Synapse exercise must preserve the waiting notice, retain the refusal, complete four jobs once each and read back both pairs using separate observer accounts after disconnecting the deployment. Require rejection of the changed checkpoint and substituted prior key. One test administrator controls all roles. The trial does not establish independent custody or human receipt.
+
 ## Runtime 1.23.0
 
 Follow [the multi-publisher guide](combine-checks.md) or [die deutsche Anleitung](mehrere-tests.md). In a fresh runtime with Git, run `node qualification/install-blueprint.mjs --split`. Expect `preparedChecks` and `combinedChecks` to show `[1, 3]`. Confirm six cases across three test installations, rejection of duplicate claims and a changed fixture, then one ticket and one team message after separate approvals. Run `node qualification/plan-checks.mjs`. Require `combined: true`, coverage from zero to one to two, verification with distinct reviewer keys and rejection of changed paths or swapped fixtures. The two reader services use simulated responses. These tests run under one administrator.

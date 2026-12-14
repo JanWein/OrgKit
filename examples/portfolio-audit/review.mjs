@@ -90,7 +90,7 @@ export function changesFor(teams) {
   )
 }
 
-export function validateDesired({ root, inputs, lock, workflows }, teams) {
+export function validateDesired({ root, inputs, lock, workflows }, teams, portfolio = '1.0.0') {
   fields(lock, 'apiVersion', 'root', 'connections', 'providers', 'selections')
   const releases = [
     'live-portfolio',
@@ -106,9 +106,10 @@ export function validateDesired({ root, inputs, lock, workflows }, teams) {
     'channel',
   ]
   for (const slug of releases) {
-    const pin = lock.selections['forge/' + slug + '@1.0.0']
+    const version = slug === 'live-portfolio' ? portfolio : '1.0.0'
+    const pin = lock.selections['forge/' + slug + '@' + version]
     fields(pin, 'sha256', 'version')
-    check(hex(pin.sha256) && pin.version === '1.0.0')
+    check(hex(pin.sha256) && pin.version === version)
   }
   fields(root, 'apiVersion', 'kind', 'name', 'version', 'title', 'icon', 'nodes', 'provides', 'exports')
   fields(root.provides, ...teams.map((t) => t.id))
@@ -117,7 +118,7 @@ export function validateDesired({ root, inputs, lock, workflows }, teams) {
       root.version === '1.0.0' &&
       root.kind === 'Blueprint' &&
       root.apiVersion === 'orgkit/v1' &&
-      same(root.nodes, { projects: { use: 'forge/live-portfolio@1.0.0' } }) &&
+      same(root.nodes, { projects: { use: 'forge/live-portfolio@' + portfolio } }) &&
       same(inputs, {}) &&
       lock.apiVersion === 'orgkit/lock-v1' &&
       lock.root === digest({ root, inputs }),

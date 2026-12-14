@@ -244,9 +244,15 @@ The recipient of a Git, ticket and chat blueprint had to choose tests individual
 
 Verification also exposed a role conflict. A valid endorsement for one output could use the publishing key of another test. The installer, planner and combination command now compare reviewer keys against all selected releases. Both submission orders fail in the regression test. [Decision 0025](decisions/0025-combining-checks.md) records why we keep the endorsements separate. A match cannot establish that the suite supplies all mandatory inputs. Observing an output cannot establish write idempotency, external delivery or configuration equivalence across instances.
 
-## Next evidence after 1.23
+## Iteration 37 · Preserve a team decision as the next project joins
 
-Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
+[Two signed checkpoints](../examples/portfolio-audit/STAGES.md) now cover the first deployment and a planned expansion. The [local exercise](acceptance.md#portfolio-audit-110) preserved a rejected request with zero attempts and an approved ticket whose notice was waiting. After restart the notice completed and the new team obtained its own ticket and notice. The original single-revision mode still requires completed pairs. A second operator can use the standalone examiner with separate reader accounts after teardown.
+
+The first version of the check let a reserved team's credential reference change if the operator also updated its connection pin. The examiner now commits to every provisioned reference and checks the full second lock before recommending approval. The regression exercise refuses this change and thirteen other inconsistent cases. The commitment does not detect a change to the token behind a fixed reference. [Decision 0026](decisions/0026-portfolio-checkpoints.md) describes the custody boundary.
+
+## Next evidence after Portfolio Audit 1.1
+
+Collect a handoff between independent operators with separately managed credentials. Check the observer identity after a service migrates, the treatment of revoked witness keys and the recovery of an uncertain write. A second additive deployment under one administrator leaves all three questions open. Replacing a team destination or adding a third revision requires a different migration procedure.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.
