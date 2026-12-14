@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
-import { createReadStream } from 'node:fs'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
-import { ensure, parse, pretty, read, write, sha } from '../core/io.js'
-import { bounded } from '../core/http.js'
+import { checkedDocument, ensure, pretty, read, write, sha } from '../core/io.js'
 import { validateManifest } from '../core/schema.js'
 import { checkRevocations, loadPolicy, recordRevocations } from '../core/baseline.js'
 import {
@@ -26,6 +24,8 @@ import { profile, discover, trust, bundle, install, updateSnapshot, mirror } fro
 import { backup, restore } from '../core/artifacts.js'
 import { market, search } from '../core/market.js'
 
+const intakeUsage =
+  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]'
 const releaseUsage = {
   exercise:
     'exercise <harness> <port> --releases <bindings.json> --policy <file> --state <new-dir> [--input <fixtures>]',
@@ -67,6 +67,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit discover <directory.json> [search]
   orgkit market <config.json>              serve a curated marketplace index
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
+  orgkit ${intakeUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
   orgkit pack-blueprint <blueprint@version> <new-file> --policy <file> [--adapter <name@version>]... [--review <digest>]
   orgkit unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--review <digest>]
@@ -114,16 +115,6 @@ Options: --policy <file> (default .orgkit/policy.json)
          --reviewer <fingerprint> trusted reviewer's SHA-256 fingerprint in lowercase hex
          --catalog-only verify release evidence without checking installed providers
 `
-async function checkedDocument(file, label) {
-  const bytes = await bounded(createReadStream(file))
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  const data = parse(text, label)
-  // JSON.parse drops earlier duplicate keys, including escaped spellings.
-  // Compare the number of member separators outside strings before and after.
-  const count = (json) => json.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length
-  ensure(count(text) === count(JSON.stringify(data)), 'Duplicate key in ' + label.toLowerCase())
-  return data
-}
 const updateDocument = (file) => checkedDocument(file, 'Update document')
 const behaviorDocument = (file) => checkedDocument(file, 'Behavior document')
 
@@ -184,6 +175,8 @@ async function main() {
           'project',
           'cases',
           'indexes',
+          'anchors',
+          'as',
           'listing',
           'save',
           'offset',
@@ -207,10 +200,45 @@ async function main() {
   const [cmd, a, b, c, d] = positionals
   const expected = v['expect-blueprint']
   const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
+  if (cmd === 'intake') {
+    if (v.help && uniqueOptions && positionals.length === 1 && Object.keys(v).length === 1) {
+      console.log('orgkit ' + intakeUsage)
+      return
+    }
+    const exact =
+      /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8})){2}$/
+    const allowed = ['indexes', 'anchors', 'policy', 'releases', 'as', 'review']
+    const path = (value) => typeof value === 'string' && value.trim() && !value.startsWith('-')
+    ensure(
+      uniqueOptions &&
+        positionals.length === 3 &&
+        exact.test(a) &&
+        (v.as === undefined || exact.test(v.as)) &&
+        path(b) &&
+        v.indexes &&
+        (v.anchors === undefined) !== (v.policy === undefined) &&
+        Object.entries(v).every(([key, value]) => allowed.includes(key) && path(value)) &&
+        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
+      'Use ' + intakeUsage,
+    )
+    const { intake } = await import('../core/intake.js')
+    return intake({
+      root: a,
+      destination: b,
+      indexes: v.indexes,
+      anchors: v.anchors,
+      policy: v.policy,
+      releases: v.releases,
+      as: v.as,
+      review: v.review,
+    })
+  }
+  ensure(v.anchors === undefined, 'Use --anchors with intake')
+  ensure(v.as === undefined, 'Use --as with intake')
   const releases = v.releases !== undefined
   ensure(
     !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
-    'Use --releases with exercise, review-statement or evidence',
+    'Use --releases with intake, exercise, review-statement or evidence',
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),

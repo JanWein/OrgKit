@@ -80,6 +80,22 @@ function union(a = [], b = []) {
   return revoked
 }
 
+// Intake has operator-pinned fingerprints before it obtains any publisher keys.
+// Both the listing and the fetched release must later verify against that pin.
+export async function applyIntakeBaseline(sources) {
+  if (process.env.ORGKIT_REVOCATIONS === undefined) return
+  const { publishers } = await load(baselinePath())
+  for (const { namespace, fingerprint, revoked } of publishers) {
+    const source = sources[namespace]
+    if (!source) continue
+    ensure(
+      source.fingerprint === fingerprint,
+      'Revocation baseline fingerprint mismatch for ' + namespace,
+    )
+    source.revoked = union(source.revoked, revoked)
+  }
+}
+
 // Only the process operator selects this file. No registry, policy field,
 // restored database, project input or API call can disable it or choose a path.
 async function enforce(file, policy, report = false) {
@@ -117,8 +133,8 @@ async function enforce(file, policy, report = false) {
   return { sha256: baseline.sha256, publishers, unusedNamespaces }
 }
 
-export async function loadPolicy(file) {
-  const policy = validatePolicy(await read(file))
+export async function loadPolicy(file, readDocument = read) {
+  const policy = validatePolicy(await readDocument(file))
   if (process.env.ORGKIT_REVOCATIONS !== undefined) await enforce(file, policy)
   return policy
 }

@@ -16,6 +16,7 @@ import { browserTransfer } from './browser-transfer.js'
 import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
 import { browserDesign } from './browser-design.js'
+import { browserIntake } from './browser-intake.js'
 import { browserUpdates } from './browser-updates.js'
 import { browserPinnedUpdate } from './browser-pinned-update.js'
 import { browserDestinations } from './browser-destinations.js'
@@ -669,6 +670,7 @@ try {
   await browserDestinations(resolve(base, 'destinations'), page, click, shots)
   await browserDeliveryImpact(resolve(base, 'impact'), page, click, shots)
   await browserDesign(resolve(base, 'design'), page, click, shots)
+  await browserIntake(resolve(base, 'intake'), page, click, shots)
   await browserUpdates(resolve(base, 'updates'), page, click, shots)
   await browserPinnedUpdate(resolve(base, 'pinned'), page, click, shots)
   await portfolioPage(browser)

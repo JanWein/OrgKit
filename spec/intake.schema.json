@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "orgkit/intake-v1"
+    },
+    "publishers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "listing": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "expires": {
+            "type": "string",
+            "minLength": 10
+          },
+          "snapshot": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "minProperties": 1,
+            "maxProperties": 512
+          },
+          "revoked": {
+            "maxItems": 512,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "uniqueItems": true
+          },
+          "tokenEnv": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "maxProperties": 100
+    },
+    "adapters": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+      },
+      "maxProperties": 256
+    }
+  },
+  "required": [
+    "apiVersion",
+    "publishers"
+  ],
+  "additionalProperties": false
+}

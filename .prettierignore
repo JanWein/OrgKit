@@ -11,6 +11,7 @@ spec/worker.schema.json
 spec/registry.schema.json
 spec/publisher.schema.json
 spec/indexes.schema.json
+spec/intake.schema.json
 spec/listing.schema.json
 spec/market.schema.json
 spec/requirements.schema.json

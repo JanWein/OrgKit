@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.18.0
+
+Run `node qualification/intake.mjs` from the extracted runtime with Node.js 24. Repeat with `--online` for the public HTTPS sample. Expect three publisher keys, six signed releases, a blocked stale review and four nested resources. The new policy grants no execution. A fresh `plan` must fail before an adapter is authorized. The [operator walkthrough](intake.md) explains how to retain a workspace for review.
+
+Run `node --test tests/intake*.test.js`. Check partial discovery, an unavailable index, conflicting signers and listings, pinned older dependencies, revoked or missing releases, modified approvals and withheld credentials. The [Git test](../tests/intake.test.js) deliberately installs code under a separate test policy, exercises the actual checkout twice with different project inputs and compares the resulting signed proof with the catalog that still has no grants. The [Studio regression](../tests/browser-intake.js) opens a nested draft using the generated catalog.
+
+These are controlled tests using the existing v1 sample publishers and fresh disposable keys. They do not establish adoption by independent maintainers or compatibility of an arbitrary adapter mapping.
+
 ## Runtime 1.17.0
 
 Run `node --test tests/behavior.test.js tests/release-bindings.test.js tests/release-evidence.test.js tests/release-evidence-cli.test.js`. The tests cover the original profile, identical bytes under a replacement key, signer retirement, changed entry points, shared inventories, forwarded inputs, read grants, reviewer separation, ambiguous encodings and unsupported profile changes. A different signed case lock can pass catalog review with `executionPinsChecked: false`. The same claim must fail the installation check.

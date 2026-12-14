@@ -121,24 +121,24 @@ export async function packBlueprint(policyFile, root, destination, adapters = []
 
 // Write only v1 registry files, re-encoded public keys and an inert policy.
 // Filenames use verified digests or prefixed namespace slugs, never sender paths.
-async function materialize(catalog, destination) {
+export async function materialize(catalog, destination, bindings, draft) {
   const sources = {}
-  await mkdir(destination, { mode: 0o700 })
+  const registries = []
   for (const [ns, key] of catalog.publishers) {
     const location = 'registry-' + ns
     const publicKey = 'key-' + ns + '.pub'
     const folder = resolve(destination, location)
-    await mkdir(folder, { mode: 0o700 })
     const snapshot = {}
     const packages = []
-    for (const [ref, { entry, bytes }] of catalog.proofs) {
+    for (const [ref, proof] of catalog.proofs) {
       if (!ref.startsWith(ns + '/')) continue
+      const { entry } = record(proof)
       snapshot[ref] = entry.sha256
       packages.push(entry)
-      await create(resolve(folder, entry.sha256 + '.json'), Buffer.from(bytes, 'base64'))
     }
-    await create(resolve(folder, 'index.json'), pretty({ apiVersion: 'orgkit/v1', packages }))
-    await create(resolve(destination, publicKey), key.export({ type: 'spki', format: 'pem' }))
+    const index = pretty({ apiVersion: 'orgkit/v1', packages })
+    ensure(Buffer.byteLength(index) <= MAX_BYTES, 'Registry index too large')
+    registries.push({ folder, index, packages, publicKey, key })
     const { expires, revoked } = catalog.policy.sources[ns]
     sources[ns] = {
       location,
@@ -149,8 +149,23 @@ async function materialize(catalog, destination) {
       ...(revoked ? { revoked } : {}),
     }
   }
+  const policy = pretty(validatePolicy({ sources, providers: {} }))
+  // Validate all output before reserving a new directory. No activation
+  // policy exists until the complete set of verified bytes has been saved.
+  await mkdir(destination, { mode: 0o700 })
+  for (const { folder, index, packages, publicKey, key } of registries) {
+    await mkdir(folder, { mode: 0o700 })
+    for (const entry of packages) {
+      const { bytes } = catalog.proofs.get(entry.name + '@' + entry.version)
+      await create(resolve(folder, entry.sha256 + '.json'), Buffer.from(bytes, 'base64'))
+    }
+    await create(resolve(folder, 'index.json'), index)
+    await create(resolve(destination, publicKey), key.export({ type: 'spki', format: 'pem' }))
+  }
+  if (bindings) await create(resolve(destination, 'bindings.json'), pretty(bindings))
+  if (draft) await create(resolve(destination, 'draft.json'), pretty(draft))
   const output = resolve(destination, 'policy.json')
-  await create(output, pretty(validatePolicy({ sources, providers: {} })))
+  await create(output, policy)
   return output
 }
 

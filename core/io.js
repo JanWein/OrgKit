@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -30,6 +32,18 @@ export function parse(bytes, label = 'JSON') {
   }
 }
 export const read = async (file) => parse(await readFile(file), file)
+export async function checkedDocument(file, label = 'JSON') {
+  // The end offset is inclusive. Read at most one byte past the limit.
+  const bytes = await buffer(createReadStream(file, { end: MAX_BYTES }))
+  ensure(bytes.length <= MAX_BYTES, 'Message too large')
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  const data = parse(text, label)
+  // JSON.parse drops earlier duplicate keys, including escaped spellings.
+  // Compare the number of member separators outside strings before and after.
+  const count = (json) => json.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length
+  ensure(count(text) === count(JSON.stringify(data)), 'Duplicate key in ' + label.toLowerCase())
+  return data
+}
 export async function optional(file, fallback) {
   try {
     return await read(file)

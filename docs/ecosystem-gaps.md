@@ -206,9 +206,15 @@ Two approved signing keys could sign identical package bytes. An unpinned test h
 
 In the [controlled exchange](exchange.md#follow-a-signed-review), two different Git readers passed the same two cases. Both proofs matched catalogs without providers and the original installations. A different reviewer pin failed. Updating just one reader invalidated its previous installation comparison. The other reader's proof still passed. The [reproduction](acceptance.md#runtime-1170) uses separate keys under a single administrator. Human independence, trust in the test observations and production suitability remain unverified.
 
-## Next evidence after 1.17
+## Iteration 31 · Bring an unbundled blueprint into a recipient workspace
 
-Prioritize adoption of an independently published blueprint across several catalogs. The trial driver already knows the participating publishers and manually seeds each trust decision. Test a new recipient starting from a blueprint reference, independently authenticated publisher fingerprints and candidate indexes. Show missing dependencies, conflicting publishers, adapter requirements and withdrawals together before granting access. Keep execution and credential approval separate.
+The [public sample](mirrors.md) advertised two outputs and no required bindings. In a clean 1.17 consumer the first design attempt reported only the missing version contract. Once that publisher was accepted, the second reported the missing Nextcloud component. Even after all three imports the consumer still needed a local parent to avoid trying to publish the same release twice.
+
+The [intake command](intake.md) now reports missing branches in one pass, verifies the signed manifests and preserves the exact dependency choices in an optional local parent. The [qualification](acceptance.md#runtime-1180) loaded six releases from three indexes locally and over HTTPS. Both trials withheld execution, detected a changed mapping and reused the same published project twice. The first adapter trial exposed an incorrect argument position that treated the expected kind as a dependency pin. Correcting it restored both valid selections and the wrong-kind rejection. A separate Git exercise verified a behavior proof using the recipient's grant-free catalog.
+
+## Next evidence after 1.18
+
+Prioritize the transition from a reviewed catalog to an approved deployment. The recipient still supplies each adapter mapping. Two signed bundles with the same runner can be swapped before a first review even if their semantics differ. Compare independently supplied evidence for the intended contracts with the selected adapter releases before staging code. Evaluate the handoff with multiple components sharing a provider and with a reviewer who has no deployment credentials. Keep installation and execution approval separate.
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

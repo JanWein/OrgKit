@@ -7,7 +7,7 @@ import semver from 'semver'
 import { inspectProfile } from './ecosystem.js'
 import { serviceFields } from './config.js'
 import { bearer, bounded, listen, matches, secret, serviceURL } from './http.js'
-import { digest, ensure, MAX_BYTES, parse, pretty, read } from './io.js'
+import { checkedDocument, digest, ensure, MAX_BYTES, parse, pretty, read } from './io.js'
 
 const tokenEnv = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
 const label = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
@@ -104,14 +104,10 @@ async function load(base, source) {
   return parse(await bounded(response.body, MAX_BYTES))
 }
 
-function collate(documents, query, offset, save) {
-  const words = terms(query)
-  ensure(Number.isSafeInteger(offset) && offset >= 0, 'Invalid page offset')
+function collect(documents) {
   const sources = [],
     errors = [],
-    snapshots = new Map(),
-    identities = new Map(),
-    revisions = new Map()
+    snapshots = new Map()
   for (const [name, doc] of documents) {
     if (doc.error) {
       errors.push({ source: name, error: doc.error })
@@ -122,21 +118,13 @@ function collate(documents, query, offset, save) {
     for (const [index, item] of doc.list.entries()) {
       try {
         const entry = checked(item)
-        const { listing, publisher: p } = entry
+        const { listing } = entry
         report.accepted++
         if (snapshots.has(listing)) {
           snapshots.get(listing).indexes.add(name)
           continue
         }
         snapshots.set(listing, { ...entry, indexes: new Set([name]) })
-        if (!identities.has(p.namespace)) identities.set(p.namespace, new Set())
-        identities.get(p.namespace).add(p.fingerprint)
-        for (const m of entry.packages) {
-          if (!m.sha256) continue
-          const ref = m.name + '@' + m.version
-          if (!revisions.has(ref)) revisions.set(ref, new Set())
-          revisions.get(ref).add(m.sha256)
-        }
       } catch (e) {
         report.rejected++
         errors.push({
@@ -145,6 +133,25 @@ function collate(documents, query, offset, save) {
           error: e.message === 'Expired profile' ? 'Expired profile' : 'Invalid signed profile',
         })
       }
+    }
+  }
+  return { snapshots, errors, sources }
+}
+
+function collate(documents, query, offset, save) {
+  const words = terms(query)
+  ensure(Number.isSafeInteger(offset) && offset >= 0, 'Invalid page offset')
+  const { snapshots, errors, sources } = collect(documents)
+  const identities = new Map(),
+    revisions = new Map()
+  for (const { publisher, packages } of snapshots.values()) {
+    if (!identities.has(publisher.namespace)) identities.set(publisher.namespace, new Set())
+    identities.get(publisher.namespace).add(publisher.fingerprint)
+    for (const item of packages) {
+      if (!item.sha256) continue
+      const ref = item.name + '@' + item.version
+      if (!revisions.has(ref)) revisions.set(ref, new Set())
+      revisions.get(ref).add(item.sha256)
     }
   }
   const matches = []
@@ -197,15 +204,11 @@ export function compare(profiles, query = '', offset = 0) {
   return collate([['upload', { list: items(profiles) }]], query, offset)
 }
 
-// Search locally, including conflict detection before filtering. The same bytes
-// and credentials go to an index regardless of the user's business requirements.
-export async function search(file, query = '', offset = 0, save) {
-  ensure(file, 'No indexes configured')
-  const config = indexesSchema.parse(await read(file))
+async function loadIndexes(file, config) {
   const indexes = Object.entries(config.indexes)
   ensure(indexes.length >= 1 && indexes.length <= 8, 'Configure one to eight indexes')
   const base = dirname(resolve(file))
-  const documents = await Promise.all(
+  return Promise.all(
     indexes.map(async ([name, source]) => {
       try {
         return [name, { list: items(await load(base, source)) }]
@@ -217,7 +220,27 @@ export async function search(file, query = '', offset = 0, save) {
       }
     }),
   )
-  return collate(documents, query, offset, save)
+}
+
+// Keep every verified listing for the caller's comparison, including conflicts
+// outside the first search page. Publisher locations are never contacted here.
+export async function intakeIndexes(file) {
+  ensure(file, 'No indexes configured')
+  const data = await checkedDocument(file, 'Intake indexes').catch((error) => {
+    if (error.code) throw new Error('Intake indexes unavailable or invalid')
+    throw error
+  })
+  const config = indexesSchema.safeParse(data)
+  ensure(config.success, 'Invalid intake indexes')
+  return collect(await loadIndexes(file, config.data))
+}
+
+// Search locally, including conflict detection before filtering. The same bytes
+// and credentials go to an index regardless of the user's business requirements.
+export async function search(file, query = '', offset = 0, save) {
+  ensure(file, 'No indexes configured')
+  const config = indexesSchema.parse(await read(file))
+  return collate(await loadIndexes(file, config), query, offset, save)
 }
 
 // Browser callers can select a search term and offset only. File names, URLs,

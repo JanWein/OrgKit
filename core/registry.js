@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign, verify, createPublicKey } from 'node:crypto'
+import { generateKeyPairSync, sign, verify, createPublicKey, KeyObject } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
@@ -223,6 +223,62 @@ function readMirror(base, namespace, source, options) {
   return readCatalog(base, policy, undefined, undefined, options)
 }
 
+// One intake operation shares an index per approved source, including concurrent
+// requests. The caller supplies the operator's location and the independently
+// pinned listing key. No public key file is installed or read.
+export function intakeReader(base) {
+  const indexes = new Map()
+  return async (namespace, source, key, ref, sha256) => {
+    ensure(
+      key instanceof KeyObject &&
+        key.type === 'public' &&
+        key.asymmetricKeyType === 'ed25519' &&
+        fingerprint(key) === source?.fingerprint,
+      'Publisher key differs from approved fingerprint',
+    )
+    ensure(
+      typeof namespace === 'string' && typeof ref === 'string' && typeof sha256 === 'string',
+      'Expected an exact release and digest',
+    )
+    ensure(
+      source.snapshot === undefined || source.snapshot?.[ref] === sha256,
+      'Release outside snapshot ' + ref,
+    )
+    ensure(!source.revoked?.includes(sha256), 'Revoked release ' + ref)
+    const approved = {
+      ...source,
+      publicKey: 'listing.json',
+      snapshot: source.snapshot ?? { [ref]: sha256 },
+    }
+    const index = () => {
+      const id = JSON.stringify([namespace, approved.location, approved.fingerprint, approved.tokenEnv])
+      if (!indexes.has(id)) {
+        indexes.set(
+          id,
+          retrieve(base, approved, 'index.json').then((bytes) => {
+            ensure(isUtf8(bytes), 'Expected UTF-8 registry index')
+            return parse(bytes, namespace)
+          }),
+        )
+      }
+      return indexes.get(id)
+    }
+    const { packages, proofs } = await readMirror(base, namespace, approved, {
+      key,
+      refs: new Set([ref]),
+      index,
+    })
+    ensure(
+      !approved.expires || Date.parse(approved.expires) > Date.now(),
+      'Expired publisher trust: ' + namespace,
+    )
+    const record = packages.get(ref)
+    ensure(record?.sha256 === sha256, 'Missing reviewed release ' + ref)
+    // Keep the shared index private even if a caller edits the returned proof.
+    return { record, proof: structuredClone(proofs.get(ref)) }
+  }
+}
+
 // The replacement key has been checked against an operator-supplied pin. Its
 // public file must not be written before the operator confirms the review.
 export function reviewSource(base, namespace, source, current, previous) {
@@ -333,7 +389,7 @@ async function readCatalog(base, policy, lock, cacheDir, mirror) {
       continue
     }
     const get = (file) => retrieve(base, source, file)
-    const index = parse(await get('index.json'), namespace)
+    const index = mirror?.index ? await mirror.index() : parse(await get('index.json'), namespace)
     ensure(
       index.apiVersion === 'orgkit/v1' && Array.isArray(index.packages) && index.packages.length <= 512,
       'Invalid index for ' + namespace,

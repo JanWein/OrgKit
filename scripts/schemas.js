@@ -9,6 +9,7 @@ import { requirementsSchema } from '../core/recommend.js'
 import { hubSchema } from '../core/identity.js'
 import { profileSchema, listingSchema } from '../core/ecosystem.js'
 import { indexesSchema, marketSchema } from '../core/market.js'
+import { intakeSchema } from '../core/intake-sources.js'
 import { registrySchema, workerSchema } from '../core/config.js'
 import { writeFile, readFile } from 'node:fs/promises'
 import { ensure, pretty } from '../core/io.js'
@@ -17,6 +18,7 @@ for (const [name, schema] of Object.entries({
   publisher: profileSchema,
   listing: listingSchema,
   indexes: indexesSchema,
+  intake: intakeSchema,
   market: marketSchema,
   requirements: requirementsSchema,
   mapping: mappingSchema,

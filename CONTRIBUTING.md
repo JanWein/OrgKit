@@ -128,6 +128,8 @@ Publish [portable behavior vectors](docs/behavior.md) alongside structural schem
 
 For recipients who have yet to install your adapter, supply the harness, public synthetic fixtures and a mapping from provider names to exact signed Adapter releases. Arrange a [separate review](docs/behavior.md#releases-v1). A recipient chooses the publisher and reviewer keys locally. The [Python reader](examples/interop/README.md#verify-a-reviewers-endorsement) can check an endorsement offline against a previously approved statement.
 
+Publishing a blueprint across several registries? Publish detailed signed listings for each selected namespace and share the root reference, intended provider mappings and any pinned dependency requirements. Recipients can [review your blueprint across indexes](docs/intake.md) with their own trust configuration. They should obtain publisher fingerprints separately. Keep service addresses, credentials and execution grants in operator-controlled files.
+
 * Define one small business contract before designing product-specific settings. Specify units, cardinality, ownership of IDs, missing values and side effects in the contract description or linked metadata.
 * Use an existing capability if its semantics match. To extend a package, wrap it in a blueprint, add sibling integrations, and re-export the public ports. See [Outreach kit](examples/packages/north/outreach-1.0.0.json) and its [parent](examples/enterprise.json).
 * Add a new component type by declaring its own provider identifier. See the [provider protocol](docs/providers.md). Never require a new hard-coded switch in core or Studio.
