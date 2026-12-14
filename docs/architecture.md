@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0022](decisions/0022-activation-review.md) explains how an operator binds a Hub project and its active revision to a reviewed blueprint, package selection and local execution policy.
+
 [Decision 0021](decisions/0021-blueprint-installation.md) describes how an operator compares observed component outputs with an entire blueprint before installing shared providers.
 
 [Decision 0020](decisions/0020-blueprint-intake.md) covers dependency discovery across registries, operator-selected sources and offline review.

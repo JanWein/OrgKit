@@ -146,9 +146,10 @@ export function designBlueprint(catalog, data) {
 export function updateGraph(catalog, root, preferred) {
   const instances = new Map()
   const requests = new Map()
-  const result = graph(catalog, root, true, { instances, requests, preferred })
+  const aliases = new Map()
+  const result = graph(catalog, root, true, { instances, requests, aliases, preferred })
   result.parameters.review()
-  return { ...result, instances, requests }
+  return { ...result, instances, requests, aliases }
 }
 
 // Behavior vectors supply concrete inputs. Check forwarded values against
@@ -302,6 +303,14 @@ function graph(catalog, root, report = false, trace, initialInputs) {
     for (const [port, link] of Object.entries(m.exports || {})) {
       outputs[port] = lookup(link)
       ensure(outputs[port].contract === provides[port], ref + ': incompatible export ' + port)
+      // Match the callable aliases of compose(). Root exports have no
+      // resource ID. Keep this internal index out of the signed graph rows.
+      if (id && trace?.aliases) {
+        const bound = outputs[port]
+        const leaf = bound.id + '.' + bound.port
+        if (!trace.aliases.has(leaf)) trace.aliases.set(leaf, [])
+        trace.aliases.get(leaf).push(id + '.' + port)
+      }
     }
     if (pins)
       ensure(

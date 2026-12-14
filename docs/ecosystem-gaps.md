@@ -218,9 +218,17 @@ The 1.18 single-component installer accepted the ticket release and refused the 
 
 [Blueprint installation](install-blueprint.md) groups the exact releases and connected input contracts. The checked mode verifies the leaf output behind every tested export. A signed sibling with the same contract cannot supply the missing observation. On Windows the [trial](acceptance.md#runtime-1190) exercised three components, two providers and six cases. A second trial using the same program under two signer identities rejected a swapped mapping and recovered a pending team notice across a Hub restart. The operator approved two separate deliveries. The Hub created one ticket and one message. These are local observations with disposable identities.
 
-## Next evidence after 1.19
+## Iteration 33 · Review execution rights at the receiving organization
 
-The recipient still assembles the check list from operator-approved documents and inspects a private command report. Evaluate how an operator compares a candidate installation with its actual activated policy. Show newly allowed actions, credentials by alias, destination changes and grants shared by several components. Detect a changed draft or inventory before activation. Keep review useful on a workstation without the actual secret files. The read-only proofs do not cover a workflow's write behavior. Verify that independently and keep reviewer identities under consumer control.
+The [activation review](activation.md) rechecks the completed installation, inventories and claims before comparing local permissions. The [German exercise](aktivierung.md) changes a URL path and then a secret reference without contacting either service. An unnecessary credential can still pass structural checks. Operators must decide whether it belongs there.
+
+Two [Hub tests](../tests/activation-hub.test.js) exposed gaps. An interrupted first deployment can leave resources before a revision exists. A changed policy approved against identical code and draft could also change rights on an older deployment. The Hub now checks interrupted work and binds each activated revision to its own approval. [Decision 0022](decisions/0022-activation-review.md) records the opt-in boundary.
+
+In the [controlled Windows trial](acceptance.md#runtime-1200) the Studio operator saw two direct reads and two workflow writes. Deployment and two delivery decisions produced one ticket and one message for the tested commit. The automated variant refused a changed grant across a restart. One earlier attempt reported an unspecific Git failure. Two repeat runs and 15 separate Git reads passed. The cause remains open. All identities and services in this trial have one administrator.
+
+## Next evidence after 1.20
+
+The recipient still assembles the behavior check list from operator-approved documents. Evaluate deriving a reviewable checklist from the selected contracts and exports, including missing reviewers, repeated instances and absent suites. Keep reviewer identity and approval outside publisher control. The read-only proofs do not cover a workflow's write behavior. Verify that independently. Improve diagnostics for transient Git failures without exposing a checkout path.
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

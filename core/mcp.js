@@ -367,6 +367,7 @@ export async function bridge(api, project) {
             originalTransfers,
             deliveryImpact,
             protectDeliveries,
+            activationReview,
             ...plan
           } = await api('plan', { root, inputs })
           return plan

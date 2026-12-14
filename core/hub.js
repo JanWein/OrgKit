@@ -3,16 +3,17 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { dirname, resolve } from 'node:path'
-import { digest, ensure, exclusive, read } from './io.js'
+import { checkedDocument, digest, ensure, exclusive, read } from './io.js'
 import { hubSchema, identityVerifier, approvalPin } from './identity.js'
 import { ledger } from './ledger.js'
 import { listen, jsonBody } from './http.js'
 import { openCatalog, cacheSelections } from './registry.js'
 import { validateManifest } from './schema.js'
-import { loadPolicy, separateBaseline } from './baseline.js'
+import { separateBaseline } from './baseline.js'
+import { checkActivationLock, checkActivationRoot, projectPolicy } from './activation-pin.js'
 import { compose } from './compose.js'
 import { recommend } from './recommend.js'
-import { runtime } from './runtime.js'
+import { plannedActions, runtime } from './runtime.js'
 import { asset, reviewDraftUpdate } from './studio.js'
 import { jobs, allowRoutes, activateRoutes, reviewDeliveries } from './workflows.js'
 import { routeBindings } from './delivery.js'
@@ -52,6 +53,7 @@ const allowed = (scope, role) =>
   role === 'actions' ? scope.actions.length > 0 : scope.permissions.includes(role)
 
 function projectService(project, options, base, storage, log, principal) {
+  const { activation } = options
   const policy = resolve(base, options.policy),
     initial = resolve(base, options.root)
   const state = resolve(storage, 'project-' + project)
@@ -82,10 +84,48 @@ function projectService(project, options, base, storage, log, principal) {
     return task
   }
   const cache = resolve(state, 'verified')
+  // Operator configuration, never request data, selects the approved binding.
+  // Inputs and Hub role/route decisions still go through normal proposal review.
+  function checkDeployment(desired) {
+    if (!activation || !desired) return
+    checkActivationRoot(activation, desired.root)
+    checkActivationLock(activation, desired.lock)
+    ensure(
+      desired.activation === activation.review,
+      'Project activation changed. Review and apply a new revision.',
+    )
+  }
+  let activationActions
+  async function composeProject(catalog, root, inputs, lock, preferred) {
+    checkActivationRoot(activation, root)
+    const plan = await compose(catalog, root, inputs, lock, activation ? undefined : preferred)
+    checkActivationLock(activation, plan.lock)
+    // The pinned policy, draft and selections are invariant over this
+    // project's lifetime. Never cache or reuse the caller's action scope.
+    if (activation) activationActions ??= plannedActions(catalog, plan.steps)
+    return plan
+  }
+  function visibleActivation(scope, ticket) {
+    if (!activation || ticket.destroy) return {}
+    const actions = []
+    let truncated = false
+    for (const key of [...new Set(scope.actions)].sort()) {
+      const effect = activationActions.get(key)
+      if (!effect) continue
+      if (actions.length === 100) {
+        truncated = true
+        break
+      }
+      actions.push({ key, effect, direct: effect === 'read' || allowed(scope, 'write') })
+    }
+    return { activationReview: { actions, truncated } }
+  }
   async function load(offline = false, lock) {
+    if (lock) checkActivationLock(activation, lock)
+    if (offline && activation) checkDeployment(log.recovery(project)?.desired ?? current()?.body)
     const catalog = offline
-      ? { base: dirname(policy), policy: await loadPolicy(policy) }
-      : await openCatalog(policy, lock, cache)
+      ? { base: dirname(policy), policy: await projectPolicy(policy, activation) }
+      : await openCatalog(policy, lock, cache, activation)
     if (!options.trustedLocal)
       for (const grant of Object.values(catalog.policy.providers))
         ensure(
@@ -110,7 +150,8 @@ function projectService(project, options, base, storage, log, principal) {
     return result
   }
   async function activePlan(catalog, desired) {
-    const plan = await compose(catalog, desired.root, desired.inputs, desired.lock)
+    checkDeployment(desired)
+    const plan = await composeProject(catalog, desired.root, desired.inputs, desired.lock)
     allowRoutes(plan.workflows, options.routes)
     ensure(
       digest(plan.workflows) === digest(desired.workflows || []),
@@ -218,7 +259,7 @@ function projectService(project, options, base, storage, log, principal) {
         ensure(historic, 'Unknown or retired revision')
         ;({ root, inputs, lock } = historic)
       }
-      const plan = await compose(
+      const plan = await composeProject(
         catalog,
         root,
         inputs,
@@ -234,7 +275,9 @@ function projectService(project, options, base, storage, log, principal) {
           : []
       })
       desired = { root, inputs, lock: plan.lock, workflows: plan.workflows }
+      if (activation) desired.activation = activation.review
       if (resume) {
+        checkDeployment(interrupted.desired)
         ensure(digest(desired) === digest(interrupted.desired), 'Stored recovery design changed')
         preview.root = root
         preview.inputs = inputs
@@ -277,6 +320,7 @@ function projectService(project, options, base, storage, log, principal) {
     tickets.set(token, ticket)
     return {
       ...preview,
+      ...visibleActivation(scope, ticket),
       ...visibleDeliveries(scope, deliveries),
       ...visibleContext(scope, context),
       review: token,
@@ -319,7 +363,9 @@ function projectService(project, options, base, storage, log, principal) {
         ensure(digest(await engine.status()) === ticket.review, 'Deployment changed. Review again.')
       } else if (ticket.changes.some((c) => c.operation === 'remove'))
         ensure(prune && allowed(scope, 'prune'), 'Prune permission and explicit approval required')
-      const plan = destroy ? null : await compose(catalog, desired.root, desired.inputs, desired.lock)
+      const plan = destroy
+        ? null
+        : await composeProject(catalog, desired.root, desired.inputs, desired.lock)
       const preview = plan && (await engine.plan(plan))
       if (preview) ensure(preview.review === ticket.review, 'Deployment changed. Review again.')
       // Reconciliation and delivery decisions can change the queue without a
@@ -408,6 +454,7 @@ function projectService(project, options, base, storage, log, principal) {
           )
         }
         ensure(active && !log.paused(project), 'No active workflow deployment')
+        checkDeployment(active)
         allowRoutes(rules, options.routes)
         // Check the locked catalog before claiming work. A long batch must
         // also pick up policy changes before each subsequent adapter call.
@@ -455,7 +502,8 @@ function projectService(project, options, base, storage, log, principal) {
         let root = previous?.body?.root
         if (!root) {
           try {
-            root = validateManifest(await read(initial))
+            root = validateManifest(activation ? await checkedDocument(initial) : await read(initial))
+            checkActivationRoot(activation, root)
           } catch (error) {
             if (error.code !== 'ENOENT' || !paused || !log.recovery(project)?.desired) throw error
             // The initial template lives outside the backup. Never substitute
@@ -537,9 +585,15 @@ function projectService(project, options, base, storage, log, principal) {
             expires: t.expires,
             changes: t.changes,
             blueprintSha256: t.blueprintSha256,
+            ...visibleActivation(scope, t),
             ...visibleDeliveries(scope, t.deliveries),
             ...visibleContext(scope, t.context),
-            ...t.desired,
+            ...(t.desired && {
+              root: t.desired.root,
+              inputs: t.desired.inputs,
+              lock: t.desired.lock,
+              workflows: t.desired.workflows,
+            }),
           }))
       }
       case 'reject': {
@@ -551,12 +605,12 @@ function projectService(project, options, base, storage, log, principal) {
       case 'plan':
         return review(actor, scope, data)
       case 'reviewupdate':
-        return audit(actor, route, digest(data), () => reviewDraftUpdate(policy, data))
+        return audit(actor, route, digest(data), () => reviewDraftUpdate(policy, data, activation))
       case 'design': {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')
         return audit(actor, route, digest(data), async () => {
           const { designBlueprint } = await import('./closure.js')
-          return designBlueprint(await openCatalog(policy), data)
+          return designBlueprint(await openCatalog(policy, undefined, undefined, activation), data)
         })
       }
       case 'draftadapter': {
@@ -572,7 +626,7 @@ function projectService(project, options, base, storage, log, principal) {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')
         return audit(actor, route, digest(data), async () => {
           const { catalog } = await load(false, data.lock)
-          const plan = await compose(
+          const plan = await composeProject(
             catalog,
             data.root,
             data.inputs || {},
@@ -605,10 +659,13 @@ function projectService(project, options, base, storage, log, principal) {
         return (await load(true)).engine.events(data.after)
       case 'status':
         return (await load(true)).engine.status()
-      case 'actions':
-        return (await (await load(false, current()?.body?.lock)).engine.actions()).filter((op) =>
+      case 'actions': {
+        const desired = (activation && log.recovery(project)?.desired) ?? current()?.body
+        checkDeployment(desired)
+        return (await (await load(false, desired?.lock)).engine.actions()).filter((op) =>
           scope.actions.includes(actionKey(op)),
         )
+      }
       case 'invoke': {
         ensure(
           [data.id, data.port, data.action].every((k) => typeof k === 'string' && !k.includes('.')) &&
@@ -619,6 +676,7 @@ function projectService(project, options, base, storage, log, principal) {
           audit(actor, 'invoke', actionKey(data), async () => {
             ensure(!log.paused(project), 'Project paused')
             const active = current()?.body
+            checkDeployment(active)
             const { catalog, engine } = await load(false, active?.lock)
             if (active?.workflows?.length) await activePlan(catalog, active)
             const operation = (await engine.actions()).find((op) => actionKey(op) === actionKey(data))

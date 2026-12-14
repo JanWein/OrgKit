@@ -28,6 +28,13 @@ const intakeUsage =
   'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]'
 const installBlueprintUsage =
   'install-blueprint <root.json> <new-directory> --policy <file> --releases <bindings.json> (--checks <checks.json> | --without-evidence) [--review <sha256>]'
+const activationUsage =
+  'review-activation <root.json> <stage> <candidate-policy> --policy <grant-free-policy> --releases <bindings.json> (--checks <checks.json> | --without-evidence) --review <installation-sha256> [--approve <activation-sha256>]'
+const installationUsage = {
+  intake: intakeUsage,
+  'install-blueprint': installBlueprintUsage,
+  'review-activation': activationUsage,
+}
 const releaseUsage = {
   exercise:
     'exercise <harness> <port> --releases <bindings.json> --policy <file> --state <new-dir> [--input <fixtures>]',
@@ -71,6 +78,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
   orgkit ${intakeUsage}
   orgkit ${installBlueprintUsage}
+  orgkit ${activationUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
   orgkit pack-blueprint <blueprint@version> <new-file> --policy <file> [--adapter <name@version>]... [--review <digest>]
   orgkit unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--review <digest>]
@@ -114,7 +122,8 @@ Options: --policy <file> (default .orgkit/policy.json)
          --input <file>  root inputs for plan, lock, apply
          --locked <file> require a matching lock on plan or apply
          --expect-blueprint <sha256> require an exact pinned blueprint for plan, lock or apply
-         --review <hash> approve a reviewed plan, update or release statement
+         --review <hash> identify a reviewed plan, installation, update or release statement
+         --approve <hash> return Hub activation settings for a matching review-activation report
          --reviewer <fingerprint> trusted reviewer's SHA-256 fingerprint in lowercase hex
          --catalog-only verify release evidence without checking installed providers
 `
@@ -167,6 +176,7 @@ async function main() {
           'input',
           'locked',
           'review',
+          'approve',
           'releases',
           'checks',
           'reviewer',
@@ -207,34 +217,41 @@ async function main() {
   const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
   const path = (value) => typeof value === 'string' && value.trim() && !value.startsWith('-')
   if (
-    (cmd === 'intake' || cmd === 'install-blueprint') &&
+    Object.hasOwn(installationUsage, cmd) &&
     v.help &&
     uniqueOptions &&
     positionals.length === 1 &&
     Object.keys(v).length === 1
   ) {
-    console.log('orgkit ' + (cmd === 'intake' ? intakeUsage : installBlueprintUsage))
+    console.log('orgkit ' + installationUsage[cmd])
+    if (cmd === 'review-activation')
+      console.log(
+        'Use the same files, stage and evidence choice as install-blueprint. Pass its review digest with --review.\n' +
+          'Inspect the proposed rights. When ready is true, repeat with --approve and the new review digest to obtain Hub settings.\n' +
+          'Both passes read a local catalog and return JSON without writing files or running adapters.',
+      )
     return
   }
-  if (cmd === 'install-blueprint') {
-    const allowed = ['policy', 'releases', 'checks', 'review']
+  const activation = cmd === 'review-activation'
+  ensure(v.approve === undefined || activation, 'Use --approve only with review-activation')
+  if (cmd === 'install-blueprint' || activation) {
+    const allowed = ['policy', 'releases', 'checks', 'review', 'approve']
     const withoutEvidence = v['without-evidence'] === true
     ensure(
       uniqueOptions &&
-        positionals.length === 3 &&
-        path(a) &&
-        path(b) &&
+        positionals.length === (activation ? 4 : 3) &&
+        positionals.slice(1).every(path) &&
+        (!activation || v.review !== undefined) &&
         v.policy &&
         v.releases &&
         (v.checks !== undefined) !== withoutEvidence &&
         Object.entries(v).every(
           ([key, value]) => key === 'without-evidence' || (allowed.includes(key) && path(value)),
         ) &&
-        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
-      'Use ' + installBlueprintUsage,
+        [v.review, v.approve].every((digest) => digest === undefined || /^[a-f0-9]{64}$/.test(digest)),
+      'Use ' + installationUsage[cmd],
     )
-    const { installBlueprint } = await import('../core/install-blueprint.js')
-    return installBlueprint({
+    const request = {
       root: a,
       destination: b,
       policy: v.policy,
@@ -242,11 +259,17 @@ async function main() {
       checks: v.checks,
       withoutEvidence,
       review: v.review,
-    })
+    }
+    if (activation) {
+      const { reviewActivation } = await import('../core/activation.js')
+      return reviewActivation({ ...request, candidate: c, approve: v.approve })
+    }
+    const { installBlueprint } = await import('../core/install-blueprint.js')
+    return installBlueprint(request)
   }
   ensure(
     v.checks === undefined && v['without-evidence'] === undefined,
-    'Use --checks or --without-evidence with install-blueprint',
+    'Use --checks or --without-evidence with install-blueprint or review-activation',
   )
   if (cmd === 'intake') {
     const exact =
@@ -281,7 +304,7 @@ async function main() {
   const releases = v.releases !== undefined
   ensure(
     !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
-    'Use --releases with intake, install-blueprint, exercise, review-statement or evidence',
+    'Use --releases with intake, install-blueprint, review-activation, exercise, review-statement or evidence',
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),

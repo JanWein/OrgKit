@@ -9,6 +9,38 @@ import { conform, conformSnapshot } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
 import { workerBinding } from './connections.js'
 
+// Use the very same aliases and effective read/write classification for a
+// projected Hub plan and for actions on the resulting stored deployment.
+function* grantedActions(catalog, grant, resource, stored) {
+  for (const [port, contract] of Object.entries(resource.provides)) {
+    const record = catalog.packages.get(contract)
+    ensure(
+      record && (!stored || record.sha256 === resource.contracts[contract]),
+      'Unknown or changed contract',
+    )
+    for (const [action, spec] of Object.entries(record.manifest.actions || {})) {
+      const rule = record.manifest.name + '#' + action
+      if (!grant.actions?.includes(rule)) continue
+      const read = spec.effect !== 'write' && grant.readOnly?.includes(rule)
+      const operation = { contract, action, ...spec, effect: read ? 'read' : 'write' }
+      yield { id: resource.id, port, ...operation }
+      for (const a of resource.aliases || [])
+        if (a.target === port) yield { id: a.id, port: a.port, ...operation }
+    }
+  }
+}
+
+export function plannedActions(catalog, steps) {
+  const actions = new Map()
+  for (const step of steps) {
+    const grant = catalog.policy.providers[step.provider]
+    for (const { id, port, action, effect } of grantedActions(catalog, grant, step, false)) {
+      actions.set([id, port, action].join('.'), effect)
+    }
+  }
+  return actions
+}
+
 // Check the selected connection again for every stored resource, including
 // offline status, migration, pruning and destruction. Removing the map is
 // a binding change too, even if a global credential would now be available.
@@ -305,22 +337,7 @@ export function runtime(catalog, directory, subscriptions) {
   async function allowedActions(r) {
     const grant = await authorizeResource(catalog, r)
     checkStoredComponent(catalog.policy, grant, r)
-    const allowed = []
-    for (const [port, contract] of Object.entries(r.provides)) {
-      const record = catalog.packages.get(contract)
-      ensure(record && record.sha256 === r.contracts[contract], 'Unknown or changed contract')
-      for (const [action, spec] of Object.entries(record.manifest.actions || {})) {
-        if (grant.actions?.includes(record.manifest.name + '#' + action)) {
-          const grantRead =
-            spec.effect !== 'write' && grant.readOnly?.includes(record.manifest.name + '#' + action)
-          const operation = { contract, action, ...spec, effect: grantRead ? 'read' : 'write' }
-          allowed.push({ id: r.id, port, ...operation })
-          for (const a of r.aliases || [])
-            if (a.target === port) allowed.push({ id: a.id, port: a.port, ...operation })
-        }
-      }
-    }
-    return allowed
+    return [...grantedActions(catalog, grant, r, true)]
   }
   return {
     async plan(plan) {

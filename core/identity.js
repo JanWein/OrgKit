@@ -6,6 +6,13 @@ import { serviceFields } from './config.js'
 
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const nonempty = z.string().min(1)
+const fingerprint = z.string().regex(/^[a-f0-9]{64}$/)
+const activation = z.strictObject({
+  installation: fingerprint,
+  blueprint: fingerprint,
+  selections: fingerprint,
+  review: fingerprint,
+})
 const permission = z.enum([
   'catalog',
   'plan',
@@ -34,6 +41,7 @@ export const hubSchema = z.strictObject({
     z.strictObject({
       policy: nonempty,
       root: nonempty,
+      activation: activation.optional(),
       indexes: nonempty.optional(),
       trustedLocal: z.boolean().default(false),
       dualControl: z.boolean().default(false),

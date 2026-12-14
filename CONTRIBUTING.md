@@ -10,6 +10,8 @@ Already have a JSON read API? [Start with an OpenAPI mapping](docs/openapi.md) a
 
 For a working design, [prepare a release in Studio or the CLI](docs/sharing.md). The recipient keeps their own policy, keys, deployment lock and operator approvals.
 
+Document which actions each workflow calls, which credentials the adapter needs and which services it contacts. A recipient can [review those rights before activation](docs/activation.md). If components share a provider, explain how each receives its own credentials and which grants apply to both.
+
 ## 1. Start a publisher
 
 For a single contribution, [start from an existing verified release](docs/starter.md) or define a contract of your own. For a complete local example with signing keys and an approved demonstration adapter, follow the commands below.

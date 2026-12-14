@@ -38,6 +38,7 @@ import './update-review.css'
 import { DirectoryExplorer } from './market'
 import {
   SignIn,
+  ActivationReview,
   BlueprintDigest,
   BlueprintSettings,
   DeliveryImpact,
@@ -1064,6 +1065,7 @@ function App({ data }) {
                 <BlueprintDigest sha256={plan.blueprintSha256} />
                 <RecoveryReview plan={plan} />
                 <DeliveryImpact plan={plan} refresh={recheckPlan} busy={busy} />
+                <ActivationReview review={plan.activationReview} />
                 {plan.changes.map((c, i) =>
                   c.operation === 'transfer' ? (
                     <TransferReview key={i} change={c} />

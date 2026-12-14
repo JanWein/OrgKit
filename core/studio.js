@@ -45,9 +45,9 @@ async function body(req) {
 
 // Authoring uses current signed releases only. Never resolve a deployment lock
 // or include local policy paths and registry errors in the browser response.
-export async function reviewDraftUpdate(policy, data) {
+export async function reviewDraftUpdate(policy, data, activation) {
   const { reviewUpdate } = await import('./update.js')
-  const catalog = await openCatalog(policy).catch(() => {
+  const catalog = await openCatalog(policy, undefined, undefined, activation).catch(() => {
     throw new Error('Cannot verify the current catalog for update review')
   })
   return reviewUpdate(catalog, data)

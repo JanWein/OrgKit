@@ -41,6 +41,10 @@ test('MCP omits delivery impact and project protection from both plan representa
     ...visible,
     review: token,
     protectDeliveries: true,
+    activationReview: {
+      actions: [{ key: 'desk.channel.post', effect: 'write', direct: false }],
+      truncated: false,
+    },
     deliveryImpact: [
       {
         name: 'desk/notify',

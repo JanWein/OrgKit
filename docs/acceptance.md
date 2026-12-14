@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.20.0
+
+Follow [the Studio exercise](activation.md#try-it-in-studio) with Node.js 24 and Git. Confirm that two reads are direct and two writes require workflow approval for the demo operator. Compare the ticket and message with the same commit in the private file. Rejecting the deployment should leave both absent. End the session and verify that the access file is gone.
+
+Run `node qualification/install-blueprint.mjs --operate` for an automated test. Require `activationApproved`, four operator aliases, a rejected permission change after restart, the same pending notification, two separate operator approvals and exactly one ticket and one notice. The trial runs native code in a controlled local environment. It uses no independently administered identity.
+
+Run `node --test tests/activation*.test.js tests/stage.test.js tests/mcp-recovery.test.js`. Cover nested aliases, extra actions, substituted files, stale evidence, a changed registry with zero requests, operator withdrawals, interrupted deployment, replacement policy and caller-specific previews including the 100-action limit. From a built checkout, run `npm run test:ui` to exercise desktop and narrow-screen proposal review. The [German walkthrough](aktivierung.md) compares destinations and secret references without needing real credentials.
+
 ## Runtime 1.19.0
 
 From the [portable runtime](../START.md) run `node qualification/install-blueprint.mjs` with Git and Node.js 24. Expect six behavior cases for three ports, two provider grants, no execution at the recipient, and rejection of swapped mappings, incomplete evidence and a wrong approval. The test host's SQLite replay is a separate write test. Each duplicate must leave one record.

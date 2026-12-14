@@ -16,15 +16,15 @@ The [trial](../qualification/intake.mjs) starts with one trusted namespace. It i
 
 ## Make a workspace to keep
 
-Use the portable runtime or a checkout with dependencies installed. Run the following from the OrgKit root. Keep operator files in a separate writable directory. The examples below use a sibling directory called `receiver`. Create it first. Save the following as `../receiver/indexes.json` if using the local sample from an extracted `orgkit-runtime-1.19.0` directory. Adjust only the paths for a differently named installation.
+Use the portable runtime or a checkout with dependencies installed. Run the following from the OrgKit root. Keep operator files in a separate writable directory. The examples below use a sibling directory called `receiver`. Create it first. Save the following as `../receiver/indexes.json` if using the local sample from an extracted `orgkit-runtime-1.20.0` directory. Adjust only the paths for a differently named installation.
 
 ```json
 {
   "apiVersion": "orgkit/indexes-v1",
   "indexes": {
-    "community": { "file": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/operations/listing.json" },
-    "standards": { "file": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/inventory/listing.json" },
-    "integrations": { "file": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/readers/listing.json" }
+    "community": { "file": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/operations/listing.json" },
+    "standards": { "file": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/inventory/listing.json" },
+    "integrations": { "file": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/readers/listing.json" }
   }
 }
 ```
@@ -43,7 +43,7 @@ Save this starting point as `../receiver/sources.json`. These [sample fingerprin
   "publishers": {
     "operations": {
       "fingerprint": "e7b049539b909f7e324fa965e9856093717f150f32b0813c8d57f66acd184998",
-      "location": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/operations"
+      "location": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/operations"
     }
   }
 }
@@ -63,15 +63,15 @@ After checking the two additional publishers, replace `../receiver/sources.json`
   "publishers": {
     "operations": {
       "fingerprint": "e7b049539b909f7e324fa965e9856093717f150f32b0813c8d57f66acd184998",
-      "location": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/operations"
+      "location": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/operations"
     },
     "inventory": {
       "fingerprint": "2b00a9683e1421cfe8957d639f68d89f6e012e0b1e1ee9f1f1f62c8fd94b3cb1",
-      "location": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/inventory"
+      "location": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/inventory"
     },
     "readers": {
       "fingerprint": "6a4aab3dd5ed0f92052d4fa73d0696f40488b431a100f5d610c3070e0c827add",
-      "location": "../orgkit-runtime-1.19.0/examples/public-catalog/sample/readers"
+      "location": "../orgkit-runtime-1.20.0/examples/public-catalog/sample/readers"
     }
   },
   "adapters": {

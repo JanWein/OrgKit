@@ -27,9 +27,11 @@ Starte mit einem frisch übernommenen Katalog ohne Provider-Freigaben. Wähle ge
 - **`--checks checks.json`** verlangt signierte Verhaltensnachweise für jeden bereitgestellten Port jeder konkreten Komponentenversion. Verwendest du dieselbe Version mehrfach, genügt pro Port ein Nachweis.
 - **`--without-evidence`** verzichtet ausdrücklich auf diese Verhaltensnachweise. Signaturen, Paketversionen und Adapterdateien werden weiterhin geprüft. Nutze diesen Weg nur nach bewusster Entscheidung. Bei fehlgeschlagenen Prüfungen gibt es keinen automatischen Wechsel.
 
+Nach der Installation kannst du [Ziele, Zugangsdaten und Aktionsrechte prüfen](aktivierung.md), bevor du dem Hub eine Betriebs-Policy zuweist.
+
 ## Lokale Installation ohne Verhaltensnachweise
 
-Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.19.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
+Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.20.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
 
 ### 1. Dateien zur Prüfung ablegen
 

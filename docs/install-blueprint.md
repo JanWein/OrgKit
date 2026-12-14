@@ -82,6 +82,8 @@ Confirmation recomputes the review, checks the staged files, checks current publ
 
 ## Decide what may run
 
+Continue with [activation review](activation.md) to compare a proposed policy with the approved installation, inspect every exposed action and bind a Hub project to that decision.
+
 The new policy authorizes the reviewed adapter for the listed component digests and incoming contracts. Selecting it for deployment permits lifecycle execution. Actions start empty. There are no provider credentials, worker addresses, destinations or automatic workflow permissions. A write workflow must still fail planning until an operator grants the necessary actions. Use a separate policy for these decisions. Inspect native code and restrict execution to an appropriate environment.
 
 For a test harness with the required sources and explicitly granted read-only actions, use [installed evidence verification](behavior.md#releases-v1) to recompute the test case locks. The installation report itself always has `executionPinsChecked: false`. Review the actual plan and any configured destinations before approving deployment. Repeat installation from the original grant-free catalog for upgrades, after a withdrawal or after a signing key changes. Keep the prior installation for any approved rollback.

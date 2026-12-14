@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path'
 import semver from 'semver'
 import { fingerprint, publicFingerprint } from './publisher.js'
 import { loadPolicy } from './baseline.js'
+import { projectPolicy } from './activation-pin.js'
 import {
   checkedDocument,
   ensure,
@@ -193,17 +194,20 @@ async function retrieve(base, source, file) {
 
 // An exact lock limits the required sources and blobs. Cache entries are
 // untrusted, including on a second read. Check signatures against today's policy.
-export async function openCatalog(policyPath, lock, cacheDir) {
+export async function openCatalog(policyPath, lock, cacheDir, activation) {
   const base = dirname(resolve(policyPath))
-  const policy = await loadPolicy(policyPath)
+  const policy = await projectPolicy(policyPath, activation)
   return readCatalog(base, policy, lock, cacheDir)
 }
 
 // Installation starts from a recipient-owned policy. Parse it once, before
 // contacting a registry, and keep that same trust snapshot for every proof.
-export async function installationCatalog(policyPath) {
+export async function installationCatalog(policyPath, offline = false) {
   const policy = await loadPolicy(policyPath, checkedDocument)
   ensure(!Object.keys(policy.providers).length, 'Use an installation policy with no provider grants')
+  if (offline)
+    for (const { location } of Object.values(policy.sources))
+      ensure(!/^[a-z][a-z0-9+.-]*:\/\//i.test(location), 'Use a local catalog for activation review')
   return readCatalog(dirname(resolve(policyPath)), policy)
 }
 

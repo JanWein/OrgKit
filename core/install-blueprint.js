@@ -3,7 +3,7 @@ import { basename, dirname, resolve } from 'node:path'
 import { loadPolicy, separateBaseline } from './baseline.js'
 import { updateGraph } from './closure.js'
 import { installChecks, readMappings } from './install-checks.js'
-import { checkedDocument, digest, ensure, MAX_BYTES, pretty, sha } from './io.js'
+import { checkedDocument, digest, ensure, MAX_BYTES, pretty, regularBytes, sha } from './io.js'
 import { adapterFiles, releaseBindings } from './release-bindings.js'
 import { fingerprint, installationCatalog, publisherKeys } from './registry.js'
 import { validateManifest, validatePolicy } from './schema.js'
@@ -115,7 +115,7 @@ async function verifyDirectory(destination, providers, catalog) {
   )
 }
 
-export async function installBlueprint(options) {
+async function installationReview(options, offline) {
   const { root, policy: file, releases, checks, withoutEvidence = false, review } = options
   ensure(
     [root, file, releases, options.destination].every((path) => typeof path === 'string' && path.trim()),
@@ -135,7 +135,7 @@ export async function installBlueprint(options) {
   const draft = validateManifest(await checkedDocument(root, 'Installation blueprint'))
   ensure(draft.kind === 'Blueprint', 'Choose a Blueprint to install')
   const mapping = await readMappings(releases)
-  const catalog = await installationCatalog(file)
+  const catalog = await installationCatalog(file, offline)
   const graph = updateGraph(catalog, draft)
   const bindings = releaseBindings(catalog, graph.selections, graph.resources, mapping, false)
   const proof = withoutEvidence
@@ -184,18 +184,40 @@ export async function installBlueprint(options) {
     'Installation report exceeds 2 MiB',
   )
   const result = { ...summary, review: digest(summary) }
-  if (review === undefined) {
-    await verifyTrust(file, catalog, policy, proof.checks)
+  return { result, catalog, graph, bytes, policy }
+}
+
+async function confirm({ result, catalog, policy }, options) {
+  const { review, policy: file } = options
+  ensure(review === result.review, 'Blueprint installation review changed')
+  const output = resolve(catalog.base, 'policy-install-' + review.slice(0, 12) + '.json')
+  await separateBaseline([output])
+  await verifyDirectory(result.destination, result.providers, catalog)
+  await verifyTrust(file, catalog, policy, result.checks)
+  return output
+}
+
+export async function verifyInstalled(options) {
+  const prepared = await installationReview(options, true)
+  const output = await confirm(prepared, options)
+  const expected = Buffer.from(prepared.bytes)
+  const bytes = await regularBytes(output, expected.length, 'Installed policy changed')
+  ensure(bytes.equals(expected), 'Installed policy changed')
+  return prepared
+}
+
+export async function installBlueprint(options) {
+  const prepared = await installationReview(options, false)
+  const { catalog, result, policy, bytes } = prepared
+  const { providers, destination } = result
+  if (options.review === undefined) {
+    await verifyTrust(options.policy, catalog, policy, result.checks)
     await mkdir(destination, { mode: 0o700 })
     for (const { directory, adapter } of providers)
       await stageFiles(directory, catalog.packages.get(adapter).manifest)
     return result
   }
-  ensure(review === result.review, 'Blueprint installation review changed')
-  const output = resolve(catalog.base, 'policy-install-' + review.slice(0, 12) + '.json')
-  await separateBaseline([output])
-  await verifyDirectory(destination, providers, catalog)
-  await verifyTrust(file, catalog, policy, proof.checks)
+  const output = await confirm(prepared, options)
   await writeFile(output, bytes, { flag: 'wx', mode: 0o600 })
   return { ...result, output }
 }

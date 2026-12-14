@@ -24,6 +24,7 @@ import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
 import { TransferReview } from './transfer'
 import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
+import './activation.css'
 
 export function BlueprintDigest({ sha256 }) {
   if (!sha256) return null
@@ -32,6 +33,62 @@ export function BlueprintDigest({ sha256 }) {
       <h4>Blueprint SHA-256</h4>
       <code>{sha256}</code>
       <small>Compare this with the pinned blueprint from the designer before approval.</small>
+    </section>
+  )
+}
+
+function ActivationActions({ actions }) {
+  return (
+    <ul>
+      {actions.map(({ key, effect, direct }) => (
+        <li key={key}>
+          <code>{key}</code>
+          <span>
+            <strong className={effect}>{effect === 'write' ? 'Write' : 'Read'}</strong>
+            {effect === 'write'
+              ? direct
+                ? 'Confirmation required'
+                : 'No direct write permission'
+              : direct
+                ? 'Direct'
+                : 'No direct access'}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function ActivationReview({ review }) {
+  if (!Array.isArray(review?.actions)) return null
+  const { actions, truncated } = review
+  const visible = 6
+  return (
+    <section className="activation-review" aria-label="Activation review">
+      <h4>
+        <KeyRound aria-hidden="true" />
+        Activation at planning
+      </h4>
+      <p>
+        The plan matched the project’s activation settings. The Hub checks them again before deployment.
+      </p>
+      {actions.length ? (
+        <>
+          <ActivationActions actions={actions.slice(0, visible)} />
+          {actions.length > visible && (
+            <details>
+              <summary>Show more actions ({actions.length - visible})</summary>
+              <ActivationActions actions={actions.slice(visible)} />
+            </details>
+          )}
+          <small>
+            Actions visible to your role may include aliases. Delivery approvals are separate.
+          </small>
+        </>
+      ) : (
+        !truncated && <p>No actions were visible to your role.</p>
+      )}
+      {truncated && <strong>Some actions are omitted from this preview.</strong>}
     </section>
   )
 }
@@ -581,6 +638,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 <BlueprintDigest sha256={detail.blueprintSha256} />
                 <RecoveryReview plan={detail} />
                 <DeliveryImpact plan={detail} proposal={tab === 'proposals'} />
+                <ActivationReview review={detail.activationReview} />
                 {recovering && needsProposal && (
                   <p>
                     Submit the recovery for operator approval. This will leave the deployment paused.

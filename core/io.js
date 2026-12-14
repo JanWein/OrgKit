@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { constants, createReadStream } from 'node:fs'
+import { lstat, mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -32,9 +32,45 @@ export function parse(bytes, label = 'JSON') {
   }
 }
 export const read = async (file) => parse(await readFile(file), file)
+// A policy approved for activation must be a regular file with one name.
+// The operator must also protect its parent directories.
+export async function regularBytes(path, limit, changed) {
+  const original = await lstat(path, { bigint: true })
+  ensure(original.isFile() && original.nlink === 1n && original.size <= BigInt(limit), changed)
+  function unchanged(current) {
+    ensure(
+      original.dev === current.dev &&
+        original.ino === current.ino &&
+        original.nlink === current.nlink &&
+        original.size === current.size &&
+        original.ctimeNs === current.ctimeNs &&
+        original.mtimeNs === current.mtimeNs,
+      changed,
+    )
+  }
+  const file = await open(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  )
+  let bytes
+  try {
+    unchanged(await file.stat({ bigint: true }))
+    bytes = await buffer(file.createReadStream({ autoClose: false, end: Number(original.size) }))
+    ensure(BigInt(bytes.length) === original.size, changed)
+    unchanged(await file.stat({ bigint: true }))
+  } finally {
+    await file.close()
+  }
+  unchanged(await lstat(path, { bigint: true }))
+  return bytes
+}
+
 export async function checkedDocument(file, label = 'JSON') {
   // The end offset is inclusive. Read at most one byte past the limit.
   const bytes = await buffer(createReadStream(file, { end: MAX_BYTES }))
+  return checkedJSON(bytes, label)
+}
+export function checkedJSON(bytes, label = 'JSON') {
   ensure(bytes.length <= MAX_BYTES, 'Message too large')
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   const data = parse(text, label)

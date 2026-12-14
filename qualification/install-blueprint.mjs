@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The recipient verifies the installation without executing it. Only the
-// optional --operate trial activates a separate, provisioned Hub policy.
+// The recipient verifies the installation without executing it. The optional
+// Hub trials use a separate policy and start with a planner's proposal.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
@@ -13,12 +13,25 @@ import { parseArgs } from 'node:util'
 import { operateProject } from './installation-hub.mjs'
 
 const { values, positionals } = parseArgs({
-  options: { operate: { type: 'boolean' } },
+  options: { operate: { type: 'boolean' }, studio: { type: 'boolean' } },
   allowPositionals: true,
 })
-assert(positionals.length <= 1, 'Usage: node qualification/install-blueprint.mjs [runtime] [--operate]')
+assert(
+  positionals.length <= 1 && !(values.operate && values.studio),
+  'Usage: node qualification/install-blueprint.mjs [runtime] [--operate | --studio]',
+)
 const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('..', import.meta.url)))
-const operate = !!values.operate
+const studio = values.studio ? new AbortController() : undefined
+if (studio) {
+  assert(existsSync(join(runtime, 'dist/index.html')), 'Use a runtime with a built Studio')
+  const stop = () => studio.abort()
+  process.once('SIGINT', stop)
+  process.once('SIGTERM', stop)
+  process.stdin.once('data', stop)
+  process.stdin.once('end', stop)
+  process.stdin.resume()
+}
+const operate = !!(values.operate || studio)
 const revision = operate ? 'head' : 'revision'
 const home = await mkdtemp(join(tmpdir(), 'orgkit installation-'))
 const env = {
@@ -49,6 +62,7 @@ const harness = 'catalog/draft.json'
 const releases = 'catalog/bindings.json'
 
 function command(executable, args, options = {}) {
+  studio?.signal.throwIfAborted()
   const result = spawnSync(executable, args, {
     cwd: home,
     env,
@@ -343,7 +357,7 @@ async function stage(expected, checks) {
       assert.equal(grant[key], undefined)
   }
   assert.deepEqual((await read(policy)).providers, {})
-  return approved.output
+  return approved
 }
 
 // Grant only the reads in the two suites. The local checkout is supplied to
@@ -483,40 +497,62 @@ try {
   await mkdir(path('proofs'))
   const commit = await checkout()
   const expected = await receive()
-  const testHost = await withReads(await stage(expected), true)
+  const testHost = await withReads((await stage(expected)).output, true)
   const checks = await attest(testHost)
   await replay(testHost, commit)
   await refusals()
-  const output = await stage(expected, checks)
+  const { output, review, destination } = await stage(expected, checks)
   await verifyInstallation(output, checks)
   const deployment = operate
-    ? await operateProject({ runtime, home, env, read, save, output, commit, cli })
+    ? await operateProject({
+        installation: {
+          review,
+          output,
+          destination,
+          policy,
+          releases,
+          checks: 'proofs/checks.json',
+          root: 'project.json',
+        },
+        runtime,
+        home,
+        env,
+        read,
+        save,
+        commit,
+        cli,
+        signal: studio?.signal,
+      })
     : undefined
   assert.deepEqual((await read(policy)).providers, {})
-  console.log(
-    JSON.stringify(
-      {
-        passed: true,
-        source: 'local Git',
-        components: 3,
-        providers: 2,
-        checkedPorts: checks.map((c) => c.port),
-        cases: 6,
-        tickets: 1,
-        notices: 1,
-        duplicateDeliveriesSuppressed: 2,
-        swappedAdaptersRejected: true,
-        missingCheckRejected: true,
-        wrongReviewRejected: true,
-        executionPinsChecked: true,
-        recipientExecuted: operate,
-        deployment,
-      },
-      null,
-      2,
-    ),
-  )
+  if (!studio)
+    console.log(
+      JSON.stringify(
+        {
+          passed: true,
+          source: 'local Git',
+          components: 3,
+          providers: 2,
+          checkedPorts: checks.map((c) => c.port),
+          cases: 6,
+          tickets: 1,
+          notices: 1,
+          duplicateDeliveriesSuppressed: 2,
+          swappedAdaptersRejected: true,
+          missingCheckRejected: true,
+          wrongReviewRejected: true,
+          executionPinsChecked: true,
+          recipientExecuted: operate,
+          deployment,
+        },
+        null,
+        2,
+      ),
+    )
+} catch (error) {
+  if (!studio?.signal.aborted || error !== studio.signal.reason) throw error
 } finally {
+  if (studio) process.stdin.pause()
   assert.equal(dirname(home), resolve(tmpdir()))
   await rm(home, { recursive: true, force: true, maxRetries: 5 })
 }

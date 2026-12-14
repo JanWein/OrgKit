@@ -1,8 +1,6 @@
-import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { bounded } from './http.js'
-import { ensure } from './io.js'
+import { ensure, regularBytes } from './io.js'
 import { adapterFiles } from './release-bindings.js'
 
 const changed = 'Staged adapter files changed'
@@ -54,26 +52,6 @@ function unchanged(original, current) {
   )
 }
 
-async function checkFile(path, bytes) {
-  const original = await lstat(path, { bigint: true })
-  ensure(original.isFile() && original.nlink === 1n && original.size === BigInt(bytes.length), changed)
-  const file = await open(
-    path,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-  )
-  try {
-    unchanged(original, await file.stat({ bigint: true }))
-    const actual = await bounded(
-      file.createReadStream({ autoClose: false, end: bytes.length }),
-      bytes.length,
-    )
-    ensure(actual.equals(bytes), changed)
-  } finally {
-    await file.close()
-  }
-  unchanged(original, await lstat(path, { bigint: true }))
-}
-
 async function check(directory, tree) {
   const original = await lstat(directory, { bigint: true })
   ensure(original.isDirectory() && !original.isSymbolicLink(), changed)
@@ -85,7 +63,7 @@ async function check(directory, tree) {
   for (const { name, children, bytes } of tree.values()) {
     const path = join(directory, name)
     if (children) await check(path, children)
-    else await checkFile(path, bytes)
+    else ensure((await regularBytes(path, bytes.length, changed)).equals(bytes), changed)
   }
   unchanged(original, await lstat(directory, { bigint: true }))
 }

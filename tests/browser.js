@@ -21,6 +21,7 @@ import { browserUpdates } from './browser-updates.js'
 import { browserPinnedUpdate } from './browser-pinned-update.js'
 import { browserDestinations } from './browser-destinations.js'
 import { browserDeliveryImpact } from './browser-delivery-impact.js'
+import { browserActivation } from './browser-activation.js'
 import { portfolioPage } from './browser-portfolio.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
@@ -669,6 +670,7 @@ try {
   }
   await browserDestinations(resolve(base, 'destinations'), page, click, shots)
   await browserDeliveryImpact(resolve(base, 'impact'), page, click, shots)
+  await browserActivation(page, click, shots)
   await browserDesign(resolve(base, 'design'), page, click, shots)
   await browserIntake(resolve(base, 'intake'), page, click, shots)
   await browserUpdates(resolve(base, 'updates'), page, click, shots)
