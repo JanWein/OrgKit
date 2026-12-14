@@ -1,0 +1,101 @@
+{
+  "apiVersion": "orgkit/v1",
+  "packages": [
+    {
+      "name": "organisations/engineering-git-channel-log",
+      "version": "1.0.0",
+      "sha256": "143ff210f0c61811d56b94bd427d4a12fd5fbf4edb29327a9d9ec3b97d9bb5cc",
+      "signature": "YyC7HX9S9qq74IIoy9RGtPxSQqd9hbU2yjcOljWk03LoOSg4UY59m1DUjzF/8HD3B2ownEBWL1vOqaicLHTXBg=="
+    },
+    {
+      "name": "organisations/engineering-git-matrix",
+      "version": "1.0.0",
+      "sha256": "b2c1c7bcb95008e98afbf5b54e5ce7e2029783f304d55ab554a5691421626f84",
+      "signature": "ILTe0kCqWEedh+FQRzFKO4DUwZOBiSp0WUAxhG8LrnKRHrrnudhOTbEhDaxCS8suHHn15G8G7GFqnfk+b7giDw=="
+    },
+    {
+      "name": "organisations/engineering-git-cursor-channel-log",
+      "version": "1.0.0",
+      "sha256": "f0b0d82c01e2f4abaade026faaf917ecb1fcd31ff2835c0ca6fba90e6cc1c458",
+      "signature": "u2EXX/6kBZdaIZ/TqyMxM+25pQkrNw2QxHqBAdQElnLfDG+kP3YHZCgan20yFRj3amXG2o3kP0fntkYUW3YqBA=="
+    },
+    {
+      "name": "organisations/engineering-git-cursor-matrix",
+      "version": "1.0.0",
+      "sha256": "d91726657d4bf5857be066d86767f6f60fd8813eccf7f7afcedeae599193073c",
+      "signature": "SNWxvPlZeXPDpKCmXfTZ9ivq6F37/MJy/7BHIJr6QTkupDQuNJmEXwcuHH8LBWqqtiATQd7c3nc+0Cufw6i3Dg=="
+    },
+    {
+      "name": "organisations/engineering-gitea-channel-log",
+      "version": "1.0.0",
+      "sha256": "1b6591259ad8c9510b6e5d5333d141ec4ff5b53df726727ad255411d5b596e99",
+      "signature": "MhY/5X3/cLYnOQIuo7JE41mQz2NkBAyvR2RJXYDDK3NCfDWNU2XcQvIMyMrxcJ1vY0VpMcM2qa8HD/HVXgULCQ=="
+    },
+    {
+      "name": "organisations/engineering-gitea-matrix",
+      "version": "1.0.0",
+      "sha256": "9083c8b43fd660884484000c85f086059ea0137299cdae4e88cff182be8620f6",
+      "signature": "aMLtlLdIK4jmgTwVUVKbNiXc4cMoqh0Qwf6KAVANGAFG++SoIrU7IPn+dctVZojVAh14QFPRyiC3v5XfPWANDw=="
+    },
+    {
+      "name": "organisations/engineering-gitea-ci-channel-log",
+      "version": "1.0.0",
+      "sha256": "0324cef72bcdc8c09271594d8f3379f16f5d9854591cece379353d609325b7ea",
+      "signature": "dHFGFeocUezEQpimB1kq8mgnmWc46VOiS+gTzELdIYrmaOJHfPZZseg4B19UCOR6TmwtcvsmPDJTaiLfXbdrAg=="
+    },
+    {
+      "name": "organisations/engineering-gitea-ci-matrix",
+      "version": "1.0.0",
+      "sha256": "02cef98ec494603a7a09d5caf83900153e4b62ae0c828c5d3b846bb158d0dabf",
+      "signature": "8VadPph9PCJ5DKjYjJ4eHIHfyeo2v816zHsKpYWU58vN1DVb8JNzLWx37QkWfQoAqDHNsHC6HIa/ZSCFshDMDw=="
+    },
+    {
+      "name": "organisations/project-git-channel-log",
+      "version": "1.0.0",
+      "sha256": "e49483be6c6c08791e4d7c8678e505e8fb2392d86f297390bc1c7629f01417a0",
+      "signature": "J3YCacjdzOxzx1CM+EjyCmIWY+P1dZzIWSh0XSZLwm6wVPF+3VnTjAXYt1sZhnGVz8ioM5dT6gyp92UhnesOBg=="
+    },
+    {
+      "name": "organisations/project-git-matrix",
+      "version": "1.0.0",
+      "sha256": "7ba6d56c01dd26fc906401119d1fae5458aae0dd83390e1a390211838971c46b",
+      "signature": "FQ/wYkCI3qj5vBs7LUEj4ve1GnmwMZiWfmrNHMmzOP8aOY/8A1qA9WY6uD7HychXbUr73cvuoJwLLcYI5/sECA=="
+    },
+    {
+      "name": "organisations/project-git-cursor-channel-log",
+      "version": "1.0.0",
+      "sha256": "e053734f63148b58d0d4c61fdfe64ed70c4745dbdecae32493debe914e71bd2c",
+      "signature": "6pr1nvqrZYrXpuEQJfXjd7mUg6xjLcgXeAUAAo8207Yeg5pRnOMsv7Hq4TgmUSLJe2rlYESsvUfHw5N/qfpECg=="
+    },
+    {
+      "name": "organisations/project-git-cursor-matrix",
+      "version": "1.0.0",
+      "sha256": "8338edb94a2fe7e61569c44af4ad6b354247bc7d364e20df636a80d8434bd5d7",
+      "signature": "oTqpnzzG9+xRntV9AIs3zYJpPxtukLyI6SK4ZmGF+oRLWG0hV47+LVhTpBEOsROszZZrnBTjIszfYhBVDwLCDw=="
+    },
+    {
+      "name": "organisations/project-gitea-channel-log",
+      "version": "1.0.0",
+      "sha256": "167ecd3c5a261f17113624da4b315c97e3b813b38c5c8aff55b45eb6daf9c2db",
+      "signature": "GXRFy1W0h2drq/NRv4AVcuw21aCmwXrYtsmxCbr5sYrgqON5MNQh33kC0PqClnWnmXDWHCBX9j6OHYb5qgg1Aw=="
+    },
+    {
+      "name": "organisations/project-gitea-matrix",
+      "version": "1.0.0",
+      "sha256": "51294f7b96b4794f22ac13748065fbd5c188914ef298ca78c52d1b63b2805a89",
+      "signature": "ax7VFaxgQFKT1+/v8vwq00oxeAXUpBydweGPeHxJNQ0lrTA5XXCMfukhkpfMQOEvWDuqG/t7YDCcHkAezDN8Ag=="
+    },
+    {
+      "name": "organisations/project-gitea-ci-channel-log",
+      "version": "1.0.0",
+      "sha256": "17d55c7b32689e466099aad9c673e83b31322e03b39879397c225aa8c947b343",
+      "signature": "oSjcqozBHOijnd/Ey3RM3vKa2QzMXZW9rysYOlDEQqHglLsOnUhm+YJWkYlvOMn2x6Ulh5F4G+PjIMDAkP55DA=="
+    },
+    {
+      "name": "organisations/project-gitea-ci-matrix",
+      "version": "1.0.0",
+      "sha256": "28eb4edd48217a211b24e35c2025897931f55857b7dad117eadf8273309a904b",
+      "signature": "1E9aCUlEZiL9kY9Zjaq7SGlsHR/LaRfSeGeVML9tnh+0/ILz6+UWrs5saRGeaMjJnRR4ILHFtqhR/OOc65N4Bg=="
+    }
+  ]
+}

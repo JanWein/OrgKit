@@ -1,0 +1,102 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "organisations/project-gitea-ci-channel-log",
+  "version": "1.0.0",
+  "title": "organisations/project-gitea-ci-channel-log",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Project code",
+        "description": "Start with an ASCII letter or digit. Then use letters, digits, periods, underscores or hyphens.",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "imported": {
+      "use": "departments/project-gitea-ci-channel-log@1.0.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0",
+    "result": "forge/commit-status@1.0.0"
+  },
+  "exports": {
+    "head": "imported.head",
+    "queue": "imported.queue",
+    "channel": "imported.channel",
+    "result": "imported.result"
+  },
+  "metadata": {
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/revision@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/commit-status@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "4cc875e06a456b0c9c1ca52552d3cc4e846c684c870c12eed4025151d2fc73e3",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "departments/project-gitea-ci-channel-log@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "1827d22c4ffbd823a6ae1c917d59f5e91f421f64037defcadd0568b99eb884dd",
+          "signer": "351af40e04a8b0b22e12fcd19eadaaf0c479a5ca349ea98b0538f8f143ecf266"
+        },
+        "forge/project-gitea-ci-channel-log@1.1.0": {
+          "version": "1.1.0",
+          "sha256": "525f658939385789c0815a97284483be81936e61c41d1bb907244d61d7e51b20",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea-status@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "08924d25b227af8c35dcebcdd6f0621cc66f611a096a079ae032129479123153",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "d2c007a4761582bfca04926af1410219a28708f735ed214164983f5590b356d0",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel-log@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea-issues@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  }
+}

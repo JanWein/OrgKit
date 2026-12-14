@@ -257,6 +257,8 @@ jobs:
         run: ORGKIT_EVIDENCE_PYTHON="$(command -v python)" npm run exchange -- exchange.json
       - name: Check signed catalog pagination, updates and offline locks
         run: node qualification/catalog/verify.mjs
+      - name: Import a reusable IT organisation and verify the transfer in Python
+        run: node qualification/project-directory.mjs --python
       - run: python -B examples/interop/test_verify.py
       - run: python -B examples/interop/test_evidence.py
       - run: python -B examples/interop/test_transfer.py

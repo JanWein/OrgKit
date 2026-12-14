@@ -1,6 +1,6 @@
 # Mehrere Gitea-Projekte mit eigenen Matrix-Räumen betreiben
 
-[English](project-destinations.md) · OrgKit 1.30.0
+[English](project-destinations.md) · OrgKit 1.31.0
 
 Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team hat ein Gitea-Repository mit eigener Ticketverwaltung, eine verbindliche CI-Prüfung und einen Matrix-Raum. Bei erfolgreicher Prüfung bittet OrgKit um die Freigabe für ein echtes Ticket. Sobald Gitea das Ticket bestätigt hat, entscheidest du gesondert über die Nachricht im Raum. Beginne mit privaten Testprojekten.
 
@@ -8,11 +8,13 @@ Die [Einrichtung für ein einzelnes Projekt](projects.md#connect-an-existing-rep
 
 Für die Aufnahme weiterer Teams in zwei Stufen kannst du [beide Versionen getrennt veröffentlichen und übernehmen](portfolio-uebergabe.md). Der Herausgeber braucht nur Team-IDs und Projektcodes. Der empfangende Betrieb richtet Repositorys, CI-Regeln und Räume selbst ein.
 
+[Eine signierte Organisation einrichten](../examples/project-directory/START-DE.md) verwendet dasselbe private Verbindungsformat für getrennt veröffentlichte Vorlagen. Beachte den eigenen Einrichtungsbefehl und die zusätzlichen Ebenen im Ressourcenpfad.
+
 ## Dateien für den Betrieb vorbereiten
 
-**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.30.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
+**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.31.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
 
-**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.30.0.
+**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.31.0.
 
 ```sh
 npm ci --ignore-scripts

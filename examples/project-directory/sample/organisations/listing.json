@@ -1,0 +1,227 @@
+{
+  "data": {
+    "apiVersion": "orgkit/listing-v1",
+    "namespace": "organisations",
+    "owner": "OrgKit sample organisation",
+    "license": "MIT",
+    "source": "https://github.com/JanWein/OrgKit",
+    "location": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/organisations",
+    "expires": "2030-01-01T00:00:00.000Z",
+    "packages": [
+      {
+        "name": "organisations/engineering-git-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/engineering-git-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "143ff210f0c61811d56b94bd427d4a12fd5fbf4edb29327a9d9ec3b97d9bb5cc"
+      },
+      {
+        "name": "organisations/engineering-git-matrix",
+        "version": "1.0.0",
+        "title": "organisations/engineering-git-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "b2c1c7bcb95008e98afbf5b54e5ce7e2029783f304d55ab554a5691421626f84"
+      },
+      {
+        "name": "organisations/engineering-git-cursor-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/engineering-git-cursor-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "f0b0d82c01e2f4abaade026faaf917ecb1fcd31ff2835c0ca6fba90e6cc1c458"
+      },
+      {
+        "name": "organisations/engineering-git-cursor-matrix",
+        "version": "1.0.0",
+        "title": "organisations/engineering-git-cursor-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "d91726657d4bf5857be066d86767f6f60fd8813eccf7f7afcedeae599193073c"
+      },
+      {
+        "name": "organisations/engineering-gitea-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/engineering-gitea-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "1b6591259ad8c9510b6e5d5333d141ec4ff5b53df726727ad255411d5b596e99"
+      },
+      {
+        "name": "organisations/engineering-gitea-matrix",
+        "version": "1.0.0",
+        "title": "organisations/engineering-gitea-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "9083c8b43fd660884484000c85f086059ea0137299cdae4e88cff182be8620f6"
+      },
+      {
+        "name": "organisations/engineering-gitea-ci-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/engineering-gitea-ci-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "0324cef72bcdc8c09271594d8f3379f16f5d9854591cece379353d609325b7ea"
+      },
+      {
+        "name": "organisations/engineering-gitea-ci-matrix",
+        "version": "1.0.0",
+        "title": "organisations/engineering-gitea-ci-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "02cef98ec494603a7a09d5caf83900153e4b62ae0c828c5d3b846bb158d0dabf"
+      },
+      {
+        "name": "organisations/project-git-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/project-git-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "e49483be6c6c08791e4d7c8678e505e8fb2392d86f297390bc1c7629f01417a0"
+      },
+      {
+        "name": "organisations/project-git-matrix",
+        "version": "1.0.0",
+        "title": "organisations/project-git-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "7ba6d56c01dd26fc906401119d1fae5458aae0dd83390e1a390211838971c46b"
+      },
+      {
+        "name": "organisations/project-git-cursor-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/project-git-cursor-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "e053734f63148b58d0d4c61fdfe64ed70c4745dbdecae32493debe914e71bd2c"
+      },
+      {
+        "name": "organisations/project-git-cursor-matrix",
+        "version": "1.0.0",
+        "title": "organisations/project-git-cursor-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "8338edb94a2fe7e61569c44af4ad6b354247bc7d364e20df636a80d8434bd5d7"
+      },
+      {
+        "name": "organisations/project-gitea-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/project-gitea-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "167ecd3c5a261f17113624da4b315c97e3b813b38c5c8aff55b45eb6daf9c2db"
+      },
+      {
+        "name": "organisations/project-gitea-matrix",
+        "version": "1.0.0",
+        "title": "organisations/project-gitea-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "51294f7b96b4794f22ac13748065fbd5c188914ef298ca78c52d1b63b2805a89"
+      },
+      {
+        "name": "organisations/project-gitea-ci-channel-log",
+        "version": "1.0.0",
+        "title": "organisations/project-gitea-ci-channel-log",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "17d55c7b32689e466099aad9c673e83b31322e03b39879397c225aa8c947b343"
+      },
+      {
+        "name": "organisations/project-gitea-ci-matrix",
+        "version": "1.0.0",
+        "title": "organisations/project-gitea-ci-matrix",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "28eb4edd48217a211b24e35c2025897931f55857b7dad117eadf8273309a904b"
+      }
+    ]
+  },
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA5HL32pwGd829+aGNU24aBLjvbi/IIY8AwyYxRduHvFk=\n-----END PUBLIC KEY-----\n",
+  "signature": "4xZ+hayu3c1FgRlDVGdPLENEWqKtU2R8BVxsYSVyLFi00QgzH6AG717YBO1DnDDQHsITscVUAambgFqJHChADw=="
+}

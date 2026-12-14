@@ -8,15 +8,37 @@ const source = (name) => readFile(new URL(name, import.meta.url))
 
 // Portfolio Audit 1.2 independently verifies the exact portfolio entry point.
 // Use its reviewed delivery implementation without changing any portfolio bytes.
-// Only fixed module imports vary. The operator's choices are always JSON data.
+// The operator's choices are always JSON data. Adapt only a reviewed source.
+function reviewedWriter(bytes) {
+  ensure(
+    sha(bytes) === 'cf384b6879dcdc1f786896d6d6662b34697f88c2b2e1a63a5cb8ba4b75a20879',
+    'Review the checked issue writer before building a worker',
+  )
+  return bytes.toString('utf8')
+}
+
+// Keep the portfolio's check of the complete rule map, exact request ID,
+// project and destination. The only policy difference is the tracker path.
+export function organisationWriter(bytes) {
+  const portfolio = reviewedWriter(bytes)
+  const tracker = String.raw`/^projects\/([a-z][a-z0-9-]{0,47})\/desk\/tracker$/`
+  ensure(portfolio.includes(tracker), 'Expected the reviewed portfolio tracker rule')
+  return Buffer.from(
+    portfolio
+      .replace(
+        '// Portfolio-only entry point.',
+        "import { organisationTracker } from './status/organisation-rule.mjs'\n// Organisation entry point.",
+      )
+      .replace(tracker, 'organisationTracker'),
+  )
+}
+
 function singleWriter(bytes) {
-  const portfolio = bytes.toString('utf8')
+  const portfolio = reviewedWriter(bytes)
   const start = portfolio.indexOf('function writerRule(')
   const end = portfolio.indexOf("const file = 'project.sqlite'")
   ensure(
-    sha(bytes) === 'cf384b6879dcdc1f786896d6d6662b34697f88c2b2e1a63a5cb8ba4b75a20879' &&
-      start > 0 &&
-      end > start,
+    start > 0 && end > start,
     'Review the checked issue writer before building a single-project worker',
   )
   const header = portfolio

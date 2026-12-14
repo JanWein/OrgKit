@@ -1,0 +1,65 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "forge/desk-gitea-issues-channel-log",
+  "version": "1.1.0",
+  "title": "Review desk",
+  "description": "Reuse an issue tracker and project channel with any compatible revision source.",
+  "icon": "layers",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "nodes": {
+    "tracker": {
+      "use": "forge/gitea-issues@1.0.0",
+      "bindings": {
+        "head": "$parent.head"
+      }
+    },
+    "team": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "queue": "tracker.queue",
+    "channel": "team.channel"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Departments",
+      "IT projects"
+    ],
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea-issues@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel-log@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  }
+}

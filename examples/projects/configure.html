@@ -357,6 +357,23 @@
       .next pre {
         margin: 10px 0;
       }
+      .reuse {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+        gap: 24px;
+      }
+      .reuse code {
+        display: block;
+        overflow-wrap: anywhere;
+        margin-top: 12px;
+      }
+      .reuse label {
+        margin-top: 16px;
+      }
+      .reuse pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
       #approval {
         border-top: 1px solid #4f7772;
         padding-top: 13px;
@@ -372,7 +389,8 @@
         display: none !important;
       }
       @media (max-width: 820px) {
-        .grid {
+        .grid,
+        .reuse {
           grid-template-columns: 1fr;
         }
         .intro {
@@ -467,6 +485,7 @@
     <header>
       <div class="line logo"><i class="mark"></i> OrgKit</div>
       <nav>
+        <a href="#reuse" data-de="Katalog">Catalog</a>
         <a href="../../docs/projects.md" data-de="Projekte">Projects</a>
         <a href="../../docs/commit-status.md" data-de="CI-Prüfung">CI checks</a>
         <a href="../../docs/git-nachlauf.md" lang="de">Git-Nachlauf</a>
@@ -481,7 +500,7 @@
     </header>
     <main>
       <section class="intro">
-        <div class="cap" data-de="OrgKit 1.30.0 · Projekt einrichten">OrgKit 1.30.0 · Project setup</div>
+        <div class="cap" data-de="OrgKit 1.31.0 · Projekt einrichten">OrgKit 1.31.0 · Project setup</div>
         <h1 data-de="Vom Commit zur Teamnachricht">From commit to team notice</h1>
         <p
           data-de="Wähle die Bausteine für dein Projekt. Die Vorschau zeigt beide Freigaben. Dein Browser erstellt die Verbindungsdatei lokal."
@@ -684,6 +703,47 @@ node bin/orgkit.js team ../stack</pre>
         </ol>
         <p class="note" id="warning"></p>
       </section>
+      <section id="reuse" class="panel next reuse">
+        <div>
+          <div class="cap" data-de="Signierter Beispielkatalog">Signed sample catalog</div>
+          <h2 data-de="Einen Blueprint übernehmen">Reuse a blueprint</h2>
+          <p
+            data-de="Die Auswahl oben bestimmt die Vorlage. Für einen Entwurf brauchst du weder Verbindungsdatei noch Zugangsdaten."
+          >
+            Your choices above select the template. You can design without a connection file or
+            credentials.
+          </p>
+          <label for="layer" data-de="Ebene wählen">Choose a layer</label>
+          <select id="layer">
+            <option value="desk" data-de="Team · Tickets und Kanal">Team · tickets and channel</option>
+            <option value="forge" data-de="Projekt">Project</option>
+            <option value="departments" data-de="IT-Bereich">IT department</option>
+            <option value="organisations" selected data-de="Organisation">Organisation</option>
+          </select>
+          <code id="selectedRelease" aria-live="polite"></code>
+          <small id="layerHint"></small>
+        </div>
+        <div>
+          <b data-de="Eigenen Entwurf anlegen und prüfen">Create and check your draft</b>
+          <p
+            data-de="Starte im Laufzeitordner. Der Ordner rollout muss neu sein. Die Prüfung führt keine Adapter aus."
+          >
+            Start in the runtime directory. Use a new rollout folder. The check runs no adapters.
+          </p>
+          <pre id="starter"></pre>
+          <pre id="design"></pre>
+          <p
+            class="note"
+            data-de="Die Testschlüssel stammen aus einer Umgebung. Prüfe für eigene Veröffentlichungen jeden Herausgeber unabhängig."
+          >
+            The sample keys share one administrator. For your own releases, verify each publisher
+            independently.
+          </p>
+          <a href="../project-directory/README.md" data-de="Katalog, Studio und Betrieb"
+            >Catalog, Studio and operations</a
+          >
+        </div>
+      </section>
     </main>
     <footer>
       <span data-de="Lokale Einrichtung · Keine Übertragung durch diese Seite"
@@ -811,7 +871,36 @@ node bin/orgkit.js team ../stack</pre>
         )
         put('title', nested ? 'Engineering' : t('Project', 'Projekt'))
         put('count', (ci ? '4' : '3') + t(' components', ' Komponenten'))
-        put('name', 'forge/' + layout + '-' + (ci ? 'gitea-ci' : repo) + '-' + channel + '@1.0.0')
+        const variant = layout + '-' + (ci ? 'gitea-ci' : repo) + '-' + channel
+        const deskName = !hosted && !matrix ? 'triage' : 'desk-' + tracker + '-' + channel
+        put('name', 'forge/' + variant + '@1.0.0')
+        const layer = val('layer')
+        const part = layer === 'desk'
+        const selected = part
+          ? 'forge/' + deskName + '@1.1.0'
+          : layer + '/' + variant + (layer === 'forge' ? '@1.1.0' : '@1.0.0')
+        put('selectedRelease', selected)
+        put(
+          'layerHint',
+          part
+            ? t(
+                'This desk needs a Git revision from its parent.',
+                'Dieser Desk braucht die Git-Revision aus der übergeordneten Vorlage.',
+              )
+            : t('The recipient supplies the project code.', 'Der Empfänger legt den Projektcode fest.'),
+        )
+        const policy = ' --policy examples/project-directory/sample/policy.json'
+        put(
+          'starter',
+          'node bin/orgkit.js starter blueprint agency/rollout ../rollout' +
+            policy +
+            ' --from ' +
+            selected,
+        )
+        put(
+          'design',
+          'node bin/orgkit.js design ../rollout/blueprint.json' + (part ? ' --part' : '') + policy,
+        )
         put(
           'gitlabel',
           hosted
@@ -828,10 +917,7 @@ node bin/orgkit.js team ../stack</pre>
             : t('Approve the issue', 'Ticket einzeln freigeben'),
         )
         el('desk').className = nested ? 'wrap' : 'flat'
-        put(
-          'deskpin',
-          (!hosted && !matrix ? 'forge/triage' : 'forge/desk-' + tracker + '-' + channel) + '@1.0.0',
-        )
+        put('deskpin', 'forge/' + deskName + '@1.0.0')
         put('ticket', hosted ? 'Gitea Issues' : t('Local issues · SQLite', 'Lokale Tickets · SQLite'))
         put('ticketpin', 'forge/' + tracker + '@1.0.0')
         put(
@@ -996,6 +1082,7 @@ node bin/orgkit.js team ../stack</pre>
       }
 
       el('language').addEventListener('change', language)
+      el('layer').addEventListener('change', refresh)
       el('setup').addEventListener('input', refresh)
       el('setup').addEventListener('submit', (event) => event.preventDefault())
       el('download').addEventListener('click', () => {

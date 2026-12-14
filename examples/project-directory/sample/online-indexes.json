@@ -1,0 +1,14 @@
+{
+  "apiVersion": "orgkit/indexes-v1",
+  "indexes": {
+    "forge": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/forge/listing.json"
+    },
+    "departments": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/departments/listing.json"
+    },
+    "organisations": {
+      "url": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/organisations/listing.json"
+    }
+  }
+}

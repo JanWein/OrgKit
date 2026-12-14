@@ -1,0 +1,467 @@
+{
+  "data": {
+    "apiVersion": "orgkit/listing-v1",
+    "namespace": "forge",
+    "owner": "OrgKit sample team",
+    "license": "MIT",
+    "source": "https://github.com/JanWein/OrgKit",
+    "location": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/forge",
+    "expires": "2030-01-01T00:00:00.000Z",
+    "packages": [
+      {
+        "name": "forge/revision",
+        "version": "1.0.0",
+        "title": "Git revision",
+        "offers": [],
+        "requires": [],
+        "kind": "Capability",
+        "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+        "description": "Latest observed head of the selected repository. Commit messages and author identities stay in Git."
+      },
+      {
+        "name": "forge/queue",
+        "version": "1.0.0",
+        "title": "Project issues",
+        "offers": [],
+        "requires": [],
+        "kind": "Capability",
+        "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+        "description": "Open one review issue for an approved Git revision and report confirmed creations."
+      },
+      {
+        "name": "forge/channel",
+        "version": "1.0.0",
+        "title": "Team channel",
+        "offers": [],
+        "requires": [],
+        "kind": "Capability",
+        "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+        "description": "Post a reviewed issue notice and keep a delivery receipt."
+      },
+      {
+        "name": "forge/git",
+        "version": "1.0.0",
+        "title": "Git checkout",
+        "offers": [
+          "forge/revision@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Component",
+        "sha256": "b4a597d3149a967c836f2d0043e613d1eb9d27ae2639c4a2e51563299eebf943",
+        "description": "Read HEAD of the local test repository or a trusted working copy."
+      },
+      {
+        "name": "forge/gitea",
+        "version": "1.0.0",
+        "title": "Gitea commits",
+        "offers": [
+          "forge/revision@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Component",
+        "sha256": "d2c007a4761582bfca04926af1410219a28708f735ed214164983f5590b356d0",
+        "description": "Read the head of the default branch via the Gitea API."
+      },
+      {
+        "name": "forge/gitea-issues",
+        "version": "1.0.0",
+        "title": "Gitea issues",
+        "offers": [
+          "forge/queue@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Component",
+        "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+        "description": "Open reviewed issues on Gitea and verify creation by reading them back."
+      },
+      {
+        "name": "forge/tickets",
+        "version": "1.0.0",
+        "title": "Issue tracker",
+        "offers": [
+          "forge/queue@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Component",
+        "sha256": "e6a35744b54003d13842ea7c26e0fce776e94630eb6a1987d0e35b748d03f7d4",
+        "description": "Create reviewed tickets in a project-specific SQLite database."
+      },
+      {
+        "name": "forge/channel-log",
+        "version": "1.0.0",
+        "title": "Team log",
+        "offers": [
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/queue@1.0.0"
+        ],
+        "kind": "Component",
+        "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+        "description": "Record issue notices in a local channel without network access."
+      },
+      {
+        "name": "forge/matrix",
+        "version": "1.0.0",
+        "title": "Matrix room",
+        "offers": [
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/queue@1.0.0"
+        ],
+        "kind": "Component",
+        "sha256": "7c4d5b62d52bde79491cb152269fab1bf8a86c9320a64c0cf710adfe27143189",
+        "description": "Send reviewed text notices to a pinned, unencrypted Matrix room."
+      },
+      {
+        "name": "forge/git-cursor",
+        "version": "1.0.0",
+        "title": "Ordered Git revisions",
+        "offers": [
+          "forge/revision@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Component",
+        "sha256": "b409b2e200649f4514fb3f56d66aa4a30fec95d3d1a934be35d0af489e2cacd0",
+        "description": "Start at the current Git commit and follow one first-parent commit per reconciliation. Requires a local checkout and a durable source checkpoint."
+      },
+      {
+        "name": "forge/commit-status",
+        "version": "1.0.0",
+        "title": "Commit check",
+        "offers": [],
+        "requires": [],
+        "kind": "Capability",
+        "sha256": "4cc875e06a456b0c9c1ca52552d3cc4e846c684c870c12eed4025151d2fc73e3",
+        "description": "Last observed check for a Git revision. Context and creator identify the expected check. Only a verified success emits a pass."
+      },
+      {
+        "name": "forge/gitea-status",
+        "version": "1.0.0",
+        "title": "Gitea commit check",
+        "offers": [
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Component",
+        "sha256": "08924d25b227af8c35dcebcdd6f0621cc66f611a096a079ae032129479123153",
+        "description": "Read a commit status from the selected repository. Require the exact context and account configured by the operator."
+      },
+      {
+        "name": "forge/project-adapter",
+        "version": "1.0.0",
+        "title": "project-adapter",
+        "offers": [],
+        "requires": [],
+        "kind": "Adapter",
+        "sha256": "2fd3b4c7da82be33bf8bb6a1ec096a6649c5fcadebe24dde9c2142d3a8b691ca"
+      },
+      {
+        "name": "forge/cursor-adapter",
+        "version": "1.0.1",
+        "title": "cursor-adapter",
+        "offers": [],
+        "requires": [],
+        "kind": "Adapter",
+        "sha256": "70c380532a74562f2624831299755de5aa5cb90278874e0c7b75f88fad2495ba"
+      },
+      {
+        "name": "forge/triage",
+        "version": "1.1.0",
+        "title": "Review desk",
+        "offers": [
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Blueprint",
+        "sha256": "4da4eeb65ec15d3744cabe2b22b98d9e5179ba5fd2a96d7fc88da1d418c546d2",
+        "description": "Reuse an issue tracker and project channel with any compatible revision source."
+      },
+      {
+        "name": "forge/desk-tickets-matrix",
+        "version": "1.1.0",
+        "title": "Review desk",
+        "offers": [
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Blueprint",
+        "sha256": "b341aa3d8c7b865afb152f413940797d69b5d54258b2beccfaec61e8640ffc51",
+        "description": "Reuse an issue tracker and project channel with any compatible revision source."
+      },
+      {
+        "name": "forge/desk-gitea-issues-channel-log",
+        "version": "1.1.0",
+        "title": "Review desk",
+        "offers": [
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Blueprint",
+        "sha256": "e55f6db03e9b922ba0612d1a01f55df8a0ecca8e8696570ce64fe1cb1c4e363e",
+        "description": "Reuse an issue tracker and project channel with any compatible revision source."
+      },
+      {
+        "name": "forge/desk-gitea-issues-matrix",
+        "version": "1.1.0",
+        "title": "Review desk",
+        "offers": [
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [
+          "forge/revision@1.0.0"
+        ],
+        "kind": "Blueprint",
+        "sha256": "a8d96ec3c7c3b610ceeda95819db7bcfb9e2d9dd31d5adf426deff7513c47838",
+        "description": "Reuse an issue tracker and project channel with any compatible revision source."
+      },
+      {
+        "name": "forge/engineering-git-channel-log",
+        "version": "1.1.0",
+        "title": "Engineering",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "fa6336446ad21a30fdecb6dbf6b28a199ed147d4695215aa328cb3e814e8d5ad",
+        "description": "Connect a Git repository with a reusable issue and communication desk."
+      },
+      {
+        "name": "forge/engineering-git-matrix",
+        "version": "1.1.0",
+        "title": "Engineering",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "1ebde70afd692d72e26c1e07bd3fa90419b8198d0f355a7a9b9cdcf56977419e",
+        "description": "Connect a Git repository with a reusable issue and communication desk."
+      },
+      {
+        "name": "forge/engineering-git-cursor-channel-log",
+        "version": "1.1.0",
+        "title": "Ordered Git reviews",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "3eab90357322a80b26e590f57d839249c0ff24ffcb726efb537f427dc3e27ba0",
+        "description": "Review the initial commit, then one first-parent commit at a time."
+      },
+      {
+        "name": "forge/engineering-git-cursor-matrix",
+        "version": "1.1.0",
+        "title": "Ordered Git reviews",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "32764bcaeef78a48970801fa8fdf6658604f9990c51895d9daf74f0ee3312c94",
+        "description": "Review the initial commit, then one first-parent commit at a time."
+      },
+      {
+        "name": "forge/engineering-gitea-channel-log",
+        "version": "1.1.0",
+        "title": "Engineering",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "1be56a26a08b5fcdcf4eccc9a8f5d31df5dc9ab5ff8b588c82e0affe903da7db",
+        "description": "Connect a Git repository with a reusable issue and communication desk."
+      },
+      {
+        "name": "forge/engineering-gitea-matrix",
+        "version": "1.1.0",
+        "title": "Engineering",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "81a17a10e4d8459c09ffa7a2d398509e90f5be4f8818cfb9e3727365f5ca07f1",
+        "description": "Connect a Git repository with a reusable issue and communication desk."
+      },
+      {
+        "name": "forge/engineering-gitea-ci-channel-log",
+        "version": "1.1.0",
+        "title": "Project delivery after CI",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "5c239b5b0d8dd7563a96fb2b68bb61675fa928a06199f1940cbab38d302e4aad",
+        "description": "Check the observed commit before requesting a ticket and team notice."
+      },
+      {
+        "name": "forge/engineering-gitea-ci-matrix",
+        "version": "1.1.0",
+        "title": "Project delivery after CI",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "b03617e6088eb743a314f84416a8edb6f27d407652da6635ef2809ce5c56167f",
+        "description": "Check the observed commit before requesting a ticket and team notice."
+      },
+      {
+        "name": "forge/project-git-channel-log",
+        "version": "1.1.0",
+        "title": "Project delivery",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "a43b6839a04173edac82d726de56d3eb78898d1f8128b492c3cc7fdcd0140017",
+        "description": "Review a Git commit, create a ticket and approve a notice for the team."
+      },
+      {
+        "name": "forge/project-git-matrix",
+        "version": "1.1.0",
+        "title": "Project delivery",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "51d540cd09a63d52348c8562147ba4b28c43c3c4c367f2ce59d82667361d4877",
+        "description": "Review a Git commit, create a ticket and approve a notice for the team."
+      },
+      {
+        "name": "forge/project-git-cursor-channel-log",
+        "version": "1.1.0",
+        "title": "Ordered Git reviews",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "47c557776523cb5ab476d220b6587e6e9bd02c07cf4bdd8fae9436f20c15cc10",
+        "description": "Review the initial commit, then one first-parent commit at a time."
+      },
+      {
+        "name": "forge/project-git-cursor-matrix",
+        "version": "1.1.0",
+        "title": "Ordered Git reviews",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "94e177eff183db4fd3429528384761d4af490a21a0a651971be094aa9c099e93",
+        "description": "Review the initial commit, then one first-parent commit at a time."
+      },
+      {
+        "name": "forge/project-gitea-channel-log",
+        "version": "1.1.0",
+        "title": "Project delivery",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "bdf3d3066e48a41150ab3110e46196513b968d523942ec0d68e290dbaa216295",
+        "description": "Review a Git commit, create a ticket and approve a notice for the team."
+      },
+      {
+        "name": "forge/project-gitea-matrix",
+        "version": "1.1.0",
+        "title": "Project delivery",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "b28421bafc1f0d6f2d314594903456672d2e2376169d4ebb31e8aabcdbca604a",
+        "description": "Review a Git commit, create a ticket and approve a notice for the team."
+      },
+      {
+        "name": "forge/project-gitea-ci-channel-log",
+        "version": "1.1.0",
+        "title": "Project delivery after CI",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "525f658939385789c0815a97284483be81936e61c41d1bb907244d61d7e51b20",
+        "description": "Check the observed commit before requesting a ticket and team notice."
+      },
+      {
+        "name": "forge/project-gitea-ci-matrix",
+        "version": "1.1.0",
+        "title": "Project delivery after CI",
+        "offers": [
+          "forge/revision@1.0.0",
+          "forge/queue@1.0.0",
+          "forge/channel@1.0.0",
+          "forge/commit-status@1.0.0"
+        ],
+        "requires": [],
+        "kind": "Blueprint",
+        "sha256": "d3f5b647f59260ef365bbd778742d996fff37ce573474d30d6a9d598fa58c75e",
+        "description": "Check the observed commit before requesting a ticket and team notice."
+      }
+    ]
+  },
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA9vDBVbFeRkj7V0cuxMwi3lu4meYymUyuRtMnDDf6JpE=\n-----END PUBLIC KEY-----\n",
+  "signature": "Jd4UqRIMJWq6Vi8RFfUX/9XhOxhtR1ZCFn+7RRWd0Wscvp12wMQqSAuvINb0YGSa4LHznU/zhj0Srsrlcp+uBg=="
+}

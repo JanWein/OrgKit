@@ -40,6 +40,10 @@ function audit(command, args, refuse = false) {
 }
 
 async function trial() {
+  const nested = process.argv[3] === '--organisation'
+  assert.equal(process.argv.length, nested ? 4 : 3)
+  const account = nested ? 'orgkitdept' : 'orgkit'
+  const path = ({ id }) => 'projects/' + id + (nested ? '/imported/imported' : '')
   const dir = resolve(process.argv[2])
   const file = resolve(dir, 'portfolio.json')
   const { teams } = await read(file)
@@ -52,7 +56,7 @@ async function trial() {
   )
   for (const { id, gitea, commitStatus, matrix } of teams) {
     assert.equal(new URL(gitea.url).origin, 'http://127.0.0.1:' + new URL(gitea.url).port)
-    assert.equal(new URL(gitea.url).pathname, '/api/v1/repos/orgkit' + id + '/' + id + '/')
+    assert.equal(new URL(gitea.url).pathname, '/api/v1/repos/' + account + id + '/' + id + '/')
     assert.match(
       matrix.url,
       /^http:\/\/127\.0\.0\.1:\d+\/_matrix\/client\/v3\/rooms\/%21[\w.-]+(?:%3Alocalhost)?\/$/,
@@ -60,22 +64,30 @@ async function trial() {
     assert.equal(gitea.credentialFile, id + '-gitea.secret')
     assert.equal(matrix.credentialFile, id + '-matrix.secret')
     assert.deepEqual(commitStatus, {
-      creator: 'orgkit' + id,
+      creator: account + id,
       context: 'orgkit/verify',
       credentialFile: id + '-ci.secret',
     })
   }
-  phase = 'issuer'
-  const { archive, sha256, publisher, source } = await portfolioRelease(
-    resolve(dir, 'issuer'),
-    teams.map(({ id, project }) => ({ id, project })),
-  )
-  const transfer = { archive, sha256, publisher, publicKey: source.publicKey }
   const installation = resolve(dir, 'recipient')
-  phase = 'adoption'
-  const { api, close, apply, whileStopped } = await launchOffice(installation, file, (base, settings) =>
-    projectPortfolio(base, settings, 4344, transfer),
-  )
+  async function install(base, settings) {
+    if (nested) {
+      phase = 'activate the signed organisation'
+      const { activate } = await import('../examples/project-directory/activate.mjs')
+      return activate(base, settings, 4344)
+    }
+    phase = 'issuer'
+    const { archive, sha256, publisher, source } = await portfolioRelease(
+      resolve(dir, 'issuer'),
+      teams.map(({ id, project }) => ({ id, project })),
+    )
+    phase = 'adoption'
+    const transfer = { archive, sha256, publisher, publicKey: source.publicKey }
+    const stack = await projectPortfolio(base, settings, 4344, transfer)
+    assert.deepEqual(await readFile(resolve(base, 'Outbox/blueprint.json')), await readFile(archive))
+    return stack
+  }
+  const { api, close, apply, whileStopped } = await launchOffice(installation, file, install)
   const policyFile = resolve(installation, 'policy.json')
   // Only the external controller changes Gitea. Each signal follows a committed status.
   const controller = createInterface({ input: process.stdin, terminal: false })
@@ -85,29 +97,25 @@ async function trial() {
     assert.deepEqual(await signals.next(), { value: reply, done: false })
   }
   try {
-    assert.deepEqual(
-      await readFile(resolve(installation, 'Outbox/blueprint.json')),
-      await readFile(archive),
-    )
     const project = 'portfolio'
     const owner = api('operator', project),
       planner = api('planner', project),
       agent = api('agent', project)
     const get = async (team, port, action = 'recent') =>
-      (await agent('invoke', { id: 'projects/' + team.id, port, action, input: {} })).output
+      (await agent('invoke', { id: path(team), port, action, input: {} })).output
     const [first, second] = teams
     phase = 'deployment preview'
     const { root, dualControl } = await planner('workspace')
     assert(dualControl)
-    assert.equal(root.nodes.projects.use, 'forge/live-portfolio@1.0.0')
+    if (!nested) assert.equal(root.nodes.projects.use, 'forge/live-portfolio@1.0.0')
     const plan = await planner('plan', { root, propose: true })
     const [proposal] = await owner('proposals')
     assert.deepEqual(proposal.changes, plan.changes)
     assert.equal(plan.changes.length, 8)
-    for (const { id, gitea, matrix } of teams) {
-      for (const path of ['repo', 'check', 'desk/tracker', 'desk/team']) {
-        const step = plan.changes.find((c) => c.id === 'projects/' + id + '/' + path)
-        assert.equal(step.destination, path === 'desk/team' ? matrix.url : gitea.url)
+    for (const team of teams) {
+      for (const leaf of ['repo', 'check', 'desk/tracker', 'desk/team']) {
+        const step = plan.changes.find((c) => c.id === path(team) + '/' + leaf)
+        assert.equal(step.destination, leaf === 'desk/team' ? team.matrix.url : team.gitea.url)
       }
     }
     assert.doesNotMatch(JSON.stringify(proposal), /\.secret|secretFiles|TOKEN|credentialFile/)
@@ -116,9 +124,14 @@ async function trial() {
     const review = resolve(dir, 'review.json')
     const receipt = resolve(dir, 'receipt.json')
     const access = resolve(dir, 'access.json')
-    await write(proposed, proposal)
-    const prepared = audit('prepare', [proposed, resolve(dir, 'targets.json'), review])
-    assert.equal(sha(await readFile(review)), prepared.sha256)
+    // Portfolio Audit 1.2 binds the original resource paths and worker programs.
+    // The nested exercise checks actual issue and event IDs with service observers.
+    let prepared
+    if (!nested) {
+      await write(proposed, proposal)
+      prepared = audit('prepare', [proposed, resolve(dir, 'targets.json'), review])
+      assert.equal(sha(await readFile(review)), prepared.sha256)
+    }
     await assert.rejects(planner('apply', { review: plan.review }))
     phase = 'deployment'
     const result = await owner('apply', { review: plan.review })
@@ -144,7 +157,6 @@ async function trial() {
       for (const port of ['queue', 'channel']) assert.deepEqual(await get(team, port), [])
     }
     assert.notEqual(commits.billing, commits.stock)
-    const path = (team) => 'projects/' + team.id
     async function deliver(team) {
       const prefix = path(team),
         commit = commits[team.id]
@@ -191,6 +203,13 @@ async function trial() {
               attempted: 0,
             },
           ])
+          if (nested) {
+            assert.equal(proposal.protectDeliveries, true)
+            await assert.rejects(
+              owner('apply', { review: retirement.review, confirm: project }),
+              /Resolve or reject outstanding deliveries/,
+            )
+          }
         }
         await owner('decide', approved)
         if (retirement) {
@@ -271,6 +290,25 @@ async function trial() {
     const status = await owner('status')
     assert.equal(status.length, 8)
     assert(status.every((r) => r.healthy))
+    if (nested) {
+      phase = 'verify nested deliveries after restart'
+      await whileStopped(async () => {})
+      assert.deepEqual(await owner('deliveries'), jobs)
+      const records = {}
+      for (const team of teams) {
+        const commit = commits[team.id]
+        const job = jobs.find((entry) => entry.name === path(team) + '/review')
+        assert.deepEqual(await get(team, 'queue'), [{ project: team.project, commit, number: 1 }])
+        const notices = await get(team, 'channel')
+        assert.equal(notices.length, 1)
+        assert.match(notices[0].reference, /^\$/)
+        records[team.id] = { id: job.id, reference: notices[0].reference }
+      }
+      phase = 'disconnect nested organisation'
+      assert.equal((await apply(project)).removed.length, 8)
+      await write(resolve(dir, 'organisation-receipts.json'), records)
+      return
+    }
     const args = [installation, review, prepared.sha256]
     const captured = await whileStopped(async () => {
       phase = 'reject changed worker code'

@@ -11,8 +11,9 @@ import { validateManifest, validatePolicy } from '../../core/schema.js'
 import { treeDigest } from '../../core/artifacts.js'
 import { initialTeams, portfolioConfig } from './portfolio-config.mjs'
 import { portfolioOutbox, portfolioRelease } from './portfolio-release.mjs'
+import { organisationWriter } from './status/bundle.mjs'
+import { organisationProject } from './status/organisation-rule.mjs'
 
-const prefix = (id) => 'projects/' + id
 const providers = [
   ['gitea', 'repo', 'revision', 'current'],
   ['gitea-status', 'check', 'commit-status', 'current'],
@@ -20,20 +21,20 @@ const providers = [
   ['matrix', 'desk/team', 'channel', 'recent', 'post'],
 ]
 
-async function adapters(base, teams) {
+async function adapters(base, teams, nested) {
   const local = resolve(base, 'worker')
   await mkdir(local, { mode: 0o700 })
   const checks = {},
     issues = {}
   for (const {
-    id,
+    path,
     project,
     gitea,
     commitStatus: { context, creator },
   } of teams) {
     const rule = { context, creator }
-    checks[prefix(id) + '/check'] = rule
-    issues[prefix(id) + '/desk/tracker'] = { ...rule, project, destination: gitea.url }
+    checks[path + '/check'] = rule
+    issues[path + '/desk/tracker'] = { ...rule, project, destination: gitea.url }
   }
   await write(resolve(local, 'check/rule.json'), { rules: checks })
   await write(resolve(local, 'issues/rule.json'), { rules: issues })
@@ -52,7 +53,13 @@ async function adapters(base, teams) {
   const monitor = await source('./status/provider.mjs')
   await copy(await source('../../sdk/provider.mjs'), 'issues/sdk.mjs')
   await copy(monitor, 'issues/status/provider.mjs')
-  const writer = await copy(await source('./checked-issues.mjs'), 'issues/checked-issues.mjs')
+  const portfolio = await source('./checked-issues.mjs')
+  if (nested)
+    await copy(await source('./status/organisation-rule.mjs'), 'issues/status/organisation-rule.mjs')
+  const writer = await copy(
+    nested ? organisationWriter(portfolio) : portfolio,
+    'issues/checked-issues.mjs',
+  )
   const reader = await copy(project, 'projects.mjs')
   return {
     gitea: reader,
@@ -62,13 +69,13 @@ async function adapters(base, teams) {
   }
 }
 
-function bind(teams, slug, path) {
+function bind(teams, slug, leaf) {
   const connections = {}
-  for (const { id, gitea, commitStatus, matrix } of teams) {
+  for (const { path, gitea, commitStatus, matrix } of teams) {
     // The Git and status readers never get the issue writer's token.
     const chat = slug === 'matrix'
     const account = chat ? matrix : slug === 'gitea-issues' ? gitea : commitStatus
-    connections[prefix(id) + '/' + path] = {
+    connections[path + '/' + leaf] = {
       package: 'forge/' + slug,
       destination: chat ? matrix.url : gitea.url,
       secretFiles: { TOKEN: account.credentialFile },
@@ -77,18 +84,28 @@ function bind(teams, slug, path) {
   return connections
 }
 
-async function policies({ base, port }, source, teams) {
-  const programs = await adapters(base, teams)
-  const worker = { sources: { forge: source }, providers: {} }
-  const hub = {
+async function policies({ base, port }, sources, teams, nested) {
+  const programs = await adapters(base, teams, nested)
+  // The Hub resolves all blueprints. The worker needs only the components
+  // and contracts from forge, even when other publishers own their parents.
+  const source = sources.forge
+  const worker = {
     sources: {
       forge: {
         ...source,
-        location: 'http://127.0.0.1:' + (port + 2) + '/forge',
-        tokenEnv: 'ORGKIT_READER',
+        location: resolve(base, source.location),
+        publicKey: resolve(base, source.publicKey),
       },
     },
     providers: {},
+  }
+  const hub = { sources: {}, providers: {} }
+  for (const [name, publisher] of Object.entries(sources)) {
+    hub.sources[name] = {
+      ...publisher,
+      location: 'http://127.0.0.1:' + (port + 2) + '/' + name,
+      tokenEnv: 'ORGKIT_READER',
+    }
   }
   for (const [slug, path, contract, get, send] of providers) {
     const name = 'forge/' + slug
@@ -129,8 +146,7 @@ function workspace(teams, port) {
   const reads = [],
     actions = [],
     routes = {}
-  for (const { id } of teams) {
-    const path = prefix(id)
+  for (const { path } of teams) {
     const issue = path + '/desk.queue.open',
       post = path + '/desk.channel.post'
     routes[path + '/check.result.passed->' + issue] = 'review'
@@ -174,6 +190,60 @@ function workspace(teams, port) {
   }
 }
 
+async function configure(stack, sources, teams, root, nested) {
+  const { base, port } = stack
+  const path = (name) => resolve(base, name)
+  // Resolve the complete path once for all credentials, CI rules and routes.
+  const selected = teams.map((team) => ({
+    ...team,
+    path: nested ? organisationProject(team.id) : 'projects/' + team.id,
+  }))
+  const namespaces = {}
+  for (const [name, { publicKey }] of Object.entries(sources))
+    namespaces[name] = { publicKey, readTokenEnv: 'ORGKIT_READER' }
+  await policies(stack, sources, selected, nested)
+  await write(path('registry.json'), {
+    apiVersion: 'orgkit/registry-v1',
+    port: port + 2,
+    storage: dirname(sources.forge.location),
+    namespaces,
+  })
+  await write(path('worker.json'), {
+    apiVersion: 'orgkit/worker-v1',
+    port: port + 1,
+    storage: 'workloads',
+    clients: { portfolio: { tokenEnv: 'ORGKIT_WORKER', policy: 'worker/policy.json' } },
+  })
+  const hub = workspace(selected, port)
+  if (nested) hub.projects.portfolio.protectDeliveries = true
+  await write(path('company.json'), root)
+  await write(path('hub.json'), hub)
+  await write(path('stores.json'), { control: 'control', workloads: 'workloads' })
+}
+
+// The recipient verifies the signed selection before any adapter is provisioned.
+// Only its private connections choose accounts and destinations.
+export async function organisationStack(dir, file, port, receive) {
+  const { teams } = await portfolioConfig(file)
+  const stack = await stackDirectory(dir, port)
+  await writeFile(resolve(stack.base, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 })
+  const { sources, root } = await receive(stack.base, teams)
+  validateManifest(root)
+  validatePolicy({ sources, providers: {} })
+  ensure(
+    sources.forge &&
+      Object.entries(sources).every(
+        ([name, source]) =>
+          resolve(stack.base, source.location) === resolve(stack.base, 'registry', name) &&
+          source.fingerprint &&
+          source.snapshot,
+      ),
+    'Expected pinned local organisation registries',
+  )
+  await configure(stack, sources, teams, root, true)
+  return { ...stack, projects: teams.length }
+}
+
 export async function projectPortfolio(directory, file, port = 4344, transfer, stages) {
   const { teams } = await portfolioConfig(file)
   if (stages) initialTeams(teams, stages.initial)
@@ -201,26 +271,11 @@ export async function projectPortfolio(directory, file, port = 4344, transfer, s
   const active = first ? company(first, targets.initial) : full
   // Both stages have been checked before any adapter configuration is written.
   await portfolioOutbox(path('Outbox'), release)
-  await policies(stack, source, teams)
-  await write(path('registry.json'), {
-    apiVersion: 'orgkit/registry-v1',
-    port: port + 2,
-    storage: dirname(source.location),
-    namespaces: { forge: { publicKey: source.publicKey, readTokenEnv: 'ORGKIT_READER' } },
-  })
-  await write(path('worker.json'), {
-    apiVersion: 'orgkit/worker-v1',
-    port: port + 1,
-    storage: 'workloads',
-    clients: { portfolio: { tokenEnv: 'ORGKIT_WORKER', policy: 'worker/policy.json' } },
-  })
+  await configure(stack, { forge: source }, teams, active, false)
   if (first) {
     await write(path('next-company.json'), full)
     await write(path('staged-targets.json'), targets)
   }
-  await write(path('company.json'), active)
-  await write(path('hub.json'), workspace(teams, port))
-  await write(path('stores.json'), { control: 'control', workloads: 'workloads' })
   return {
     ...stack,
     sha256,

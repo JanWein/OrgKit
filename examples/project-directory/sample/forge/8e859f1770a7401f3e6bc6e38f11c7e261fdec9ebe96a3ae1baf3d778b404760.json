@@ -1,0 +1,22 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/gitea-issues",
+  "version": "1.0.0",
+  "title": "Gitea issues",
+  "description": "Open reviewed issues on Gitea and verify creation by reading them back.",
+  "icon": "table",
+  "provider": "forge/gitea-issues",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Tickets",
+      "Integration"
+    ]
+  }
+}

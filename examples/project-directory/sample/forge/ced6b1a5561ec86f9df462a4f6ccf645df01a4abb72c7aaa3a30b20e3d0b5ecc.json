@@ -1,0 +1,83 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "forge/revision",
+  "version": "1.0.0",
+  "title": "Git revision",
+  "description": "Latest observed head of the selected repository. Commit messages and author identities stay in Git.",
+  "icon": "layers",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      },
+      "commit": {
+        "type": "string",
+        "minLength": 40,
+        "maxLength": 64
+      }
+    },
+    "required": [
+      "project",
+      "commit"
+    ],
+    "additionalProperties": false
+  },
+  "events": {
+    "changed": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "commit": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "project",
+        "commit"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "current": {
+      "description": "Read the last observed commit.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "project",
+          "commit"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

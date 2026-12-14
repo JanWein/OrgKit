@@ -78,6 +78,8 @@ export async function browserProjects(base, browser) {
       await writeFile(resolve(base, 'secrets', name + '.secret'), 'synthetic-' + name, { mode: 0o600 })
     const settings = resolve(base, 'connections.json')
     const seen = new Set()
+    const directory = await openCatalog(resolve('examples/project-directory/sample/policy.json'))
+    const offered = new Set()
     for (const layout of ['engineering', 'project']) {
       await select('layout', layout)
       for (const source of ['ordered', 'tip', 'gitea', 'checked']) {
@@ -108,6 +110,31 @@ export async function browserProjects(base, browser) {
             }),
           })
           const name = await page.textContent('#name')
+          for (const layer of ['desk', 'forge', 'departments', 'organisations']) {
+            await select('layer', layer)
+            const ref = await page.textContent('#selectedRelease')
+            const release = directory.packages.get(ref)?.manifest
+            assert.equal(release?.kind, 'Blueprint')
+            assert.equal(
+              await page.textContent('#starter'),
+              'node bin/orgkit.js starter blueprint agency/rollout ../rollout --policy examples/project-directory/sample/policy.json --from ' +
+                ref,
+            )
+            assert.equal((await page.textContent('#design')).includes('--part'), layer === 'desk')
+            if (layer === 'desk') {
+              assert.equal(release.requires.head, 'forge/revision@1.0.0')
+              assert.equal(ref, (await page.textContent('#deskpin')).replace('@1.0.0', '@1.1.0'))
+            } else {
+              assert.equal(
+                ref,
+                name
+                  .replace('forge/', layer + '/')
+                  .replace('@1.0.0', layer === 'forge' ? '@1.1.0' : '@1.0.0'),
+              )
+              assert.deepEqual(release.inputs.required, ['project'])
+            }
+            offered.add(ref)
+          }
           assert(!seen.has(name))
           seen.add(name)
           await write(settings, config)
@@ -127,6 +154,8 @@ export async function browserProjects(base, browser) {
       }
     }
     assert.equal(seen.size, 16)
+    assert.equal(offered.size, 52)
+    console.log('Project catalog matched 52 signed blueprints at four layers')
     assert.deepEqual(errors, [])
     console.log(
       'Offline project configurator installed 16 signed layouts from English and German inputs',

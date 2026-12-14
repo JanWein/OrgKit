@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.31.0
+
+1. Run `node --test tests/project-templates.test.js tests/project-directory.test.js tests/organisation-rule.test.js tests/project-destinations.test.js`. Require byte compatibility of 16 original project definitions and four desks, 16 exportable organisation designs, forwarding of local project codes and rejection of an approved signer that replaces a forwarding edge with a literal. Inspect the offline twelve-team case for 48 separate connections and 24 approval routes. The two-project fixture exercises failure and recovery.
+2. Run `node qualification/project-directory.mjs --python` with the [Python reader dependencies](../examples/interop/README.md). Require a selected desk, twelve signed records from three keys, an unchanged project parameter, rejection of a stale review, two approvals and zero grants. After publication repeat with `--online` against the tagged HTTPS sample. Verify the four layers in the [browser suite](../tests/browser-projects.js).
+3. Run `python3 qualification/projects.py` on a disposable container host. Look for `nestedOrganisation`, two distinct issue and room receipts from the observers, zero writes while the status has regressed, the same retry identity and successful readback after teardown. Preserve the existing single-project and staged portfolio trials.
+
+The [activation profile](decisions/0036-project-directory.md) is narrower than the [directory](../examples/project-directory/README.md). The sample keys, container services and approval simulation have common administration.
+
 ## Runtime 1.30.0
 
 1. Follow [project setup](projects.md#choose-one-project-and-keep-intermediate-revisions). Run `node --test tests/project-ordered.test.js tests/project-layout.test.js tests/project-checked.test.js tests/checked-issues.test.js tests/ci-status.test.js`. Require ordered delivery, a held checkout while a review is open, refusal of teardown with a pending review, rejection of a modified issue rule and separate ticket and notification approvals. The HTTP fixtures exercise a newer commit and a changed status between proposal and delivery.

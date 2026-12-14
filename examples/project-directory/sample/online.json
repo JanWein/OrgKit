@@ -1,0 +1,17 @@
+{
+  "apiVersion": "orgkit/intake-v1",
+  "publishers": {
+    "forge": {
+      "fingerprint": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7",
+      "location": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/forge"
+    },
+    "departments": {
+      "fingerprint": "351af40e04a8b0b22e12fcd19eadaaf0c479a5ca349ea98b0538f8f143ecf266",
+      "location": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/departments"
+    },
+    "organisations": {
+      "fingerprint": "4beb36899556275d5040a9e5cf42891c0f3b1109bfaaf13049eb7bea21e9477f",
+      "location": "https://raw.githubusercontent.com/JanWein/OrgKit/v1.31.0/examples/project-directory/sample/organisations"
+    }
+  }
+}

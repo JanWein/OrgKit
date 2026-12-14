@@ -1,0 +1,209 @@
+{
+  "apiVersion": "orgkit/v1",
+  "packages": [
+    {
+      "name": "forge/revision",
+      "version": "1.0.0",
+      "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+      "signature": "Aiz7Z22Fl/HYypdnxuQ7H3/44tyxRbqfWoQNR6vbsCpiY1CVHemNBj6FSkUlsfOLX8i4oYyVUUpKsIMY3uGAAw=="
+    },
+    {
+      "name": "forge/queue",
+      "version": "1.0.0",
+      "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+      "signature": "MokFnvCStK5q229gxdz5Z3E89+Xnuwu3z09WjeeS5SrczSO4qTCYEGnHTrnrpw0wC/1bmua76khCVNSfZNtmAg=="
+    },
+    {
+      "name": "forge/channel",
+      "version": "1.0.0",
+      "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+      "signature": "mnYAC8K3AItMx7RDVLgCBPgYpfx52MlLc6SMhMzczc5014PFbLXg7WENJQSQKMwABg3WH31iuYCehTkskqu4AQ=="
+    },
+    {
+      "name": "forge/git",
+      "version": "1.0.0",
+      "sha256": "b4a597d3149a967c836f2d0043e613d1eb9d27ae2639c4a2e51563299eebf943",
+      "signature": "VZ4VLXHXK3/dq+eJWURc60Zfyt5duhRmcSTu5ftPmVuTd43xP5RvvInRLMjwy7OSf1oCF/YpWCBp0oXWShRHDg=="
+    },
+    {
+      "name": "forge/gitea",
+      "version": "1.0.0",
+      "sha256": "d2c007a4761582bfca04926af1410219a28708f735ed214164983f5590b356d0",
+      "signature": "lDiYKYiAAtZsFUASZZRytGdI+Om9YJXTaTbaWS8DaUfZh2dTBtrpSLHzWXrTOZjVUn+8Qup97l3lrCTBSQQIAQ=="
+    },
+    {
+      "name": "forge/gitea-issues",
+      "version": "1.0.0",
+      "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+      "signature": "Y758nwl36oX8uaJVCoQmAJhm6PyrSHxaW2H4DKHzXfVjpocAPo18gROA1HHyBloOtWH6hLeh6a5hCSxYK17TDg=="
+    },
+    {
+      "name": "forge/tickets",
+      "version": "1.0.0",
+      "sha256": "e6a35744b54003d13842ea7c26e0fce776e94630eb6a1987d0e35b748d03f7d4",
+      "signature": "7pj/7Vdi1oq2go+Xd7KSRP7xBo/cpAYaGglzRibz3K0Coff7j8iSfw/S8jaQYgvfRG6X+6J5LEwLiJrowY5hBw=="
+    },
+    {
+      "name": "forge/channel-log",
+      "version": "1.0.0",
+      "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+      "signature": "lZQ1tzxnem6/mfRmzJPxgXjBNRgzA5K7oENihtwcP8jD56HQBF1sMz75119RJhNydHWdvNHjshe9/6rl/1MyBA=="
+    },
+    {
+      "name": "forge/matrix",
+      "version": "1.0.0",
+      "sha256": "7c4d5b62d52bde79491cb152269fab1bf8a86c9320a64c0cf710adfe27143189",
+      "signature": "2IpR7T5Hx6lgIcuNwnTLqQ1SZnbiVGwYQbkGvWUtdR/rE8x8vJoKZXTWsuRg+C/a0Qk7IysleZPJvt7qLPRSCA=="
+    },
+    {
+      "name": "forge/git-cursor",
+      "version": "1.0.0",
+      "sha256": "b409b2e200649f4514fb3f56d66aa4a30fec95d3d1a934be35d0af489e2cacd0",
+      "signature": "iFpGPWzffyyfp0U1nmYu241RSfD9YmFeSg05VCSy5gFj1mltNgl601m19DePTT2L6gf0hU2G5530Or3iad1AAQ=="
+    },
+    {
+      "name": "forge/commit-status",
+      "version": "1.0.0",
+      "sha256": "4cc875e06a456b0c9c1ca52552d3cc4e846c684c870c12eed4025151d2fc73e3",
+      "signature": "UEhnqNBetqT8v8vCSJ07hXmnt0lPBKqx2ugBviVFaruh6OlCeo1FKzapht4vNkz9FDHvcoTeV0jozXQ6V8nYCA=="
+    },
+    {
+      "name": "forge/gitea-status",
+      "version": "1.0.0",
+      "sha256": "08924d25b227af8c35dcebcdd6f0621cc66f611a096a079ae032129479123153",
+      "signature": "HgA/R2KZzkTXPWH/BgTbl+C4Il4DITpFovTRp34AI+InNSRup35PADFEH6S0ehl2Zx5CpsqwNlCADMHLtSrEDA=="
+    },
+    {
+      "name": "forge/project-adapter",
+      "version": "1.0.0",
+      "sha256": "2fd3b4c7da82be33bf8bb6a1ec096a6649c5fcadebe24dde9c2142d3a8b691ca",
+      "signature": "r8CCe8mUgqqQ+VyuzXBX051W0l8f2BIcsld1a+laF9gVLOnX4CZOBJKXwpGHrbWZDNQz9MSm6VynceH+z4CCDQ=="
+    },
+    {
+      "name": "forge/cursor-adapter",
+      "version": "1.0.1",
+      "sha256": "70c380532a74562f2624831299755de5aa5cb90278874e0c7b75f88fad2495ba",
+      "signature": "yC+jjBJ0vJ6BaGRQSxaSIAiVv7obcu9tcJeCfkEa8B3rp20uv4qnTPX8xrCL2M8kfnU8hY574KleGdtL5LxaBg=="
+    },
+    {
+      "name": "forge/triage",
+      "version": "1.1.0",
+      "sha256": "4da4eeb65ec15d3744cabe2b22b98d9e5179ba5fd2a96d7fc88da1d418c546d2",
+      "signature": "Z//2umxZB7HKV6NCOVpFMgU0pkejxFxgHafJG0+rhrGucg1sIdVvDivjN1p+28fXkJFeQS+/m1IKSuafAz9vBw=="
+    },
+    {
+      "name": "forge/desk-tickets-matrix",
+      "version": "1.1.0",
+      "sha256": "b341aa3d8c7b865afb152f413940797d69b5d54258b2beccfaec61e8640ffc51",
+      "signature": "ZAMJQfgi9wMJqX87b7mxRSMYTNtqEkM0TgGdd/DYWIdL40GTrohn+qMgGHCVJROG+KFDfwUfSYeso3SanrxXCA=="
+    },
+    {
+      "name": "forge/desk-gitea-issues-channel-log",
+      "version": "1.1.0",
+      "sha256": "e55f6db03e9b922ba0612d1a01f55df8a0ecca8e8696570ce64fe1cb1c4e363e",
+      "signature": "0Ic4cj9Cz28feMgw4GFlPVLWM9j+4FWZQGGBonsIJ4/UuT/h+tQmFgct7UErG/wW7eAprA7OAxrs7CDspJnWBg=="
+    },
+    {
+      "name": "forge/desk-gitea-issues-matrix",
+      "version": "1.1.0",
+      "sha256": "a8d96ec3c7c3b610ceeda95819db7bcfb9e2d9dd31d5adf426deff7513c47838",
+      "signature": "3OKS7nU0C/BSaoCwwTv/OmetVmBLrQuaNc5bUR+XP45WddgrIF/jRfXmcjGJfqp6LBpYlvScrbunatmB9wOgCA=="
+    },
+    {
+      "name": "forge/engineering-git-channel-log",
+      "version": "1.1.0",
+      "sha256": "fa6336446ad21a30fdecb6dbf6b28a199ed147d4695215aa328cb3e814e8d5ad",
+      "signature": "YdKxw95rW2yn+nO52o5gUhpVw8rjMKMEctU0HvvP5Lm0gE6H15ICoyD80pw2kvVcz2cR82cm36/wUm4VWL7ECA=="
+    },
+    {
+      "name": "forge/engineering-git-matrix",
+      "version": "1.1.0",
+      "sha256": "1ebde70afd692d72e26c1e07bd3fa90419b8198d0f355a7a9b9cdcf56977419e",
+      "signature": "kY8z7xVT85nq4dKcxAR7/wzB4AtLJbatiDll+Me0KdfZvOpJdYwHr4eYzQxE9To2RaEeB+uOYKqyhnVnxZaYCg=="
+    },
+    {
+      "name": "forge/engineering-git-cursor-channel-log",
+      "version": "1.1.0",
+      "sha256": "3eab90357322a80b26e590f57d839249c0ff24ffcb726efb537f427dc3e27ba0",
+      "signature": "nZ3U1IimvjGKpAWg6qh22NFMKpFqqdq3qIPhueohb9X8E3DEAdcGvSQaGexjoAjHCOyKIPnFa6E/JsUycvNBDw=="
+    },
+    {
+      "name": "forge/engineering-git-cursor-matrix",
+      "version": "1.1.0",
+      "sha256": "32764bcaeef78a48970801fa8fdf6658604f9990c51895d9daf74f0ee3312c94",
+      "signature": "9z5JGWPdTYxlUMPZQ3ZdOoDnxrKhsGI/XJ+OzKSZanWaOreTsyX98QHmXaILpj82BHWP/Z3ewXXlcH3Py5+2CQ=="
+    },
+    {
+      "name": "forge/engineering-gitea-channel-log",
+      "version": "1.1.0",
+      "sha256": "1be56a26a08b5fcdcf4eccc9a8f5d31df5dc9ab5ff8b588c82e0affe903da7db",
+      "signature": "oN7afzfRuvyWnjR0+LrSHbtB+fU+IrWY6eVy5sd3SOG9WRsx4PT7o1iByLVrLgvYQ+r7owxWLQk4A1eJHVjVCQ=="
+    },
+    {
+      "name": "forge/engineering-gitea-matrix",
+      "version": "1.1.0",
+      "sha256": "81a17a10e4d8459c09ffa7a2d398509e90f5be4f8818cfb9e3727365f5ca07f1",
+      "signature": "iFcW55vk2Caj4nPLBhwzrixNRqPBv/b3/HKLx0CeuFXAw5nr8FySOz7ygCoArvH4ls8bOicfApfG/WFeCv7vDw=="
+    },
+    {
+      "name": "forge/engineering-gitea-ci-channel-log",
+      "version": "1.1.0",
+      "sha256": "5c239b5b0d8dd7563a96fb2b68bb61675fa928a06199f1940cbab38d302e4aad",
+      "signature": "uCaX9O2xW0dX4X3PBXzhidmuWpOcRHdI2a7wWqzne+KBlRBvrAjJ5mG63YPEv4ejEMtHIyl//Ou/cnXGI2wmDA=="
+    },
+    {
+      "name": "forge/engineering-gitea-ci-matrix",
+      "version": "1.1.0",
+      "sha256": "b03617e6088eb743a314f84416a8edb6f27d407652da6635ef2809ce5c56167f",
+      "signature": "kTkuPFdnWkxVl7Wo20PKCSRChBLEWzbyt3Lcr4ThyS8QqrfrDE/8KLd+xLgwhK2cMQH1akpl3PJzkHwU5J6JBg=="
+    },
+    {
+      "name": "forge/project-git-channel-log",
+      "version": "1.1.0",
+      "sha256": "a43b6839a04173edac82d726de56d3eb78898d1f8128b492c3cc7fdcd0140017",
+      "signature": "SYQotEFcN5bBZdH1zcY15GFRmfSh+S4/oMZBM3tR1De+RYXj1etIVqHsJ6L00nALCetOszf6jltc+mE0vT3xAQ=="
+    },
+    {
+      "name": "forge/project-git-matrix",
+      "version": "1.1.0",
+      "sha256": "51d540cd09a63d52348c8562147ba4b28c43c3c4c367f2ce59d82667361d4877",
+      "signature": "h1EkCpiIsM/clmeUekjlQlGVn/5Ej2Uhuw2xQlXR9ak63WO+441vlq5Zfk0LaAID56/YEcEVaJuCvY8Krua+CA=="
+    },
+    {
+      "name": "forge/project-git-cursor-channel-log",
+      "version": "1.1.0",
+      "sha256": "47c557776523cb5ab476d220b6587e6e9bd02c07cf4bdd8fae9436f20c15cc10",
+      "signature": "zgQpO32Fm5kNIg3E1Mkb/K69uBqeUqSfuP/ljPNgG4v5VyfBZ/0ypnHFo/nMLyl6cnDOtKUu87vFhy+Xc1bHAw=="
+    },
+    {
+      "name": "forge/project-git-cursor-matrix",
+      "version": "1.1.0",
+      "sha256": "94e177eff183db4fd3429528384761d4af490a21a0a651971be094aa9c099e93",
+      "signature": "BH72yHE+3WkSxmUsbFp+INxhoDoi92EWzviV3PyVecC0GLQEEAAGPtiHe/qo20I1b0Z1iv+eWGKN1/GKSq4NBg=="
+    },
+    {
+      "name": "forge/project-gitea-channel-log",
+      "version": "1.1.0",
+      "sha256": "bdf3d3066e48a41150ab3110e46196513b968d523942ec0d68e290dbaa216295",
+      "signature": "BS3VUDrqACT55kEeu2npNDG0cQ+wVfpzTuzxGVE83twuo/6nL3BOstVZ5AYFALv8A9t3QYaRMjJVIjej/tCQBg=="
+    },
+    {
+      "name": "forge/project-gitea-matrix",
+      "version": "1.1.0",
+      "sha256": "b28421bafc1f0d6f2d314594903456672d2e2376169d4ebb31e8aabcdbca604a",
+      "signature": "dIkVG0EaqNPZ0Ic07pEG1XPDld1lmZBvdbWkMHgYaP8+TKK3iCHyrxJUreDNtqD9e6hBdPhITg2umcDJ7gOfCw=="
+    },
+    {
+      "name": "forge/project-gitea-ci-channel-log",
+      "version": "1.1.0",
+      "sha256": "525f658939385789c0815a97284483be81936e61c41d1bb907244d61d7e51b20",
+      "signature": "X6nqjy2oloDY4sj1kqGETKhrM+yfi1vr9QGq/pdx44TK7xraxXWP0myKTB/75ls6TNOR0Jk4+B6zheT5l/RIAA=="
+    },
+    {
+      "name": "forge/project-gitea-ci-matrix",
+      "version": "1.1.0",
+      "sha256": "d3f5b647f59260ef365bbd778742d996fff37ce573474d30d6a9d598fa58c75e",
+      "signature": "nhzOzs/SWq1KCYqLtA4fX2zBwuyq7exeLekVCTNMFTUE8oqJIaTEj49Hg1r3uDZ/MQ+vWc/vRQ0MIpx9o2L3AA=="
+    }
+  ]
+}

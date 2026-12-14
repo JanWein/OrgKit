@@ -1,0 +1,103 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "forge/channel",
+  "version": "1.0.0",
+  "title": "Team channel",
+  "description": "Post a reviewed issue notice and keep a delivery receipt.",
+  "icon": "layers",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "tickets": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "messages": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "tickets",
+      "messages"
+    ],
+    "additionalProperties": false
+  },
+  "actions": {
+    "post": {
+      "description": "Post a notice for an approved issue.",
+      "effect": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 64
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "project",
+          "commit",
+          "number",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400
+      }
+    },
+    "recent": {
+      "description": "Read the last 20 confirmed posts from this deployment.",
+      "effect": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            }
+          },
+          "required": [
+            "text",
+            "reference"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

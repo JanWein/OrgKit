@@ -1,0 +1,22 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/tickets",
+  "version": "1.0.0",
+  "title": "Issue tracker",
+  "description": "Create reviewed tickets in a project-specific SQLite database.",
+  "icon": "table",
+  "provider": "forge/tickets",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Tickets",
+      "Local tools"
+    ]
+  }
+}

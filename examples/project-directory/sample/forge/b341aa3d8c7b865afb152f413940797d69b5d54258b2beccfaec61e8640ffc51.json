@@ -1,0 +1,65 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "forge/desk-tickets-matrix",
+  "version": "1.1.0",
+  "title": "Review desk",
+  "description": "Reuse an issue tracker and project channel with any compatible revision source.",
+  "icon": "layers",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "nodes": {
+    "tracker": {
+      "use": "forge/tickets@1.0.0",
+      "bindings": {
+        "head": "$parent.head"
+      }
+    },
+    "team": {
+      "use": "forge/matrix@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "queue": "tracker.queue",
+    "channel": "team.channel"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Departments",
+      "IT projects"
+    ],
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/tickets@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "e6a35744b54003d13842ea7c26e0fce776e94630eb6a1987d0e35b748d03f7d4",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/matrix@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "7c4d5b62d52bde79491cb152269fab1bf8a86c9320a64c0cf710adfe27143189",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "forge/project-gitea-channel-log",
+  "version": "1.1.0",
+  "title": "Project delivery",
+  "description": "Review a Git commit, create a ticket and approve a notice for the team.",
+  "icon": "layers",
+  "nodes": {
+    "repo": {
+      "use": "forge/gitea@1.0.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    },
+    "tracker": {
+      "use": "forge/gitea-issues@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    },
+    "team": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "tracker.queue",
+    "channel": "team.channel"
+  },
+  "workflows": {
+    "review": {
+      "on": "repo.head.changed",
+      "invoke": "tracker.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify": {
+      "on": "tracker.queue.created",
+      "invoke": "team.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Workflows",
+      "IT projects"
+    ],
+    "orgkit.domains": {
+      "forge/revision@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "project": "schema:identifier",
+          "commit": "schema:version"
+        },
+        "@id": "urn:example:engineering:revision",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:repository-owner"
+        }
+      },
+      "forge/queue@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "opened": "urn:example:issues:opened"
+        },
+        "@id": "urn:example:engineering:issues",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:project-lead"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:engineering:revision"
+        }
+      },
+      "forge/channel@1.0.0": {
+        "@context": {
+          "schema": "https://schema.org/",
+          "prov": "http://www.w3.org/ns/prov#",
+          "messages": "urn:example:channel:messages",
+          "tickets": "urn:example:issues:opened"
+        },
+        "@id": "urn:example:engineering:channel",
+        "@type": "prov:Entity",
+        "prov:wasAttributedTo": {
+          "@id": "urn:example:roles:team-coordinator"
+        },
+        "prov:wasDerivedFrom": {
+          "@id": "urn:example:engineering:issues"
+        }
+      }
+    },
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/revision@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "d2c007a4761582bfca04926af1410219a28708f735ed214164983f5590b356d0",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel-log@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea-issues@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  },
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Project code",
+        "description": "Start with an ASCII letter or digit. Then use letters, digits, periods, underscores or hyphens.",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  }
+}

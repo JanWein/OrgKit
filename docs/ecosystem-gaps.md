@@ -314,7 +314,16 @@ The [offline configurator](../examples/projects/configure.html) selects a single
 
 The [checked project](../tests/project-checked.test.js) rechecks the default branch and the selected CI result before the first issue write. The [hosted trial](../qualification/projects.py) exercises recovery after a failed check in a nested desk under shared administration. A change can still land between the last read and the write. A prior write with an unknown outcome requires reconciliation. [Review the limits](decisions/0035-project-dispatch.md) before adopting a new worker. Existing installations retain their own policies.
 
-## Next evidence after 1.30.0 and Portfolio Audit 1.2
+## Reusable project directory in 1.31.0
+
+The 1.30.0 project roots could only be transferred in a prepared parent. They had no project parameter for an enclosing organisation. The CI issue writer required the original short paths. The [project directory](../examples/project-directory/README.md) contains separately pinned projects and desks that preserve a required project code through two more publication layers. The [catalog exercise](../qualification/project-directory.mjs) accepts a desk on its own and a complete organisation. The [receiver](../examples/project-directory/activate.mjs) checks the imported definitions and binds the recipient's local team IDs, credentials and service destinations.
+
+The [twelve-team check](../tests/organisation-rule.test.js) covers configuration and grant separation. The [two-team service trial](../qualification/projects.py) covers the specific engineering, Gitea, CI and Matrix combination. Twelve simultaneous live teams and independent administrators remain unverified. The other designs have different requirements. Their availability in a catalog does not demonstrate operation as a nested deployment.
+
+## Next evidence after 1.31.0 and Portfolio Audit 1.2
+
+Have independent publishers maintain and rotate keys for these roles. Rehearse adoption of a pinned update across all three layers with pending work. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
+
 
 The ordered reader follows a local checkout. Exercise it with an independently operated Matrix room and moderate interruptions over a sustained backlog. Rehearse a project handover while reviews are pending. Keep the approved ticket destination and retained history verifiable through the transition.
 

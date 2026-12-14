@@ -142,7 +142,7 @@ def delayed_check(root, port, basic):
 def portfolio_fixture(root, git, gp, matrix, mp, prefix):
     """Create isolated repositories, rooms and observer accounts on the loopback servers."""
     context = "orgkit/verify"
-    teams, commits, services = {}, {}, {}
+    teams, commits, services, observers = {}, {}, {}, {}
     targets, access = [], []
     tokens = set()
 
@@ -192,6 +192,7 @@ def portfolio_fixture(root, git, gp, matrix, mp, prefix):
         request(mp, room + "invite", {"user_id": f"@{observer}:localhost"}, "Bearer " + token)
         request(mp, room + "join", {}, "Bearer " + witness)
         services[key] = (repo, basic, room, "Bearer " + token)
+        observers[key] = ("token " + auditor, "Bearer " + witness)
         teams[key] = {
             "id": key, "project": project,
             "gitea": {"url": f"http://127.0.0.1:{gp}{repo}",
@@ -223,8 +224,10 @@ def portfolio_fixture(root, git, gp, matrix, mp, prefix):
     (root / "targets.json").write_text(json.dumps({"teams": targets}), encoding="utf-8")
     (root / "access.json").write_text(json.dumps({"teams": access}), encoding="utf-8")
 
-    def readback(key, ready, *, waiting=False):
+    def readback(key, ready, *, waiting=False, observer=False):
         repo, basic, room, bearer = services[key]
+        if observer:
+            basic, bearer = observers[key]
         commit = commits[key]
         project = teams[key]["project"]
         user = teams[key]["commitStatus"]["creator"]
@@ -340,11 +343,14 @@ def single_project_dispatch(root, gp, basic, mp, bearer):
                       "readbackAfterTeardown": True}))
 
 
-def project_destinations(root, git, gp, matrix, mp):
+def project_destinations(root, git, gp, matrix, mp, *, nested=False):
     """Regress and restore an approved check, then verify both projects after teardown."""
-    commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkit")
-    with subprocess.Popen(["node", "qualification/project-destinations.mjs", str(root)],
-                          stdin=subprocess.PIPE) as trial:
+    prefix = "orgkitdept" if nested else "orgkit"
+    commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, prefix)
+    command = ["node", "qualification/project-destinations.mjs", str(root)]
+    if nested:
+        command.append("--organisation")
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as trial:
         def checkpoint(name):
             return project_checkpoint(root, trial, name)
 
@@ -375,10 +381,20 @@ def project_destinations(root, git, gp, matrix, mp):
     assert readback("billing", True) == billing
     stock = readback("stock", True)
     assert all(a != b for a, b in zip(billing, stock, strict=True))
+    if nested:
+        # Match the restarted worker's receipts to retained service objects using
+        # accounts distinct from both the controller and delivery credentials.
+        records = json.loads((root / "organisation-receipts.json").read_text(encoding="utf-8"))
+        assert set(records) == {"billing", "stock"}
+        for key, actual in [("billing", billing), ("stock", stock)]:
+            assert readback(key, True, observer=True) == actual
+            assert records[key] == {"id": actual[1], "reference": actual[2]}
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,
-                      "separateObserverAccounts": True}))
+                      "separateObserverAccounts": True,
+                      **({"nestedOrganisation": True, "verifiedAfterRestart": True,
+                          "matchedObserverReceipts": 2} if nested else {})}))
 
 
 def project_stages(root, git, gp, matrix, mp):
@@ -498,6 +514,8 @@ def run():
     # when setting up a second group of service and observer accounts.
     with tempfile.TemporaryDirectory(prefix="orgkit-stages-") as directory, project_servers() as services:
         project_stages(Path(directory) / "stages", *services)
+    with tempfile.TemporaryDirectory(prefix="orgkit-nested-") as directory, project_servers() as services:
+        project_destinations(Path(directory), *services, nested=True)
 
 
 if __name__ == "__main__":

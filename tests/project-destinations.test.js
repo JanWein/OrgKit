@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { scratch } from './support.js'
 
-test('the project qualification sends tickets and notices only to the project whose check passed', async (t) => {
+async function checkDeliveries(t, nested) {
   const root = await scratch(t)
   const commits = { billing: 'a'.repeat(40), stock: 'b'.repeat(40) }
   const state = { billing: 'success', stock: 'pending' }
@@ -23,6 +23,7 @@ test('the project qualification sends tickets and notices only to the project wh
     expectedReads.push(id + ':head', id + ':' + status)
   }
   const deliveries = new Set()
+  const receipts = {}
   const writes = []
   const audited = []
   let failure
@@ -65,7 +66,7 @@ test('the project qualification sends tickets and notices only to the project wh
     ['billing', 'Billing'],
     ['stock', 'Stock'],
   ]) {
-    const creator = 'orgkit' + id
+    const creator = (nested ? 'orgkitdept' : 'orgkit') + id
     const repository = creator + '/' + id
     const context = 'orgkit/verify'
     const commit = commits[id]
@@ -125,6 +126,7 @@ test('the project qualification sends tickets and notices only to the project wh
         body: 'Review Git commit ' + commit + '.\n\norgkit-delivery-' + delivery,
       })
       issue = { ...data, number: 1, repository: identity, user: { login: creator }, pull_request: null }
+      receipts[id] = { id: delivery }
       deliveries.add(delivery)
       writes.push(id + ':issue')
       return [201, issue]
@@ -158,6 +160,7 @@ test('the project qualification sends tickets and notices only to the project wh
         content: data,
       }
       deliveries.add(route.slice(-64))
+      receipts[id].reference = event.event_id
       writes.push(id + ':notice')
       return [200, { event_id: '$' + id }]
     })
@@ -185,7 +188,9 @@ test('the project qualification sends tickets and notices only to the project wh
   await writeFile(resolve(root, 'targets.json'), JSON.stringify({ teams: targets }))
   await writeFile(resolve(root, 'access.json'), JSON.stringify({ teams: access }))
 
-  const child = spawn(process.execPath, [resolve('qualification/project-destinations.mjs'), root], {
+  const args = [resolve('qualification/project-destinations.mjs'), root]
+  if (nested) args.push('--organisation')
+  const child = spawn(process.execPath, args, {
     stdio: ['pipe', 'ignore', 'pipe'],
     windowsHide: true,
     env: {
@@ -245,12 +250,24 @@ test('the project qualification sends tickets and notices only to the project wh
     assert(checks.has('stock:success'))
     assert.deepEqual(writes, ['billing:issue', 'billing:notice', 'stock:issue', 'stock:notice'])
     assert.equal(deliveries.size, 4)
-    assert.deepEqual(
-      audited.sort(),
-      teams.flatMap(({ id }) => [id + ':issue', id + ':notice', id + ':repo']),
-    )
+    if (nested) {
+      const file = await readFile(resolve(root, 'organisation-receipts.json'), 'utf8')
+      assert.deepEqual(JSON.parse(file), receipts)
+      assert.deepEqual(audited, [])
+    } else {
+      assert.deepEqual(
+        audited.sort(),
+        teams.flatMap(({ id }) => [id + ':issue', id + ':notice', id + ':repo']),
+      )
+    }
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) child.kill()
     await closed
   }
-})
+}
+
+test('the project qualification sends tickets and notices only to the project whose check passed', (t) =>
+  checkDeliveries(t, false))
+
+test('two nested projects isolate CI, tickets and notices across failure and restart', (t) =>
+  checkDeliveries(t, true))

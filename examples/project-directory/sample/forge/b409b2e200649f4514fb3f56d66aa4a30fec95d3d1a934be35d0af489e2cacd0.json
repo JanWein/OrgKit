@@ -1,0 +1,35 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "forge/git-cursor",
+  "version": "1.0.0",
+  "title": "Ordered Git revisions",
+  "description": "Start at the current Git commit and follow one first-parent commit per reconciliation. Requires a local checkout and a durable source checkpoint.",
+  "icon": "workflow",
+  "provider": "forge/git-cursor",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "default": "project-demo",
+        "title": "Project code"
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0"
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Git",
+      "Local tools"
+    ]
+  }
+}

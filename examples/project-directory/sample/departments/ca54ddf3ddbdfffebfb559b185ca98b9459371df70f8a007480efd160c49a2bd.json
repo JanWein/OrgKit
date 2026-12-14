@@ -1,0 +1,85 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "departments/project-git-channel-log",
+  "version": "1.0.0",
+  "title": "departments/project-git-channel-log",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Project code",
+        "description": "Start with an ASCII letter or digit. Then use letters, digits, periods, underscores or hyphens.",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "imported": {
+      "use": "forge/project-git-channel-log@1.1.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "imported.head",
+    "queue": "imported.queue",
+    "channel": "imported.channel"
+  },
+  "metadata": {
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/revision@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/project-git-channel-log@1.1.0": {
+          "version": "1.1.0",
+          "sha256": "a43b6839a04173edac82d726de56d3eb78898d1f8128b492c3cc7fdcd0140017",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/git@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "b4a597d3149a967c836f2d0043e613d1eb9d27ae2639c4a2e51563299eebf943",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel-log@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "c387f4704fa2642cb066e52d43c965ae0208eafdb7350c4eba33767896f5f15c",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/tickets@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "e6a35744b54003d13842ea7c26e0fce776e94630eb6a1987d0e35b748d03f7d4",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  }
+}

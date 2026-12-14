@@ -4,3 +4,4 @@
 *.png binary
 examples/public-catalog/sample/** -text
 examples/project-transfer/sample/** -text
+examples/project-directory/sample/** -text

@@ -1,5 +1,6 @@
 node_modules
 examples/public-catalog/sample
+examples/project-directory/sample
 examples/project-transfer/sample
 dist
 .orgkit

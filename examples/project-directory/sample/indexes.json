@@ -1,0 +1,14 @@
+{
+  "apiVersion": "orgkit/indexes-v1",
+  "indexes": {
+    "forge": {
+      "file": "forge/listing.json"
+    },
+    "departments": {
+      "file": "departments/listing.json"
+    },
+    "organisations": {
+      "file": "organisations/listing.json"
+    }
+  }
+}

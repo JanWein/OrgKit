@@ -1,0 +1,90 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "departments/engineering-gitea-matrix",
+  "version": "1.0.0",
+  "title": "departments/engineering-gitea-matrix",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "title": "Project code",
+        "description": "Start with an ASCII letter or digit. Then use letters, digits, periods, underscores or hyphens.",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "imported": {
+      "use": "forge/engineering-gitea-matrix@1.1.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "imported.head",
+    "queue": "imported.queue",
+    "channel": "imported.channel"
+  },
+  "metadata": {
+    "orgkit.dependencies": {
+      "apiVersion": "orgkit/dependencies-v1",
+      "selections": {
+        "forge/revision@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/queue@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/channel@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/engineering-gitea-matrix@1.1.0": {
+          "version": "1.1.0",
+          "sha256": "81a17a10e4d8459c09ffa7a2d398509e90f5be4f8818cfb9e3727365f5ca07f1",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/desk-gitea-issues-matrix@1.1.0": {
+          "version": "1.1.0",
+          "sha256": "a8d96ec3c7c3b610ceeda95819db7bcfb9e2d9dd31d5adf426deff7513c47838",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "d2c007a4761582bfca04926af1410219a28708f735ed214164983f5590b356d0",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/matrix@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "7c4d5b62d52bde79491cb152269fab1bf8a86c9320a64c0cf710adfe27143189",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        },
+        "forge/gitea-issues@1.0.0": {
+          "version": "1.0.0",
+          "sha256": "8e859f1770a7401f3e6bc6e38f11c7e261fdec9ebe96a3ae1baf3d778b404760",
+          "signer": "9287666800ede45090171ec4b41271e5972936a3fd78c22089ec8f0c4fbfb2c7"
+        }
+      }
+    }
+  }
+}
