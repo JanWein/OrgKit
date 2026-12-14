@@ -251,7 +251,7 @@ function WorkflowEditor({ root, catalog, edit, close }) {
     </Modal>
   )
 }
-function Code({ root, close, update }) {
+function Code({ root, close, update, canDesign }) {
   const [text, set] = useState(JSON.stringify(root, null, 2))
   const [error, setError] = useState('')
   async function accept() {
@@ -273,6 +273,20 @@ function Code({ root, close, update }) {
           value={text}
           onChange={(e) => set(e.target.value)}
         />
+        {canDesign && (
+          <details>
+            <summary>Declare a required parent port</summary>
+            <p>
+              To build a reusable part, add a top-level <code>requires</code> entry for a capability in
+              your catalog. For example, a ticket queue might need a Git revision.
+            </p>
+            <pre>{'"requires": { "head": "forge/revision@1.0.0" }'}</pre>
+            <p>
+              Update the canvas and choose <code>Parent · $parent.head</code> in Connections for a
+              compatible node. Export an output, then prepare the part in Design only mode.
+            </p>
+          </details>
+        )}
         {error && <p className="error">{error}</p>}
       </div>
       <footer>
@@ -313,13 +327,15 @@ function App({ data }) {
   const [activeLock, setLock] = useState(data.lock)
   const [upgrade, setUpgrade] = useState(false)
   const [root, setRoot] = useState(draft || initial)
+  const part = canDesign && Object.keys(root?.requires || {}).length > 0
+  const designOnly = authoring || part
   const designPins = root?.metadata?.['orgkit.dependencies']?.selections
   const identities = React.useMemo(
     () => new Map(records.map((record) => [record.manifest, record])),
     [records],
   )
   const catalog = Object.assign(available.slice(), {
-    pins: designPins || (upgrade ? null : activeLock?.selections),
+    pins: designPins || (upgrade || part ? null : activeLock?.selections),
     identities: designPins && identities,
   })
   const conflicts = Object.entries(designPins || {}).flatMap(([request, pin]) => {
@@ -446,7 +462,7 @@ function App({ data }) {
     }
     // A paused workspace can still contain the last successful blueprint.
     // Do not plan it over a partially completed deployment on sign-in.
-    if (authoring || !can('plan') || deferPlan) return
+    if (designOnly || !can('plan') || deferPlan) return
     const timer = setTimeout(
       () =>
         api('plan', { root, inputs, upgrade })
@@ -462,7 +478,7 @@ function App({ data }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan, authoring, planAttempt])
+  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan, designOnly, planAttempt])
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(''), 3600)
@@ -592,7 +608,7 @@ function App({ data }) {
       </div>
     )
   function review() {
-    if (authoring) return show('design')
+    if (designOnly) return show('design')
     setDeferPlan(false)
     show('review')
   }
@@ -650,7 +666,7 @@ function App({ data }) {
                   <Download />
                   Download blueprint
                 </button>
-                {canReviewUpdate && can('plan') && (
+                {canReviewUpdate && !part && can('plan') && (
                   <button onClick={() => openMenu(() => show('updates'))}>
                     <GitCompareArrows />
                     Review updates
@@ -726,8 +742,8 @@ function App({ data }) {
             <span>Code</span>
           </button>
           <button className="primary" disabled={!can('plan')} onClick={review}>
-            {authoring ? <PackageCheck /> : <Rocket />}
-            {authoring ? 'Prepare design' : propose ? 'Propose' : 'Deploy'}
+            {designOnly ? <PackageCheck /> : <Rocket />}
+            {designOnly ? 'Prepare design' : propose ? 'Propose' : 'Deploy'}
           </button>
         </div>
       </header>
@@ -773,6 +789,7 @@ function App({ data }) {
             plan,
             error,
             authoring,
+            part,
           }}
           review={can('plan') && !deferPlan ? review : undefined}
           operations={() => show('operations')}
@@ -787,6 +804,7 @@ function App({ data }) {
             close={() => select(null)}
             details={show}
             transfer={
+              !part &&
               can('plan') && {
                 records,
                 change: plan?.changes.find((c) => c.id === current),
@@ -807,7 +825,9 @@ function App({ data }) {
           </div>
         )}
       </div>
-      {modal === 'code' && <Code root={root} close={close} update={(r) => replace(r, true)} />}
+      {modal === 'code' && (
+        <Code root={root} canDesign={canDesign} close={close} update={(r) => replace(r, true)} />
+      )}
       {modal === 'replace' && current && (
         <Modal title="Replace component" close={close}>
           <TransferEditor
@@ -866,7 +886,7 @@ function App({ data }) {
             }
           >
             <Prepare
-              {...{ root, inputs, upgrade, close, canDesign, canPlanChecks, canFindHarnesses }}
+              {...{ root, inputs, upgrade, close, canDesign, canPlanChecks, canFindHarnesses, part }}
               startWithDesign={modal === 'design'}
             />
           </React.Suspense>

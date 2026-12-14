@@ -136,6 +136,8 @@ If your test covers only one output, try [combining it](docs/combine-checks.md) 
 
 To support [blueprint installation](docs/install-blueprint.md), provide a reviewed harness export for every port of each component release. A contribution mentioned as a dependency in someone else's test still needs its own observation. Document which components can share the same provider and which require separate privileges.
 
+Need a contract or a component from someone else's registry? [Build a local authoring catalog](docs/authoring.md) with `intake --catalog-only`. Use the same signed releases with the adapter starter and Studio. A reusable blueprint can leave an input for the parent project with `design --part`. [Deutsche Anleitung](docs/bausteine.md).
+
 Publishing a blueprint across several registries? Publish detailed signed listings for each selected namespace and share the root reference, intended provider mappings and any pinned dependency requirements. Recipients can [review your blueprint across indexes](docs/intake.md) with their own trust configuration. They should obtain publisher fingerprints separately. Keep service addresses, credentials and execution grants in operator-controlled files.
 
 * Define one small business contract before designing product-specific settings. Specify units, cardinality, ownership of IDs, missing values and side effects in the contract description or linked metadata.

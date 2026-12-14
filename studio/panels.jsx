@@ -17,7 +17,7 @@ import {
   Settings2,
 } from 'lucide-react'
 import { Tile, Button, NodeId } from './canvas'
-import { optionsFor, lookup } from './model'
+import { optionsFor, parentOptionsFor, lookup } from './model'
 import { TransferControl } from './transfer'
 
 function layerNames(m) {
@@ -373,7 +373,10 @@ export function Inspector({ root, catalog, id, close, edit, remove, duplicate, d
                   Connections
                 </h4>
                 {existing.map(([slot, ref]) => {
-                  const options = optionsFor(catalog, root, id, ref)
+                  const options = [
+                    ...optionsFor(catalog, root, id, ref),
+                    ...parentOptionsFor(catalog, root, ref),
+                  ]
                   const current = n.bindings?.[slot] || ''
                   return (
                     <label key={slot}>

@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.25.0
+
+Follow [Build from signed parts](authoring.md) or [Bausteine aus signierten Katalogen](bausteine.md). From the extracted runtime with Node.js 24 and Git, run `node qualification/authoring.mjs`. Require four controlled publishers, two adapter starters, seven pinned releases, three resources and two approval workflows. The enclosing project supplies the revision port. A wrong binding, a withdrawn dependency and an outdated approval must fail. Expect zero provider grants and no execution.
+
+Run `node --test tests/authoring-intake.test.js tests/blueprint-part.test.js tests/intake-cli.test.js tests/staged-portfolio.test.js`. Require the registry trace to omit executable packages, separate roots to retain their own signed selections and the original ticket blueprint to reproduce the same bytes. The browser suite must exercise connecting a parent slot, a refused preview and a reviewed download. Reuse the complete project checks below for deployment. These exercises establish local interoperability among controlled roles. Independent creation and adoption remain open.
+
 ## Portfolio Audit 1.2.0
 
 Read [Manage witness keys](../examples/portfolio-audit/KEYS.md) or [Signaturschlüssel verwalten](../examples/portfolio-audit/SCHLUESSEL.md). The separate auditor needs only Node.js 24. For the qualification exercise use source tagged `portfolio-audit-v1.2.0` with `npm ci --ignore-scripts`. Run `node --test tests/stage-witness.test.js tests/stage-continuity.test.js`. Require the prior signer to remain trusted when the second signer changes. Confirm that an invalid policy, an unlisted or revoked signer, or a stale digest blocks access to the evidence.

@@ -109,6 +109,8 @@ test('MCP checks a parameterized design through a real Hub without any execution
     assert.equal(tool.annotations.readOnlyHint, true)
     assert.deepEqual(tool.inputSchema.required, ['root'])
     assert.equal(tool.inputSchema.additionalProperties, false)
+    assert.equal(tool.inputSchema.properties.part.const, true)
+    assert.ok(tool.outputSchema.properties.parentPorts)
     assert.equal(tool.inputSchema.properties.includeChecks.const, true)
     assert.equal(tool.inputSchema.properties.harnessOffset.maximum, 1_000_000)
     assert.ok(tool.outputSchema.properties.harnesses)
@@ -165,6 +167,28 @@ test('MCP checks a parameterized design through a real Hub without any execution
     assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
     assert.doesNotMatch(JSON.stringify(result), /private-value|Private test|[a-f0-9]{64}/)
     assert.deepEqual(requests, [projects, design, projects, design, projects, design])
+    assert.equal((await team.agent('workspace')).canDesignPart, true)
+    const part = structuredClone(root)
+    const contacts = resources.find((r) => r.id === 'audience').bindings.source.contract
+    delete part.nodes.sales
+    part.requires = { customers: contacts }
+    part.nodes.audience.bindings.source = '$parent.customers'
+    requests.length = 0
+    const preview = await call(client, { root: part, part: true })
+    assert.deepEqual(requests, [projects, design])
+    const report = preview.structuredContent
+    assert.deepEqual(report.parentPorts, { customers: { request: contacts, ref: contacts } })
+    assert.deepEqual(report.resources.find((r) => r.id === 'audience').bindings.source, {
+      id: '$parent',
+      port: 'customers',
+      contract: contacts,
+    })
+    assert.deepEqual(report.parameters, ['limit'])
+    assert.equal(report.published, false)
+    assert.deepEqual(preview.content, [{ type: 'text', text: JSON.stringify(report) }])
+    assert.doesNotMatch(JSON.stringify(preview), /private-note|Local operator context|[a-f0-9]{64}/)
+    assert.equal((await call(client, { root: part })).isError, true)
+    assert.equal((await call(client, { root: part, part: true, includeChecks: true })).isError, true)
     assert.deepEqual(await team.owner('proposals'), [])
     assert.deepEqual((await team.owner('history')).revisions, [])
     assert.deepEqual((await read(policy)).providers, {})
@@ -232,6 +256,8 @@ test('MCP filters nested design fields and never falls back to planning or actio
     client = await connect('http://127.0.0.1:' + server.address().port, token)
     const root = { kind: 'Blueprint' }
     const legacy = await listed(client)
+    assert.equal(legacy.inputSchema.properties.part, undefined)
+    assert.equal(legacy.outputSchema.properties.parentPorts, undefined)
     assert.equal(legacy.inputSchema.properties.includeChecks, undefined)
     assert.equal(legacy.outputSchema.properties.checklist, undefined)
     requests.length = 0
@@ -250,9 +276,74 @@ test('MCP filters nested design fields and never falls back to planning or actio
       await denied({ root, [extra]: token })
     await denied({})
     await denied({ root: [] })
+    const request = 'desk/queue@^1.0.0'
+    const part = {
+      root: {
+        ...root,
+        requires: { inbox: request },
+        nodes: { team: { bindings: { incoming: '$parent.inbox' } } },
+      },
+      part: true,
+    }
+    await denied(part)
+    account.canDesignPart = true
+    const capable = await listed(client)
+    assert.equal(capable.inputSchema.properties.part.const, true)
+    assert.ok(capable.outputSchema.properties.parentPorts)
+    for (const value of [false, null, {}, 1, 'true']) await denied({ ...part, part: value })
+    await denied({ root, part: true })
+    await denied({ ...part, propose: true })
+    await denied({ ...part, inputs: {} })
+    await denied({ ...part, root: { ...part.root, requires: { inbox: token } } })
+    // An older response cannot substitute for a reviewed part.
+    await denied(part, true)
+    const previous = reply.resources
+    const port = { request, ref: contract, sha256: token, signer: token, note: token }
+    const parent = { id: '$parent', port: 'inbox', contract }
+    const child = { ...resource, id: 'team', bindings: { incoming: parent } }
+    reply.parentPorts = { inbox: port }
+    reply.resources = [child]
+    const review = await call(client, part)
+    assert.deepEqual(body, part)
+    assert.deepEqual(review.structuredContent, {
+      ...expected,
+      resources: [child],
+      parentPorts: { inbox: { request, ref: contract } },
+    })
+    assert.deepEqual(review.content, [{ type: 'text', text: JSON.stringify(review.structuredContent) }])
+    assert(!JSON.stringify(review).includes(token))
+    await denied({ root }, true)
+    for (const invalid of [
+      {},
+      { other: port },
+      { inbox: port, extra: port },
+      ...[
+        { request: contract },
+        { ref: request },
+        { ref: 'desk/queue@2.0.0' },
+        { ref: 'desk/other@1.0.0' },
+        { signer: '' },
+        { sha256: 'invalid' },
+      ].map((patch) => ({ inbox: { ...port, ...patch } })),
+    ]) {
+      reply.parentPorts = invalid
+      await denied(part, true)
+    }
+    reply.parentPorts = { inbox: port }
+    for (const patch of [{ port: 'unknown' }, { contract: 'desk/queue@1.1.0' }, { id: 'local' }]) {
+      reply.resources = [{ ...child, bindings: { incoming: { ...parent, ...patch } } }]
+      await denied(part, true)
+    }
+    reply.resources = previous
+    delete reply.parentPorts
+    delete account.canDesignPart
+    await denied(part)
     const withChecks = { root, includeChecks: true }
     await denied(withChecks)
     account.canPlanChecks = true
+    account.canDesignPart = true
+    await denied({ ...part, includeChecks: true })
+    await denied({ ...part, harnessOffset: 0 })
     assert.ok((await listed(client)).inputSchema.properties.includeChecks)
     for (const includeChecks of [false, null, {}, 1, 'true']) await denied({ root, includeChecks })
     await denied({ ...withChecks, review: token })
@@ -489,6 +580,7 @@ test('MCP filters nested design fields and never falls back to planning or actio
       scope.permissions = allowed
       await denied({ root })
       await denied(withChecks)
+      await denied(part)
       assert.equal(await listed(client), undefined)
     }
     scope.permissions = permissions

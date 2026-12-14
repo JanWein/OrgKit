@@ -5,6 +5,59 @@ import Harnesses from './harnesses'
 import { api, download } from './model'
 import './prepare.css'
 
+function reviewedPorts(root, release) {
+  const ports = release.parentPorts
+  const required = Object.entries(root.requires)
+  return (
+    ports &&
+    Object.keys(ports).length === required.length &&
+    required.every(([port, request]) => {
+      const preview = ports[port]
+      return (
+        preview?.request === request &&
+        release.manifest?.requires?.[port] === request &&
+        typeof preview.ref === 'string' &&
+        /^[a-f0-9]{64}$/.test(preview.sha256) &&
+        /^[a-f0-9]{64}$/.test(preview.signer)
+      )
+    })
+  )
+}
+
+function ParentPorts({ release }) {
+  const pins = release.manifest.metadata['orgkit.dependencies'].selections
+  return (
+    <section className="parent-ports" aria-label="Required parent ports">
+      <h4>Required parent ports</h4>
+      <p>
+        This part cannot be deployed on its own. A parent blueprint must connect each port to a
+        compatible output. The catalog matches below are previews. They do not pin the parent's choices.
+      </p>
+      {Object.entries(release.parentPorts).map(([port, preview]) => (
+        <div className="design-row" key={port}>
+          <b>$parent.{port}</b> · {preview.request}
+          <div>Catalog preview · {preview.ref}</div>
+          <details>
+            <summary>Preview identity for {port}</summary>
+            <div>SHA-256 · {preview.sha256}</div>
+            <div>Signer · {preview.signer}</div>
+          </details>
+        </div>
+      ))}
+      <details className="part-pins">
+        <summary>Pinned dependencies</summary>
+        {Object.entries(pins).map(([request, pin]) => (
+          <div className="design-row" key={request}>
+            <b>{request}</b> → {pin.version}
+            <div>SHA-256 · {pin.sha256}</div>
+            <div>Signer · {pin.signer}</div>
+          </div>
+        ))}
+      </details>
+    </section>
+  )
+}
+
 function DesignReview({ release, canPlanChecks, searchRoot }) {
   const { parameters, resources, workflows } = release
   return (
@@ -20,6 +73,7 @@ function DesignReview({ release, canPlanChecks, searchRoot }) {
           permissions. An operator must review a deployment plan before use.
         </p>
       </div>
+      {release.parentPorts && <ParentPorts release={release} />}
       <h4>Required inputs</h4>
       {parameters.length ? (
         <ul className="design-inputs">
@@ -85,8 +139,9 @@ export default function Prepare({
   canPlanChecks,
   canFindHarnesses,
   startWithDesign,
+  part,
 }) {
-  const [design, setDesign] = useState(canDesign && startWithDesign)
+  const [design, setDesign] = useState(canDesign && (part || startWithDesign))
   const [name, setName] = useState(root.name)
   const [version, setVersion] = useState(root.version)
   const [error, setError] = useState('')
@@ -106,14 +161,17 @@ export default function Prepare({
       const copy = { ...root, name, version }
       if (design) {
         // Keep the submitted design separate from the newly pinned release.
-        const submitted = canFindHarnesses === true ? structuredClone(copy) : copy
-        const result = await api(
-          'design',
-          canPlanChecks === true ? { root: submitted, includeChecks: true } : { root: submitted },
-        )
+        const search = !part && canFindHarnesses === true
+        const submitted = search ? structuredClone(copy) : copy
+        const request = { root: submitted }
+        if (part) request.part = true
+        else if (canPlanChecks === true) request.includeChecks = true
+        const result = await api('design', request)
         if (result.scope !== 'design' || result.published !== false)
           throw new Error('Expected an unpublished design review.')
-        setSearchRoot(canFindHarnesses === true ? submitted : undefined)
+        if (part && !reviewedPorts(copy, result))
+          throw new Error('Expected a preview for every required parent port.')
+        setSearchRoot(search ? submitted : undefined)
         setRelease(result)
       } else setRelease(await api('prepare', { root: copy, inputs, upgrade }))
     } catch (e) {
@@ -135,6 +193,7 @@ export default function Prepare({
                     <input
                       type="radio"
                       name="scope"
+                      disabled={part && !designOnly}
                       checked={design === designOnly}
                       onChange={() => {
                         setDesign(designOnly)
@@ -147,7 +206,13 @@ export default function Prepare({
               </div>
             </fieldset>
           )}
-          {design ? (
+          {part ? (
+            <p>
+              This blueprint part requires a parent and cannot be deployed on its own. Review the
+              required ports and nested dependencies against the approved catalog. Studio sends defaults
+              and inline values without runtime inputs or a deployment lock.
+            </p>
+          ) : design ? (
             <p>
               Check the blueprint against the approved catalog without provider grants. Studio sends the
               blueprint with its defaults and inline values, omitting runtime inputs and deployment
@@ -185,7 +250,7 @@ export default function Prepare({
           </button>
           <button type="submit" className="primary" disabled={busy}>
             <PackageCheck />
-            {design ? 'Review design' : 'Review release'}
+            {part ? 'Review blueprint part' : design ? 'Review design' : 'Review release'}
           </button>
         </footer>
       </form>
@@ -204,7 +269,7 @@ export default function Prepare({
         {design && (
           <DesignReview
             release={release}
-            canPlanChecks={canPlanChecks}
+            canPlanChecks={!part && canPlanChecks}
             searchRoot={canFindHarnesses === true && searchRoot}
           />
         )}

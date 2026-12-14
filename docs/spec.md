@@ -188,7 +188,7 @@ The read-only MCP tool `orgkit_recovery` requires `history` and takes no argumen
 
 ### Catalog-only design
 
-Starting in 1.11, the [design command](design.md) checks a reusable local root against the full verified catalog. Use `orgkit design <blueprint> [--policy <file>] [--save <new-file>]` or select **Design only** in Studio. Local Studio accepts `POST /api/design` and the Hub accepts `POST /v1/projects/{project}/design`. Both require a JSON object with `root` containing the Blueprint. From 1.21, callers may supply the boolean [`includeChecks`](#behavior-checklist). From 1.22, callers requesting checks can also provide [`harnessOffset`](#signed-test-blueprints). Reject any other fields. The Hub requires `catalog` and `plan` and audits the request digest.
+Starting in 1.11, the [design command](design.md) checks a reusable local root against the full verified catalog. Use `orgkit design <blueprint> [--policy <file>] [--save <new-file>]` or select **Design only** in Studio. Local Studio accepts `POST /api/design` and the Hub accepts `POST /v1/projects/{project}/design`. Both require a JSON object with `root` containing the Blueprint. From 1.21, callers may supply the boolean [`includeChecks`](#behavior-checklist). From 1.22, callers requesting checks can also provide [`harnessOffset`](#signed-test-blueprints). From 1.25, the optional boolean `part` requests a [blueprint part](#blueprint-parts). Reject any other fields. The Hub requires `catalog` and `plan` and audits the request digest.
 
 The workspace response uses `canDesign` for availability and `authoring` to suggest the initial Studio view. Both must be true for Studio to skip automatic planning and show **Prepare design**. Both servers require an empty provider map for `authoring`. Local Studio also requires no saved Studio lock and no `state.json`. The Hub requires both permissions, no committed revision and no pause. A false or absent `authoring` flag leaves explicit design review available when `canDesign` is true.
 
@@ -215,6 +215,16 @@ The CLI and HTTP result has `scope: "design"`, `published: false` and the follow
 Limit the prepared manifest to 1 MiB. Serialize each resource and workflow with compact `JSON.stringify`. Reject a combined size above 2 MiB in UTF-8.
 
 The read-only MCP tool `orgkit_design` takes the same request and omits `manifest`, `review` and `inspect`. It requires the Hub's `canDesign` flag and both project permissions. Treat a missing flag as unsupported. Design takes no runtime inputs or lock, reads no installed provider files and requires no execution grant. It creates no proposal or lock. Recipients still need a separate plan under their own execution and routing policies.
+
+### Blueprint parts
+
+For a design that needs an enclosing blueprint, use `orgkit design <file> --part --policy <file> [--save <new-file>]` or send `part: true` with `root` to the design endpoint. Require at least one entry in `root.requires`. Reject behavior checklists and harness selection in this mode. Omission or `false` retains ordinary root validation.
+
+For every required slot, resolve its request against the verified catalog independently of the part's internal pins. Require a signed Capability. Return `parentPorts[slot]` with the declared `request`, exact `ref` and the selected release's `sha256` and `signer`. Start normal graph validation with the corresponding external bindings `{id:"$parent",port:slot,contract:ref}`. Validate the entire graph against these previews. If the selected version conflicts with a nested constraint, reject that design. A more restrictive catalog can produce a different preview.
+
+Only actual dependencies in the graph contribute pins. The returned manifest retains the original `requires`, including version ranges. Neither preview fields nor synthetic resources enter the manifest. The ordinary publication digest therefore covers the reusable design and can stay the same across different parent previews. The enclosing project must supply real ports, and its own graph validation checks every binding and pin again. A part alone cannot become a deployment root.
+
+Hub and local workspaces advertise `canDesignPart`. The MCP bridge offers the option only with explicit support and the existing design permissions. Its projection of each parent port includes only `request` and `ref`. A regular design cannot supply a parent binding through the bridge.
 
 ### Delivery impact
 
@@ -260,6 +270,14 @@ From 1.18 a consumer can resolve one exact Blueprint reference across [indexes](
 6. On approval repeat verification, compare the review digest and check current operator restrictions again before writing. Use only a new directory. Write verified original manifest bytes, minimal signed registry entries, public keys, the flat binding map and any draft. Write the operator policy last. It limits each namespace to exact selected hashes, the active fingerprint, known withdrawals and the earlier expiry. Load with the usual v1 catalog reader.
 
 The reference implementation accepts up to eight indexes, 128 profiles per index, 100 approved publishers, 512 selected releases, 256 provider mappings and 32 MiB of selected manifests in total. Individual index, manifest and intake input files are limited to 1 MiB. The existing graph and dependency limits apply. The reader stops starting new release reads after two minutes. The summary is limited to 2 MiB. The offline result represents a reviewed snapshot. Refresh and revocation distribution remain operator responsibilities.
+
+### Authoring intake
+
+From 1.25, `orgkit intake <exact-ref>... <new-directory> --catalog-only --indexes <file> (--anchors <file> | --policy <file>) [--review <sha256>]` accepts 1 to 32 distinct Capability, Component or Blueprint roots. The reference CLI requires local paths. Reject `--as`, `--releases` and nonempty adapter mappings. Apply the same trust, withdrawal, limit and approval rules as [blueprint intake](#blueprint-intake). Never select Adapter packages. Registry indexes may describe executables.
+
+Resolve the provided contracts and nested nodes of each root under its own signed pins. Additionally collect each root's required contracts for inspection. Select these like [parent previews](#blueprint-parts). A Component does not require an implementation to enter this catalog. Recheck all Blueprint graphs and compare their exact choices against the collected choices in the combined catalog. Reject incompatible or missing selections. Preserve independent root choices even when two roots pin different releases for the same descendant's request. Reject more than 4096 links across the roots.
+
+Use `scope: "authoring"` and the ordered `roots` array. Include `interfaces` with one `{ref,kind,requires,provides}` per root in a successful preview. Both port maps use the same four fields as `parentPorts`. Each link has `root`, `parent`, `request` and `selected`. Omit deployment resources, provider mappings and local drafts. The digest covers this summary including the port choices. A recipient must require `ready: true` and compare the digest on a fresh verification before writing. Save only the verified catalog, proof material and restricted policy. [Authoring examples](authoring.md) show how to use it offline.
 
 ### Behavior checklist
 

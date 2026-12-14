@@ -161,19 +161,22 @@ export function designBlueprint(catalog, data) {
       Object.keys(data).every(
         (key) =>
           key === 'root' ||
+          (key === 'part' && typeof data.part === 'boolean') ||
           (key === 'includeChecks' && typeof data.includeChecks === 'boolean') ||
           (key === 'harnessOffset' && data.includeChecks === true && validOffset(data.harnessOffset)),
       ),
-    'Design accepts only a blueprint root with optional includeChecks and harnessOffset',
+    'Design accepts only a blueprint root with optional part, includeChecks and harnessOffset',
   )
   const root = validateManifest(data.root)
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
-  const resolved = graph(catalog, root, true)
+  ensure(!data.part || !data.includeChecks, 'Check outputs on a complete parent blueprint')
+  const resolved = data.part ? partGraph(catalog, root) : graph(catalog, root, true)
   const release = pinRelease(catalog, root, resolved.selections)
   const checklist = data.includeChecks === true && designChecks(catalog, resolved, release.review)
   return {
     scope: 'design',
     ...release,
+    ...(data.part && { parentPorts: resolved.parentPorts }),
     resources: resolved.resources,
     workflows: resolved.workflows,
     parameters: resolved.parameters.review(),
@@ -182,6 +185,44 @@ export function designBlueprint(catalog, data) {
       harnesses: harnessPage(catalog, checklist, data.harnessOffset, makeDraft),
     }),
   }
+}
+
+// Required interfaces belong to the enclosing blueprint. Resolve a concrete
+// example for each slot without adding it to the child's dependency pins.
+// The actual parent must supply compatible bindings at composition time.
+export function portContracts(catalog, ports = {}) {
+  const { select } = resolver(catalog)
+  return Object.fromEntries(
+    Object.entries(ports).map(([slot, request]) => {
+      const contract = select(request)
+      const ref = refOf(contract)
+      const record = catalog.packages.get(ref)
+      ensure(
+        contract.kind === 'Capability' &&
+          /^[a-f0-9]{64}$/.test(record?.sha256) &&
+          /^[a-f0-9]{64}$/.test(record?.signer),
+        'Expected a signed Capability for ' + slot,
+      )
+      return [slot, { request, ref, sha256: record.sha256, signer: record.signer }]
+    }),
+  )
+}
+
+export function partGraph(catalog, root) {
+  const parentPorts = portContracts(catalog, root.requires)
+  ensure(Object.keys(parentPorts).length, 'A blueprint part needs at least one required parent port')
+  const bindings = Object.fromEntries(
+    Object.entries(parentPorts).map(([port, { ref }]) => [port, { id: '$parent', port, contract: ref }]),
+  )
+  const result = graph(catalog, root, true, undefined, undefined, bindings)
+  result.parameters.review()
+  // Keep the published order of direct dependencies in existing project
+  // parts. The shared traversal above also verifies and pins nested releases.
+  const direct = [...Object.values(root.provides || {}), ...Object.values(root.nodes).map((n) => n.use)]
+  const selections = Object.fromEntries(
+    [...new Set([...direct, ...Object.keys(result.selections)])].map((r) => [r, result.selections[r]]),
+  )
+  return { ...result, selections, parentPorts }
 }
 
 // Extra comparison fields are internal. In particular, never put digests of
@@ -204,7 +245,7 @@ export function harnessGraph(catalog, root, inputs) {
 
 // A draft may select new dependencies. A received release always starts
 // with signed pins and must account for every selection in every scope.
-function graph(catalog, root, report = false, trace, initialInputs) {
+function graph(catalog, root, report = false, trace, initialInputs, rootBindings = {}) {
   const instances = trace?.instances
   if (!instances) ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
   const refs = new Set([refOf(root)])
@@ -362,6 +403,6 @@ function graph(catalog, root, report = false, trace, initialInputs) {
       )
     return outputs
   }
-  const outputs = expand(root, '', {}, [], [], initialInputs)
+  const outputs = expand(root, '', rootBindings, [], [], initialInputs)
   return { refs, selections, resources, workflows, parameters, outputs }
 }

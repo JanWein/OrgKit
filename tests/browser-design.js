@@ -149,6 +149,7 @@ export async function browserDesign(base, page, click, shots) {
     assert.deepEqual(request.postDataJSON(), body)
     const result = await response.json()
     assert.ok(!Object.hasOwn(result, 'harnesses'))
+    assert.ok(!Object.hasOwn(result, 'parentPorts'))
     assert.equal(result.scope, 'design')
     assert.equal(result.published, false)
     assert.equal(result.dependencies, 10)
@@ -184,6 +185,98 @@ export async function browserDesign(base, page, click, shots) {
     await fits()
     return result
   }
+  async function reviewPart() {
+    const ticket = 'forge/tickets@1.0.0'
+    const { manifest } = await starter(
+      'blueprint',
+      'workshop/tickets',
+      resolve(base, 'part'),
+      policy,
+      ticket,
+    )
+    const part = await read(manifest)
+    // Let the author choose the parent connection. The release keeps the requested range.
+    const request = 'forge/revision@^1.0.0'
+    const ref = 'forge/revision@1.0.0'
+    part.requires.head = request
+    const unbound = structuredClone(part)
+    delete unbound.nodes.source.bindings
+    await edit(unbound)
+    await page.locator('[data-id="source"] .node-head').click()
+    const head = page.getByRole('combobox', { name: 'Head', exact: true })
+    await head.selectOption({ label: 'Parent · $parent.head' })
+    assert.equal(await head.inputValue(), '$parent.head')
+    await click('Prepare design')
+    assert.ok(await design.isChecked())
+    assert.ok(await plan.isDisabled())
+    await dialog.getByText(/cannot be deployed on its own/).waitFor()
+
+    // An older server that omits the parent preview must not enable an export.
+    const endpoint = url + '/api/design'
+    await page.route(
+      endpoint,
+      async (route) => {
+        const response = await route.fetch()
+        const json = await response.json()
+        delete json.parentPorts
+        await route.fulfill({ response, json })
+      },
+      { times: 1 },
+    )
+    await click('Review blueprint part')
+    await dialog
+      .getByRole('alert')
+      .filter({ hasText: /required parent port/ })
+      .waitFor()
+    assert.equal(await button('Download release').count(), 0)
+
+    const [response] = await Promise.all([
+      page.waitForResponse(endpoint),
+      click('Review blueprint part'),
+    ])
+    assert.equal(response.status(), 200)
+    assert.deepEqual(response.request().postDataJSON(), { root: part, part: true })
+    const result = await response.json()
+    const { packages } = await openCatalog(policy)
+    const { sha256, signer } = packages.get(ref)
+    assert.deepEqual(result.parentPorts, { head: { request, ref, sha256, signer } })
+    assert.ok(!Object.hasOwn(result, 'checklist') && !Object.hasOwn(result, 'harnesses'))
+    const ports = dialog.getByRole('region', { name: 'Required parent ports' })
+    await ports.getByText('Preview identity for head').click()
+    const text = await ports.innerText()
+    for (const value of ['$parent.head', request, ref, sha256, signer, 'cannot be deployed on its own'])
+      assert.ok(text.includes(value), value)
+    assert.equal(await dialog.getByRole('region', { name: 'Behavior checks' }).count(), 0)
+    await dialog.getByText('Ports and bindings').click()
+    await dialog.getByText('head → $parent.head · ' + ref).waitFor()
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await fits()
+      await ports.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await shots(width === 390 ? 'design-part-mobile' : 'design-part')
+    }
+
+    assert.ok(await button('Download release').isDisabled())
+    await confirm.check()
+    const [download] = await Promise.all([page.waitForEvent('download'), click('Download release')])
+    try {
+      assert.equal(download.suggestedFilename(), 'tickets-1.0.0.json')
+      const bytes = await readFile(await download.path())
+      assert.equal(sha(bytes), result.review)
+      const copy = JSON.parse(bytes)
+      assert.deepEqual(copy, result.manifest)
+      checkReview(copy, result.review)
+      const { metadata, ...draft } = copy
+      assert.deepEqual(draft, part)
+      const pins = metadata['orgkit.dependencies'].selections
+      assert.deepEqual(Object.keys(pins).sort(), ['forge/queue@1.0.0', ticket])
+    } finally {
+      await download.delete()
+    }
+    await click('Close')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    assert.deepEqual(requests.splice(0), ['/api/design', '/api/design'])
+  }
   async function emptySearch(design, action, offset, nextOffset) {
     const [response] = await Promise.all([page.waitForResponse(url + '/api/design'), click(action)])
     assert.equal(response.status(), 200)
@@ -215,6 +308,7 @@ export async function browserDesign(base, page, click, shots) {
     await page.getByText('Design only', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: 'Deploy', exact: true }).count(), 0)
     await repeatedPackages()
+    await reviewPart()
     await edit(draft)
     await page.getByText('Design only', { exact: true }).waitFor()
     await click(draft.title)

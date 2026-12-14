@@ -1,6 +1,6 @@
 # Eine neue Blueprint-Version im Entwurf prüfen
 
-[English](updates.md) · [OrgKit 1.24.0 starten](../START.md) · [Offene Aufträge schützen](auftraege.md)
+[English](updates.md) · [OrgKit 1.25.0 starten](../START.md) · [Offene Aufträge schützen](auftraege.md)
 
 Dein Entwurf `team/company` bindet über den Knoten `source` ein signiertes Projektportfolio ein. Version 1.0.0 enthält Web und Mobile. Prüfe, welche Ressourcen und Freigaben mit Support in Version 1.1.0 hinzukommen. Ab OrgKit 1.15.0 kannst du die geprüften Abhängigkeiten für die Übergabe an den Betreiber festschreiben. Der Vergleich braucht keine Ausführungsrechte für Adapter.
 

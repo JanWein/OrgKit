@@ -36,6 +36,11 @@
   color: #5238be;
   border-color: #9379fa;
 }
+.release-scope label:has(input:disabled) {
+  color: #656878;
+  background: #f7f7fb;
+  cursor: default;
+}
 .release-scope input {
   width: 15px;
   height: 15px;
@@ -100,17 +105,33 @@
   color: #675423;
   background: #fffaef;
 }
+.shipping .parent-ports,
 .shipping .behavior-checks {
   margin-top: 14px;
   color: inherit;
   background: #f6f7fb;
 }
+.parent-ports h4,
 .behavior-checks h4 {
   margin: 0;
 }
+.parent-ports p,
 .behavior-checks p {
   margin: 6px 0;
   color: #545768;
+}
+.parent-ports .part-pins {
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.parent-ports summary {
+  padding: 4px 0;
+  color: #5238be;
+}
+.parent-ports details .design-row,
+.parent-ports details div {
+  font-size: 12px;
 }
 .behavior-checks .check-counts {
   font-weight: 600;

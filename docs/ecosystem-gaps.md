@@ -262,7 +262,17 @@ This profile still assumes one publisher for the connected stack. The [five-repo
 
 An unchanged signature and its original key pin survived an administrative withdrawal. [Portfolio Audit 1.2.0](../examples/portfolio-audit/KEYS.md) supports a protected local list. The local two-stage trial rejected three uses of withdrawn keys and two byte changes to the policy before service readback. A newly authorized second witness can sign the same checkpoint after independent review. Changing the first witness breaks the downstream link. [Decision 0028](decisions/0028-witness-policy.md) records the limits.
 
-## Next evidence after 1.24 and Portfolio Audit 1.2
+## Iteration 40 · Reuse contracts and incomplete blueprints across catalogs
+
+A ticket author needed a deployment blueprint and an adapter decision to bring a signed contract into a new workspace. The ordinary design command then refused the existing desk blueprint because it expected the enclosing project's Git revision. The portfolio publisher had a custom workaround for just this blueprint.
+
+[Authoring intake](authoring.md) now collects individual verified contracts, components and blueprints without code. A part can use a preview of the parent interface. The full project still has to connect the actual port. Reviewing two projects exposed a second problem. A shared child's dependency could appear only once even when each parent pinned a different version. The review now identifies the originating root on every link. A regression test checks both orders.
+
+The controlled four-publisher trial reaches a complete pinned design with two approval workflows. Its adapter starters still need implementations. The connected IT portfolio continues to use the established publisher profile. A trial with separate keys under one operator establishes neither independent maintenance nor independent adoption.
+
+## Next evidence after 1.25 and Portfolio Audit 1.2
+
+Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Bind the read-only observer's identity across a token change and repeat the handoff with independent operators.
 
 Collect a handoff between independent operators with separately managed credentials. Check observer identity after a service migrates, distribution of a new witness policy to a disconnected reader and recovery of an uncertain write. Restoring a policy and its old digest together can restore access. A local list alone cannot prevent that rollback. Replacing a team destination or adding a third revision requires a different migration procedure.
 

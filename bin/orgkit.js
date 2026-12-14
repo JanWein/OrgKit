@@ -27,7 +27,11 @@ import { market, search } from '../core/market.js'
 const exactRelease =
   /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8})){2}$/
 const intakeUsage =
-  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]'
+  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]\n' +
+  '  orgkit intake <package@exact-version>... <new-directory> --catalog-only --indexes <indexes.json> (--anchors <file> | --policy <file>) [--review <sha256>]'
+const designUsage =
+  'design <blueprint> [--policy <file>] [--save <new-file>]\n' +
+  '  orgkit design <blueprint> --part --policy <file> [--save <new-file>]'
 const harnessUsage =
   'find-harnesses <root.json> --policy <file> --releases <bindings.json> [--offset <n>]\n' +
   '  orgkit find-harnesses <root.json> <blueprint@exact-version> --policy <file> --releases <bindings.json> [--test-releases <map>] [--save <new-dir> --review <digest>]'
@@ -47,6 +51,7 @@ const activationUsage =
   'review-activation <root.json> <stage> <candidate-policy> --policy <grant-free-policy> --releases <bindings.json> (--checks <checks.json> | --without-evidence) --review <installation-sha256> [--approve <activation-sha256>]'
 const installationUsage = {
   intake: intakeUsage,
+  design: designUsage,
   'find-harnesses': harnessUsage,
   'prepare-checks': prepareChecksUsage,
   'combine-checks': combineChecksUsage,
@@ -124,7 +129,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit mcp --url <hub> --project <id> [--token-env <var>]  start agent bridge
   orgkit publish <manifest> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit prepare <blueprint> [--save <new-file>]    prepare a reusable release for publish --review
-  orgkit design <blueprint> [--policy <file>] [--save <new-file>]    pin a release without execution grants
+  orgkit ${designUsage}
   orgkit review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--pin] [--save <new-draft.json> --review <digest>]
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
@@ -148,7 +153,8 @@ Options: --policy <file> (default .orgkit/policy.json)
          --review <hash> identify a reviewed plan, installation, update or release statement
          --approve <hash> return Hub activation settings for a matching review-activation report
          --reviewer <fingerprint> trusted reviewer's SHA-256 fingerprint in lowercase hex
-         --catalog-only verify release evidence without checking installed providers
+         --catalog-only intake design packages or verify evidence without checking installed providers
+         --part review a reusable blueprint that expects bindings from its parent
 `
 const updateDocument = (file) => checkedDocument(file, 'Update document')
 const behaviorDocument = (file) => checkedDocument(file, 'Behavior document')
@@ -224,6 +230,7 @@ async function main() {
       yes: { type: 'boolean' },
       pin: { type: 'boolean' },
       'catalog-only': { type: 'boolean' },
+      part: { type: 'boolean' },
       'require-complete': { type: 'boolean' },
       template: { type: 'boolean' },
       'without-evidence': { type: 'boolean' },
@@ -242,6 +249,7 @@ async function main() {
   const expected = v['expect-blueprint']
   const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
   const path = (value) => typeof value === 'string' && value.trim() && !value.startsWith('-')
+  const localPath = (value) => path(value) && !/^(?:[\\/]{2}|[a-z][a-z0-9+.-]*:\/\/)/i.test(value)
   const preparingChecks = cmd === 'prepare-checks'
   const batchChecks = preparingChecks || cmd === 'combine-checks'
   if (
@@ -252,6 +260,16 @@ async function main() {
     Object.keys(v).length === 1
   ) {
     console.log('orgkit ' + installationUsage[cmd])
+    if (cmd === 'intake')
+      console.log(
+        'Use --catalog-only for 1 to 32 distinct exact Capability, Component or Blueprint releases.\n' +
+          'Review the catalog preview, then repeat with --review and its digest. This mode omits adapters and draft generation.',
+      )
+    if (cmd === 'design')
+      console.log(
+        'Pin a blueprint without execution grants. Use --part to review bindings its parent must supply.\n' +
+          'Use --save to write the pinned manifest to a new file.',
+      )
     if (cmd === 'find-harnesses')
       console.log(
         'List candidate test blueprints from the local catalog. Use nextOffset with --offset (0 to 1000000) to continue.\n' +
@@ -280,6 +298,7 @@ async function main() {
       )
     return
   }
+  ensure(v.part === undefined || cmd === 'design', 'Use --part only with design')
   if (cmd === 'find-harnesses') {
     const { validOffset } = await import('../core/harness-candidates.js')
     const selected = b !== undefined
@@ -426,28 +445,35 @@ async function main() {
     'Use --checks with install-blueprint, review-activation or plan-checks. Use --without-evidence with install-blueprint or review-activation',
   )
   if (cmd === 'intake') {
-    const allowed = ['indexes', 'anchors', 'policy', 'releases', 'as', 'review']
+    const catalogOnly = v['catalog-only'] === true
+    const roots = positionals.slice(1, -1)
+    const destination = positionals.at(-1)
+    const allowed = ['indexes', 'anchors', 'policy', 'review']
+    if (!catalogOnly) allowed.push('releases', 'as')
+    const file = catalogOnly ? localPath : path
     ensure(
       uniqueOptions &&
-        positionals.length === 3 &&
-        exactRelease.test(a) &&
+        roots.length >= 1 &&
+        roots.length <= (catalogOnly ? 32 : 1) &&
+        new Set(roots).size === roots.length &&
+        roots.every((ref) => exactRelease.test(ref)) &&
         (v.as === undefined || exactRelease.test(v.as)) &&
-        path(b) &&
+        file(destination) &&
         v.indexes &&
         (v.anchors === undefined) !== (v.policy === undefined) &&
-        Object.entries(v).every(([key, value]) => allowed.includes(key) && path(value)) &&
+        Object.entries(v).every(
+          ([key, value]) => key === 'catalog-only' || (allowed.includes(key) && file(value)),
+        ) &&
         (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
       'Use ' + intakeUsage,
     )
     const { intake } = await import('../core/intake.js')
     return intake({
-      root: a,
-      destination: b,
+      ...(catalogOnly ? { roots, catalogOnly } : { root: a, releases: v.releases, as: v.as }),
+      destination,
       indexes: v.indexes,
       anchors: v.anchors,
       policy: v.policy,
-      releases: v.releases,
-      as: v.as,
       review: v.review,
     })
   }
@@ -461,7 +487,7 @@ async function main() {
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),
-    'Use --reviewer and --catalog-only only with evidence --releases',
+    'Use --reviewer with evidence --releases. Use --catalog-only with intake or evidence --releases',
   )
   if (releases || cmd === 'review-statement' || (cmd === 'endorse' && v.review !== undefined))
     releaseArguments(cmd, positionals.slice(1), v, uniqueOptions)
@@ -499,6 +525,26 @@ async function main() {
     return { ...report, output }
   }
   ensure(v['before-policy'] === undefined, 'Use --before-policy with review-update')
+  if (cmd === 'design') {
+    const file = v.part ? localPath : path
+    ensure(
+      uniqueOptions &&
+        positionals.length === 2 &&
+        file(a) &&
+        (!v.part || v.policy !== undefined) &&
+        Object.entries(v).every(
+          ([key, value]) => key === 'part' || (['policy', 'save'].includes(key) && file(value)),
+        ),
+      'Use ' + designUsage,
+    )
+    const { designBlueprint } = await import('../core/closure.js')
+    const root = v.part ? await checkedDocument(a, 'Blueprint part') : await read(a)
+    const catalog = await openCatalog(resolve(v.policy || '.orgkit/policy.json'))
+    const result = designBlueprint(catalog, v.part ? { root, part: true } : { root })
+    if (v.save !== undefined)
+      await writeFile(v.save, pretty(result.manifest), { flag: 'wx', mode: 0o600 })
+    return result
+  }
   if (v.version) {
     ensure(!cmd, 'Use --version on its own')
     console.log(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version)
@@ -686,18 +732,6 @@ async function main() {
     )
     const { connectionPins } = await import('../core/connections.js')
     return connectionPins(dirname(policy), await loadPolicy(policy))
-  }
-  if (cmd === 'design') {
-    ensure(
-      a && b === undefined && Object.keys(v).every((key) => key === 'policy' || key === 'save'),
-      'Use design <blueprint> [--policy <file>] [--save <new-file>]',
-    )
-    const { designBlueprint } = await import('../core/closure.js')
-    const root = await read(a)
-    const result = designBlueprint(await openCatalog(policy), { root })
-    if (v.save !== undefined)
-      await writeFile(v.save, pretty(result.manifest), { flag: 'wx', mode: 0o600 })
-    return result
   }
   if (Object.hasOwn(releaseUsage, cmd)) {
     const { exercise, evidence, endorse, reviewStatement } = await import('../core/behavior.js')

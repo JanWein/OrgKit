@@ -407,6 +407,7 @@ jobs:
           (cd "$RUNTIME" && node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js)
           node "$RUNTIME/qualification/portable/verify.mjs" "$RUNTIME"
           (cd "$RUNTIME" && node qualification/staged-audit.mjs --adopt)
+          (cd "$RUNTIME" && node qualification/authoring.mjs)
           node "$RUNTIME/qualification/intake.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/plan-checks.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME"
@@ -455,6 +456,8 @@ jobs:
           node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node qualification/staged-audit.mjs --adopt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node qualification/authoring.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location -LiteralPath $base.FullName
           node "$runtime/qualification/portable/verify.mjs" "$runtime"

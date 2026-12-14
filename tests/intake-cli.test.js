@@ -17,6 +17,8 @@ const cli = async (cwd, ...args) => {
   return stdout
 }
 const root = 'operations/tools@1.0.0'
+const capability = 'inventory/version@1.0.0'
+const component = 'readers/gitea@1.0.0'
 const target = 'new workspace'
 const indexes = ['--indexes', 'indexes.json']
 const anchors = ['--anchors', 'anchors.json']
@@ -46,7 +48,7 @@ test('intake rejects ambiguous trust, non-exact releases and unrelated options b
     [...request, ...anchors, '--as', 'team/tools@1.0.0', '--as', 'team/new@1.0.0'],
     [...request, ...anchors, '--review', digest, '--review', digest],
     [...request, ...anchors, '--review', digest.toUpperCase()],
-    [...request, ...anchors, '--catalog-only'],
+    [...request, ...anchors, '--catalog-only', ...releases],
     [...request, ...anchors, '--state', 'data'],
   ])
     await assert.rejects(cli(dir, ...args), /Use intake/)
@@ -55,7 +57,27 @@ test('intake rejects ambiguous trust, non-exact releases and unrelated options b
   assert.deepEqual(await readdir(dir), [])
 })
 
-test('intake previews missing adapters and requires a fresh review for an offline workspace', async (t) => {
+test('catalog-only intake accepts only distinct exact roots and excludes deployment options', async (t) => {
+  const dir = await scratch(t)
+  const options = [target, '--catalog-only', ...indexes, ...anchors]
+  assert.match(await cli(dir, 'intake', '--help'), /--catalog-only/)
+  for (const args of [
+    [...options],
+    [root, root, ...options],
+    [root, 'readers/gitea@^1.0.0', ...options],
+    [...Array.from({ length: 33 }, (_, i) => 'inventory/version@1.0.' + i), ...options],
+    [root, component, ...options, '--as', 'team/tools@1.0.0'],
+    [root, ...options, '--policy', 'policy.json'],
+    [root, ...options, '--catalog-only'],
+    [root, ...options, '--review', digest, '--review', digest],
+    [root, ...options, '--review', digest.toUpperCase()],
+    [root, component, target, ...indexes, ...anchors],
+  ])
+    await assert.rejects(cli(dir, 'intake', ...args), /Use intake/)
+  assert.deepEqual(await readdir(dir), [])
+})
+
+async function signedSample(t) {
   const dir = await scratch(t)
   const path = (name) => resolve(dir, name)
   const sample = resolve(examples, 'public-catalog')
@@ -81,6 +103,102 @@ test('intake previews missing adapters and requires a fresh review for an offlin
   await write(path('bindings.json'), adapters)
   await write(path('indexes.json'), { apiVersion: 'orgkit/indexes-v1', indexes: sources })
   await write(path('combined.json'), { ...config, adapters })
+  const catalog = async (refs, ...args) =>
+    JSON.parse(await cli(dir, 'intake', ...refs, target, '--catalog-only', ...indexes, ...args))
+  return { dir, path, policy, adapters, catalog }
+}
+
+test('catalog-only intake previews a shared dependency once and saves a grant-free starter catalog', async (t) => {
+  const { dir, path, policy, catalog: run } = await signedSample(t)
+  const refs = [capability, component, root]
+  const initial = await readdir(dir)
+  const before = await readFile(policy)
+  const options = ['--policy', policy]
+  const one = await run([component], ...options)
+  assert.equal(one.ready, true)
+  assert.deepEqual(one.roots, [component])
+  assert.deepEqual(
+    one.releases.map((r) => r.name),
+    [capability, component],
+  )
+  const preview = await run(refs, ...anchors)
+  assert.equal(preview.scope, 'authoring')
+  assert.deepEqual(preview.roots, refs)
+  assert.equal(preview.ready, true)
+  assert.deepEqual(preview.issues, [])
+  assert.equal(preview.executed, false)
+  assert.equal(preview.providerGrantsAdded, 0)
+  assert.match(preview.review, /^[a-f0-9]{64}$/)
+  for (const key of ['draft', 'bindings', 'output']) assert.equal(Object.hasOwn(preview, key), false)
+  assert.deepEqual(
+    preview.releases.map(({ name, kind }) => [name, kind]),
+    [
+      [capability, 'Capability'],
+      [root, 'Blueprint'],
+      [component, 'Component'],
+      ['readers/nextcloud@1.0.0', 'Component'],
+    ],
+  )
+  // The blueprint alone would select the same packages. Approval also binds
+  // which of those packages were explicitly requested.
+  await assert.rejects(run([root], ...anchors, '--review', preview.review), /review/i)
+  assert.deepEqual(await readdir(dir), initial)
+  const saved = await run(refs, ...anchors, '--review', preview.review)
+  const output = resolve(dir, target, 'policy.json')
+  assert.deepEqual(saved, { ...preview, output })
+  const imported = await read(output)
+  assert.deepEqual(imported.providers, {})
+  const snapshot = Object.assign({}, ...Object.values(imported.sources).map((source) => source.snapshot))
+  assert.deepEqual(snapshot, Object.fromEntries(preview.releases.map((r) => [r.name, r.sha256])))
+  for (const file of ['draft.json', 'bindings.json'])
+    await assert.rejects(readFile(resolve(dir, target, file)), { code: 'ENOENT' })
+  const starter = JSON.parse(
+    await cli(
+      dir,
+      'starter',
+      'blueprint',
+      'team/portal',
+      'portal',
+      '--policy',
+      output,
+      '--from',
+      component,
+    ),
+  )
+  assert.equal(starter.from, component)
+  const manifest = await read(starter.manifest)
+  assert.equal(manifest.nodes.source.use, component)
+  assert.deepEqual(manifest.provides, { data: capability })
+  const guide = await readFile(path('portal/README.md'), 'utf8')
+  const selected = preview.releases.find((r) => r.name === component)
+  assert(guide.includes(selected.sha256) && guide.includes(selected.signer))
+  assert.deepEqual(await readFile(policy), before)
+})
+
+test('catalog-only intake refuses adapter maps and withholds approval for unsupported or missing roots', async (t) => {
+  const { dir, catalog: run } = await signedSample(t)
+  const before = await readdir(dir)
+  await assert.rejects(run([root], '--anchors', 'combined.json'), /adapter/i)
+  const adapter = 'readers/gitea-code@1.0.0'
+  const invalid = await run([component, adapter], ...anchors)
+  assert.equal(invalid.ready, false)
+  assert(invalid.issues.some((i) => i.code === 'wrong-kind' && i.ref === adapter))
+  assert(!invalid.releases.some((r) => r.kind === 'Adapter'))
+  const refs = Array.from({ length: 32 }, (_, i) => 'inventory/version@1.0.' + i)
+  const partial = await run(refs, ...anchors)
+  assert.deepEqual(partial.roots, refs)
+  assert.equal(partial.ready, false)
+  assert.equal(partial.issues.filter((i) => i.code === 'release-missing').length, 31)
+  for (const report of [partial, invalid]) {
+    assert.equal(Object.hasOwn(report, 'review'), false)
+    assert.equal(Object.hasOwn(report, 'output'), false)
+  }
+  await assert.rejects(run(refs, ...anchors, '--review', digest), /review/i)
+  assert.deepEqual(await readdir(dir), before)
+})
+
+test('intake previews missing adapters and requires a fresh review for an offline workspace', async (t) => {
+  const { dir, policy, adapters } = await signedSample(t)
   const before = await readFile(policy)
   const initial = (await readdir(dir)).sort()
   const run = async (...args) => JSON.parse(await cli(dir, ...request, ...args))

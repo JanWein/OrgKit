@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { separateBaseline } from './baseline.js'
-import { makeDraft, updateGraph } from './closure.js'
+import { makeDraft, partGraph, portContracts, updateGraph } from './closure.js'
 import { intakeCatalog } from './intake-catalog.js'
 import { adapterMappings, intakeSources, intakePolicy } from './intake-sources.js'
 import { checkedDocument, digest, ensure, MAX_BYTES } from './io.js'
@@ -13,7 +13,7 @@ const refOf = (m) => m.name + '@' + m.version
 
 // Follow references in verified manifests only. Keep walking independent
 // branches after a refusal. A missing parent's own children remain unknown.
-async function collect(root, load, issue) {
+async function collect(root, load, issue, catalogOnly = false) {
   let nodes = 1
   const selections = new Map()
   const providers = new Set()
@@ -54,7 +54,7 @@ async function collect(root, load, issue) {
     for (const node of Object.values(manifest.nodes || {}))
       await visit(node.use, ['Component', 'Blueprint'], ancestors, inherited)
   }
-  await visit(root, ['Blueprint'])
+  await visit(root, catalogOnly ? ['Capability', 'Component', 'Blueprint'] : ['Blueprint'])
   return { providers, selections, links: [...links.values()] }
 }
 
@@ -70,28 +70,64 @@ async function readOperator({ anchors, policy, releases }) {
   return config
 }
 
-export async function intake(options) {
-  const { root, destination, indexes, review } = options
-  const identity = options.as
-  if (identity !== undefined)
-    ensure(
-      transferSchema.shape.root.safeParse(identity).success,
-      'Choose an exact local draft name and version',
-    )
-  ensure(
-    transferSchema.shape.root.safeParse(root).success && destination && indexes,
-    'Choose an exact blueprint release, indexes and a new destination',
-  )
-  const target = resolve(destination)
-  await separateBaseline([target])
-  const config = await readOperator(options)
-  const { snapshots, errors } = await intakeIndexes(indexes)
-  const issues = []
-  const issue = (code, fields = {}) => {
-    ensure(issues.length < 1024, 'Too many intake issues')
-    issues.push({ code, ...fields })
+// A contributor can request several independent starting releases. Resolve
+// the signed edges in each blueprint's own scope. Recheck every graph against
+// the final union so an added release cannot change an earlier selection.
+async function authoring(roots, catalog, load, issues, issue) {
+  const links = []
+  const plans = []
+  const interfaces = []
+  for (const root of roots) {
+    const { selections, links: edges } = await collect(root, load, issue, true)
+    const source = catalog.packages.get(root)?.manifest
+    if (!source) continue
+    // The same nested request may have two different enclosing pins.
+    // Preserve each root's resolution in the reviewed statement.
+    const scoped = new Map(edges.map((edge) => [edge.parent + ' ' + edge.request, edge]))
+    // An open part has no parent to supply these contracts yet. They are
+    // selected independently of the dependency pins inside the part.
+    for (const request of new Set(Object.values(source.requires || {}))) {
+      const offer = await load(request, undefined, ['Capability'], root)
+      if (offer) scoped.set(root + ' ' + request, { parent: root, request, selected: refOf(offer) })
+    }
+    ensure(links.length + scoped.size <= 4096, 'Too many authoring links')
+    for (const edge of scoped.values()) links.push({ root, ...edge })
+    plans.push({ root, source, selections, scoped })
   }
-  const { catalog, load, decisions } = intakeCatalog(config, snapshots, issue)
+  if (!issues.length) {
+    for (const { root, source, selections, scoped } of plans) {
+      try {
+        const { kind } = source
+        const requires = portContracts(catalog, source.requires)
+        const provides = portContracts(catalog, source.provides)
+        for (const { request, ref } of [...Object.values(requires), ...Object.values(provides)])
+          ensure(scoped.get(root + ' ' + request)?.selected === ref, 'Contract selection changed')
+        if (kind === 'Blueprint') {
+          const graph = Object.keys(requires).length
+            ? partGraph(catalog, source)
+            : updateGraph(catalog, source)
+          checkSelections(graph, selections)
+        }
+        interfaces.push({ ref: root, kind, requires, provides })
+      } catch {
+        issue('invalid-composition', { ref: root })
+      }
+    }
+  }
+  return { links, interfaces }
+}
+
+function checkSelections(graph, selections) {
+  ensure(
+    Object.keys(graph.selections).length === selections.size &&
+      Object.entries(graph.selections).every(
+        ([request, pin]) => selections.get(request) === request.split('@')[0] + '@' + pin.version,
+      ),
+    'Selection mismatch',
+  )
+}
+
+async function deployment(root, identity, config, catalog, load, issues, issue) {
   const { providers: required, selections, links } = await collect(root, load, issue)
   // The discovery traversal cannot authorize a composition. The shared
   // graph checker must agree on every selection, input, binding and workflow.
@@ -99,13 +135,7 @@ export async function intake(options) {
   if (!issues.length) {
     try {
       graph = updateGraph(catalog, catalog.packages.get(root).manifest)
-      ensure(
-        Object.keys(graph.selections).length === selections.size &&
-          Object.entries(graph.selections).every(
-            ([request, pin]) => selections.get(request) === request.split('@')[0] + '@' + pin.version,
-          ),
-        'Selection mismatch',
-      )
+      checkSelections(graph, selections)
     } catch {
       graph = undefined
       issue('invalid-composition', { ref: root })
@@ -143,6 +173,53 @@ export async function intake(options) {
       issue('draft-unavailable', { ref: identity })
     }
   }
+  return { links, graph, providers, draft }
+}
+
+export async function intake(options) {
+  const { root, destination, indexes, review, catalogOnly = false } = options
+  const identity = options.as
+  const exact = (ref) => transferSchema.shape.root.safeParse(ref).success
+  ensure(typeof catalogOnly === 'boolean', 'Invalid catalog-only mode')
+  let roots
+  if (catalogOnly) {
+    ensure(
+      root === undefined &&
+        identity === undefined &&
+        options.releases === undefined &&
+        Array.isArray(options.roots) &&
+        options.roots.length >= 1 &&
+        options.roots.length <= 32 &&
+        new Set(options.roots).size === options.roots.length &&
+        [...options.roots].every(exact) &&
+        destination &&
+        indexes,
+      'Choose 1 to 32 distinct exact authoring releases, indexes and a new destination',
+    )
+    roots = [...options.roots]
+  } else {
+    ensure(options.roots === undefined, 'Use multiple roots only with catalog-only intake')
+    if (identity !== undefined) ensure(exact(identity), 'Choose an exact local draft name and version')
+    ensure(
+      exact(root) && destination && indexes,
+      'Choose an exact blueprint release, indexes and a new destination',
+    )
+  }
+  const target = resolve(destination)
+  await separateBaseline([target])
+  const config = await readOperator(options)
+  if (catalogOnly)
+    ensure(!Object.keys(config.adapters).length, 'Omit adapter mappings for catalog-only intake')
+  const { snapshots, errors } = await intakeIndexes(indexes)
+  const issues = []
+  const issue = (code, fields = {}) => {
+    ensure(issues.length < 1024, 'Too many intake issues')
+    issues.push({ code, ...fields })
+  }
+  const { catalog, load, decisions } = intakeCatalog(config, snapshots, issue)
+  const { links, graph, providers, draft, interfaces } = catalogOnly
+    ? await authoring(roots, catalog, load, issues, issue)
+    : await deployment(root, identity, config, catalog, load, issues, issue)
   const releases = [...catalog.packages.keys()].sort().map((name) => {
     const { manifest, sha256, signer } = catalog.packages.get(name)
     return { name, kind: manifest.kind, sha256, signer }
@@ -151,20 +228,23 @@ export async function intake(options) {
     if (expires && Date.parse(expires) <= Date.now()) issue('publisher-expired', { namespace })
   }
   const summary = {
-    scope: 'intake',
-    root,
+    ...(catalogOnly ? { scope: 'authoring', roots, interfaces } : { scope: 'intake', root }),
     destination: target,
     operatorDigest: digest(config),
     publishers: decisions,
     releases,
     links,
-    resources:
-      graph?.resources.map(({ id, package: pkg, version, provider }) => ({
-        id,
-        release: pkg + '@' + version,
-        provider,
-      })) || [],
-    providers,
+    ...(catalogOnly
+      ? {}
+      : {
+          resources:
+            graph?.resources.map(({ id, package: pkg, version, provider }) => ({
+              id,
+              release: pkg + '@' + version,
+              provider,
+            })) || [],
+          providers,
+        }),
     ...(draft && { draft: { name: identity, sha256: draft.sha256, dependencies: draft.dependencies } }),
     issues,
     indexErrors: errors,
@@ -187,6 +267,11 @@ export async function intake(options) {
     decisions.every((d) => Date.parse(d.expires) > Date.now()),
     'Expired intake review',
   )
-  const output = await materialize(catalog, target, adapters, draft?.manifest)
+  const output = await materialize(
+    catalog,
+    target,
+    catalogOnly ? undefined : config.adapters,
+    draft?.manifest,
+  )
   return { ...result, output }
 }

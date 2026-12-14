@@ -1,5 +1,9 @@
 # Design decisions and research
 
+[Decision 0029](decisions/0029-authoring-catalog.md) describes how authors can review signed contracts and publish a part that expects its parent to supply an input.
+
+[Decision 0028](decisions/0028-witness-policy.md) describes withdrawal and replacement of a checkpoint witness.
+
 [Decision 0027](decisions/0027-staged-handoff.md) separates publishing a pair of project blueprints from writing local service policies.
 
 [Decision 0026](decisions/0026-portfolio-checkpoints.md) records how a separate examiner preserves a pending notice and a rejected ticket while another project joins the portfolio.

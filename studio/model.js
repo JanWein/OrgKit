@@ -60,6 +60,21 @@ export function optionsFor(catalog, root, key, ref) {
   return options
 }
 
+// Offer parent bindings only for an explicit choice in the inspector. The
+// preview uses the latest approved capability, independent of deployment pins.
+export function parentOptionsFor(catalog, root, ref) {
+  const [name, range] = ref.split('@')
+  const options = []
+  for (const [port, request] of Object.entries(root.requires || {})) {
+    if (!request.startsWith(name + '@')) continue
+    const preview = lookup(catalog.pins ? catalog.slice() : catalog, request)
+    if (preview?.kind !== 'Capability' || !semver.satisfies(preview.version, range)) continue
+    const value = '$parent.' + port
+    options.push({ value, label: 'Parent · ' + value })
+  }
+  return options
+}
+
 export function layout(root, catalog = [], narrow = false) {
   const layers = new Map()
   function depth(id, ancestors = []) {

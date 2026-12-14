@@ -2,6 +2,8 @@
 
 Already have an exact blueprint reference? [Review its dependencies across multiple sources](intake.md) and prepare a local Studio draft without granting execution rights.
 
+To build with a contract, a component or several releases from these listings, [review an authoring catalog](authoring.md). Verify the key and registry through a channel independent of the index before approving a source.
+
 Run `npm ci` in a checkout of this branch and start `npm run market`. Open [Studio](http://127.0.0.1:4357), choose **3 verified sources → Compare independent publishers**, enter `contact-list` and select **Search indexes**. Inspect the source and key before choosing **Add to blueprint**. The editor adds the exact version to your draft. Select **Undo** to remove it. Search for `blueprint sales-hub` to see one release mirrored in two indexes or `capability contacts` to find a contract.
 
 ![Studio matching a signed listing to a local component](market.png)

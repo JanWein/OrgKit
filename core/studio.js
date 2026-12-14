@@ -92,6 +92,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           canModel: true,
           canPrepare: true,
           canDesign: true,
+          canDesignPart: true,
           canPlanChecks: true,
           canFindHarnesses: true,
           canReviewUpdate: true,

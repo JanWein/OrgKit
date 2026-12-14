@@ -165,6 +165,7 @@ export function Canvas({
   plan,
   error,
   authoring,
+  part,
   review,
   operations,
   toggleLibrary,
@@ -334,12 +335,12 @@ export function Canvas({
           <button onClick={operations} title="Open project operations">
             <SlidersHorizontal /> Project operations <ChevronUp />
           </button>
-        ) : authoring ? (
+        ) : authoring || part ? (
           <div className="design-status">
             <button onClick={review} title="Prepare a design for review">
               <PencilRuler /> Design only <ChevronUp />
             </button>
-            <span>No execution providers configured.</span>
+            <span>{part ? 'Requires a parent blueprint.' : 'No execution providers configured.'}</span>
           </div>
         ) : (
           <button

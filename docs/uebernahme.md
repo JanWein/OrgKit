@@ -2,11 +2,13 @@
 
 [English](intake.md) · [Adapter gemeinsam installieren](installation.md) · [Laufzeitpaket starten](../START.md) · [Entwürfe prüfen](design.md)
 
-Mit `intake` übernimmst du in OrgKit 1.24.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
+Du möchtest einzelne Verträge, Komponenten oder Teilvorlagen ohne Adapter übernehmen? [So erstellst du einen lokalen Katalog für eigene Bausteine](bausteine.md).
+
+Mit `intake` übernimmst du in OrgKit 1.25.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
 
 ## Schnelltest
 
-Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.24.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
+Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.25.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
 
 ```powershell
 node qualification/intake.mjs

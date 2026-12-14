@@ -7,15 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { designBlueprint } from '../../core/closure.js'
 import { bounded } from '../../core/http.js'
 import { ensure, MAX_BYTES, pretty, sha, write } from '../../core/io.js'
-import { pinRelease } from '../../core/pins.js'
-import {
-  acceptRelease,
-  keygen,
-  openCatalog,
-  publicFingerprint,
-  publish,
-  resolver,
-} from '../../core/registry.js'
+import { acceptRelease, keygen, openCatalog, publicFingerprint, publish } from '../../core/registry.js'
 import { packBlueprint, unpackBlueprint } from '../../core/transfer.js'
 import { designs } from './portfolio-design.mjs'
 import { initialTeams } from './portfolio-config.mjs'
@@ -55,14 +47,8 @@ async function receive(transfer, publicKey, archive) {
 }
 
 function prepare(catalog, draft) {
-  if (draft.name !== 'forge/live-desk') return designBlueprint(catalog, { root: draft }).manifest
-  // The desk needs a parent revision port, so it cannot be a standalone root.
-  // Pin its two components and their capabilities. The enclosing project design
-  // verifies the complete graph, including the parent binding and every pin.
-  const { select, selections } = resolver(catalog)
-  for (const offer of Object.values(draft.provides)) select(offer)
-  for (const node of Object.values(draft.nodes)) select(node.use)
-  return pinRelease(catalog, draft, selections).manifest
+  const part = Object.keys(draft.requires || {}).length > 0
+  return designBlueprint(catalog, { root: draft, part }).manifest
 }
 
 // Rebuild each signed blueprint from the local design and the releases already
