@@ -16,6 +16,8 @@ node qualification/plan-checks.mjs
 - The Git example verifies two of three outputs, then all three. Look for `"matchedChecks": [0, 2, 3]`. It runs six behavior cases. A separate write test checks one ticket and one team message and attempts two duplicate deliveries. Add `--operate` to exercise a Hub restart with two local approval decisions.
 - The second example rebuilds two OpenAPI readers and compares their files with the signed packages. A loopback server simulates Gitea and Nextcloud. Look for `"matched": [0, 1, 2]`. A changed proof and an installation with one missing report must both fail. The recipient checks staged files without running either reader.
 
+Both examples discover a [signed test blueprint](harnesses.md) in the local catalog. Use the same command to prepare a template with the correct export names for your own tests.
+
 ## Start with your own catalog
 
 First complete the [local intake exercise](intake.md) through approval. From the OrgKit directory run the following command. The source policy must have no provider grants. Supply files and local catalog locations under your control, including any mounted directories. There is no registry fetch, installation or test run here.

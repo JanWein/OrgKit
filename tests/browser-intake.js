@@ -86,6 +86,95 @@ async function reviewChecks(page, dialog, design, click, shots) {
   await page.setViewportSize({ width: 1440, height: 900 })
 }
 
+async function findBlueprint(page, dialog, response, design, preview, shots) {
+  const section = dialog.getByRole('region', { name: 'Behavior checks' })
+  const find = section.getByRole('button', { name: 'Find test blueprints' })
+  const results = section.getByRole('region', { name: 'Test blueprints' })
+  const candidates = section.locator('.harness-candidate')
+  assert.equal(await results.count(), 0)
+  const url = response.url()
+  const request = { ...response.request().postDataJSON(), harnessOffset: 0 }
+  async function search() {
+    const [reply] = await Promise.all([page.waitForResponse(url), find.click()])
+    assert.equal(reply.status(), 200)
+    assert.equal(reply.request().method(), 'POST')
+    assert.deepEqual(reply.request().postDataJSON(), request)
+    return reply.json()
+  }
+
+  // Return a valid match for a different version. The current review must not use it.
+  await page.route(
+    url,
+    async (route) => {
+      const postData = { ...request, root: { ...request.root, version: '1.0.1' } }
+      await route.fulfill({ response: await route.fetch({ postData }) })
+    },
+    { times: 1 },
+  )
+  const stale = await search()
+  assert.notEqual(stale.review, design.review)
+  assert.equal(stale.harnesses.candidates.length, 1)
+  await section.getByRole('alert').filter({ hasText: 'The design review changed' }).waitFor()
+  assert.equal(await candidates.count(), 0)
+
+  const { harnesses, ...review } = await search()
+  assert.deepEqual(review, design)
+  const { sha256, signer } = preview.releases.find((item) => item.name === preview.root)
+  assert.deepEqual(harnesses, {
+    offset: 0,
+    nextOffset: null,
+    candidates: [
+      {
+        ref: preview.root,
+        sha256,
+        signer,
+        pinned: false,
+        providers: ['readers/gitea', 'readers/nextcloud'],
+        resources: 2,
+        tests: design.checklist.outputs.map((output) => ({
+          component: output.component,
+          port: output.port,
+          contract: output.contract,
+          export: output.exports[0],
+          fixtures: output.fixtures,
+          caseCount: output.caseCount,
+          readActions: output.readActions,
+        })),
+      },
+    ],
+  })
+  await results.getByText('Page 1 · 1 match', { exact: true }).waitFor()
+  assert.equal(await section.getByRole('alert').count(), 0)
+  assert.equal(await candidates.count(), 1)
+  for (const name of ['Previous page', 'Next page'])
+    assert.ok(await results.getByRole('button', { name }).isDisabled())
+  const summary = candidates.locator('summary')
+  assert.ok((await summary.innerText()).includes(preview.root))
+  assert.ok((await summary.innerText()).includes('Local pins needed'))
+  await summary.click()
+  const text = await candidates.innerText()
+  assert.ok(text.includes(sha256))
+  assert.ok(text.includes(signer))
+  assert.ok(text.includes('orgkit find-harnesses draft.json ' + preview.root))
+  const tests = candidates.locator('.harness-test')
+  assert.equal(await tests.count(), 2)
+  for (const [i, test] of harnesses.candidates[0].tests.entries()) {
+    const row = tests.nth(i)
+    assert.ok((await row.innerText()).includes(test.component))
+    assert.equal(await row.locator('dt:text-is("Export name") + dd').innerText(), test.export)
+    assert.equal(await row.locator('dt:text-is("Test values") + dd').innerText(), 'reported')
+  }
+  for (const width of [1024, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 760 : 900 })
+    for (const element of [dialog, dialog.locator('.body'), section, results, candidates])
+      assert.ok(await element.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await results.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await shots(width === 320 ? 'intake-harnesses-mobile' : 'intake-harnesses')
+  }
+  assert.ok(await dialog.getByRole('button', { name: 'Download release' }).isDisabled())
+  await page.setViewportSize({ width: 1440, height: 900 })
+}
+
 // Use the three signed sample directories offline. Receiving adapter releases
 // must not grant execution rights or cause Studio to plan a deployment.
 export async function browserIntake(base, page, click, shots) {
@@ -141,6 +230,7 @@ export async function browserIntake(base, page, click, shots) {
     const capabilities = await workspace.json()
     assert.equal(capabilities.authoring, true)
     assert.equal(capabilities.canPlanChecks, true)
+    assert.equal(capabilities.canFindHarnesses, true)
     await page.getByText('Design only', { exact: true }).waitFor()
     const node = page.locator('[data-id="imported"] .node-card')
     await node.getByText('Project software inventory', { exact: true }).waitFor()
@@ -156,6 +246,7 @@ export async function browserIntake(base, page, click, shots) {
     assert.deepEqual(response.request().postDataJSON(), { root: draft, includeChecks: true })
     const design = await response.json()
     assert.equal(design.published, false)
+    assert.ok(!Object.hasOwn(design, 'harnesses'))
     assert.equal(design.review, preview.draft.sha256)
     assert.deepEqual(design.manifest, draft)
     assert.equal(design.dependencies, 4)
@@ -171,6 +262,8 @@ export async function browserIntake(base, page, click, shots) {
     }
     await shots('intake-design')
     await reviewChecks(page, dialog, design, click, shots)
+    assert.deepEqual(posts, ['/api/design'])
+    await findBlueprint(page, dialog, response, design, preview, shots)
     await dialog.getByLabel('I checked the release for confidential data.').check()
     const [download] = await Promise.all([page.waitForEvent('download'), click('Download release')])
     try {
@@ -185,7 +278,7 @@ export async function browserIntake(base, page, click, shots) {
       await download.delete()
     }
     await click('Close')
-    assert.deepEqual(posts, ['/api/design'])
+    assert.deepEqual(posts, ['/api/design', '/api/design', '/api/design'])
     assert.deepEqual(await read(policy), before)
     assert.equal(existsSync(state), false)
     console.log('Studio exported two checks and the unchanged four-pin design without deployment grants')

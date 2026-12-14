@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0024](decisions/0024-portable-harnesses.md) explains how to reuse signed test blueprints while keeping each recipient in charge of local files and reviewer trust.
+
 [Decision 0023](decisions/0023-evidence-checklist.md) explains how to derive behavior checks from all selected component outputs, including internal ports and shared providers.
 
 [Decision 0022](decisions/0022-activation-review.md) explains how an operator binds a Hub project and its active revision to a reviewed blueprint, package selection and local execution policy.

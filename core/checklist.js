@@ -9,7 +9,7 @@ import { validateManifest } from './schema.js'
 const key = (row) => row.component + '#' + row.port
 
 // Local files are operator inputs. Never accept these paths on a design API.
-export async function planChecks({ root, policy, releases, checks }) {
+export async function checkContext({ root, policy, releases }) {
   const draft = validateManifest(await checkedDocument(root, 'Blueprint'))
   ensure(draft.kind === 'Blueprint', 'Expected a blueprint')
   const mapping = await readMappings(releases)
@@ -18,6 +18,11 @@ export async function planChecks({ root, policy, releases, checks }) {
   const bindings = releaseBindings(catalog, graph.selections, graph.resources, mapping, false)
   const report = checkRequirements(catalog, graph, sha(pretty(draft)), mapping)
 
+  return { catalog, report, mapping, bindings }
+}
+
+export async function planChecks({ root, policy, releases, checks }) {
+  const { catalog, report, mapping, bindings } = await checkContext({ root, policy, releases })
   const rows = new Map(report.outputs.map((row) => [key(row), row]))
   const verified =
     checks === undefined

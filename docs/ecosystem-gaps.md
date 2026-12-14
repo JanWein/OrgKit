@@ -232,9 +232,15 @@ The [checklist](plan-checks.md) follows aliases to physical ports and includes i
 
 The [Windows exercises](acceptance.md#runtime-1210) advanced from zero to two to three verified Git project outputs. A controlled restart retained a waiting notice and the two approvals led to one ticket and one message. The two OpenAPI readers shared a contract and required separate reports. Studio exported the unchanged design and a template with two distinct export names. Gitea and Nextcloud responses were simulated. Test roles and keys had one administrator. The Git exercise now distinguishes a missing executable, timeout and unsuccessful setup, and observes HEAD separately on later failures. This does not explain the earlier intermittent failure.
 
-## Next evidence after 1.21
+## Iteration 35 · Share signed test blueprints between publishers and recipients
 
-The list still requires an operator to locate an appropriate test harness, verify its scope and collect approved files. Evaluate a portable way for authors to share workflow-free harnesses and named fixture requirements without embedding paths, credentials or reviewer trust. Check that recipients can replay them with different local test values. The observation of an output cannot establish write idempotency, external delivery or configuration equivalence across instances. Test these separately.
+A hidden output, a shared provider or a duplicated export made it difficult to select the right tests. [Signed test blueprints](harnesses.md) reuse the verified local catalog. A local parent pins the publisher's child and all dependencies. The recipient controls file names, adapter mappings and reviewer decisions. [Decision 0024](decisions/0024-portable-harnesses.md) explains the subject and authority boundaries.
+
+The [Windows exercises](acceptance.md#runtime-1220) selected the three-output Git desk and both OpenAPI readers. Replacing the commit or swapping the version fixtures invalidated the proof. A waiting team notice survived restart and separate approvals produced one ticket and one message. The Gitea and Nextcloud responses were simulated. Test roles shared an administrator. A large-suite regression forced the page to stop early and verified that all eight matches remained reachable. Studio and the agent client follow the returned cursor.
+
+## Next evidence after 1.22
+
+Exercise a recipient design that needs several separately published test blueprints and helper providers. Show which combinations cover the outstanding outputs, explain gaps and test that assembling local templates cannot silently replace an approved reviewer or change the paths used to verify a proof. A structural match alone cannot establish that the suite supplies all mandatory inputs. The observation of an output cannot establish write idempotency, external delivery or configuration equivalence across instances. Test these separately.
 
 Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 

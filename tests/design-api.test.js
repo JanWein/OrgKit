@@ -58,8 +58,8 @@ async function setup(t, grants = false) {
       headers: { origin, 'content-type': 'application/json' },
       body: JSON.stringify(data),
     })
-  async function design(root, includeChecks) {
-    const data = includeChecks === undefined ? { root } : { root, includeChecks }
+  async function design(root, includeChecks, harnessOffset) {
+    const data = { root, includeChecks, harnessOffset }
     const result = await author('design', data)
     const response = await local('design', data)
     assert.equal(response.status, 200)
@@ -77,12 +77,7 @@ function addPackage(base, manifest) {
   )
 }
 
-test('design optionally summarizes signed suites and nested exports with only catalog and plan', async (t) => {
-  const { base, root, local, api, design } = await setup(t)
-  const reviewer = api('reviewer')
-  assert.equal((await reviewer('projects')).canPlanChecks, true)
-  assert.equal((await reviewer('workspace')).canPlanChecks, true)
-  assert.equal((await (await local('workspace')).json()).canPlanChecks, true)
+async function queueDraft(base, root) {
   const suite = {
     apiVersion: 'orgkit/behavior-v1',
     cases: [{ id: 'private-vector', inputs: {}, expected: { $fixture: 'count' } }],
@@ -116,6 +111,16 @@ test('design optionally summarizes signed suites and nested exports with only ca
     provides: { zulu: tickets, alpha: tickets },
     exports: { zulu: 'web.queue', alpha: 'mobile.queue' },
   }
+  return { draft, suite, tickets }
+}
+
+test('design optionally summarizes signed suites and nested exports with only catalog and plan', async (t) => {
+  const { base, root, local, api, design } = await setup(t)
+  const reviewer = api('reviewer')
+  assert.equal((await reviewer('projects')).canPlanChecks, true)
+  assert.equal((await reviewer('workspace')).canPlanChecks, true)
+  assert.equal((await (await local('workspace')).json()).canPlanChecks, true)
+  const { draft, suite, tickets } = await queueDraft(base, root)
   const plain = await design(draft)
   assert.equal(Object.hasOwn(plain, 'checklist'), false)
   assert.deepEqual(await design(draft, false), plain)
@@ -151,8 +156,92 @@ test('design optionally summarizes signed suites and nested exports with only ca
   })
 })
 
+test('Hub and Studio page signed harnesses by release and match exact component ports', async (t) => {
+  const { base, root, api, author, local, design, policy } = await setup(t)
+  const reviewer = api('reviewer')
+  assert.equal((await reviewer('projects')).canFindHarnesses, true)
+  assert.equal((await reviewer('workspace')).canFindHarnesses, true)
+  assert.equal((await (await local('workspace')).json()).canFindHarnesses, true)
+  const { draft, tickets } = await queueDraft(base, root)
+  draft.nodes.directory = { use: crm }
+  // The first page exports the same contract and physical port, but from another version.
+  await addPackage(base, {
+    kind: 'Component',
+    name: 'atlas/desk',
+    version: '2.0.0',
+    provider: 'atlas/tasks',
+    provides: { tickets },
+  })
+  for (let i = 0; i < 8; i++)
+    await addPackage(base, {
+      kind: 'Blueprint',
+      name: 'atlas/other-' + i,
+      nodes: { desk: { use: 'atlas/desk@2.0.0' } },
+      provides: { queue: tickets },
+      exports: { queue: 'desk.tickets' },
+    })
+  const trial = await design({
+    ...draft,
+    name: 'atlas/trial',
+    nodes: { desk: { use: 'atlas/desk@1.0.0' }, directory: { use: crm } },
+    provides: { zulu: tickets, alpha: tickets, contacts },
+    exports: { zulu: 'desk.archive', alpha: 'desk.archive', contacts: 'directory.contacts' },
+    metadata: { note: 'private-harness-marker' },
+  })
+  await publish(trial.manifest, resolve(base, 'registries/atlas'), resolve(base, 'keys/atlas.key'))
+  const plain = await design(draft, true)
+  assert.equal(Object.hasOwn(plain, 'harnesses'), false)
+  const first = await design(draft, true, 0)
+  assert.deepEqual(first, { ...plain, harnesses: { offset: 0, nextOffset: 8, candidates: [] } })
+  const page = await design(draft, true, first.harnesses.nextOffset)
+  assert.deepEqual(
+    await reviewer('design', { root: draft, includeChecks: true, harnessOffset: 8 }),
+    page,
+  )
+  const team = plain.manifest.metadata['orgkit.dependencies'].selections['atlas/team@1.0.0']
+  const target = {
+    component: 'atlas/desk@1.0.0',
+    contract: tickets,
+    fixtures: ['count'],
+    caseCount: 1,
+    readActions: [],
+  }
+  const candidates = [
+    {
+      ref: 'atlas/team@1.0.0',
+      sha256: team.sha256,
+      signer: team.signer,
+      pinned: false,
+      providers: ['atlas/tasks'],
+      resources: 1,
+      tests: [{ ...target, port: 'tickets', export: 'queue' }],
+    },
+    {
+      ref: 'atlas/trial@1.0.0',
+      sha256: trial.review,
+      signer: team.signer,
+      pinned: true,
+      providers: ['atlas/directory', 'atlas/tasks'],
+      resources: 2,
+      tests: [{ ...target, port: 'archive', export: 'alpha' }],
+    },
+  ]
+  assert.deepEqual(page, { ...plain, harnesses: { offset: 8, nextOffset: null, candidates } })
+  assert.deepEqual((await design(draft, true, 1_000_000)).harnesses, {
+    offset: 1_000_000,
+    nextOffset: null,
+    candidates: [],
+  })
+  const config = await read(policy)
+  config.sources.atlas.revoked = [trial.review]
+  await write(policy, config)
+  assert.deepEqual((await design(draft, true, 8)).harnesses.candidates, [candidates[0]])
+  assert.deepEqual((await author('history')).revisions, [])
+  assert.deepEqual(await author('proposals'), [])
+})
+
 test('oversized checklists leave the entire design available without a partial checklist', async (t) => {
-  const { base, root, design } = await setup(t)
+  const { base, root, design, author, local } = await setup(t)
   const nodes = {}
   for (const [key, count] of [
     ['one', 100],
@@ -176,6 +265,9 @@ test('oversized checklists leave the entire design available without a partial c
   }
   const plain = await design(draft)
   assert.deepEqual(await design(draft, true), { ...plain, checklist: { unavailable: true } })
+  const request = { root: draft, includeChecks: true, harnessOffset: 0 }
+  await assert.rejects(author('design', request), /HTTP 400/)
+  assert.equal((await local('design', request)).status, 400)
 })
 
 test('Studio and Hub pin a nested workflow with required parameters and no provider grants', async (t) => {
@@ -254,12 +346,18 @@ test('Studio and Hub pin a nested workflow with required parameters and no provi
 
 test('design requires both permissions, a strict POST and currently approved signed dependencies', async (t) => {
   const { api, root, author, local, url, design, policy } = await setup(t)
-  assert.equal((await api('reader')('workspace')).canDesign, false)
-  assert.equal((await api('reader')('workspace')).canPlanChecks, false)
+  const workspace = await api('reader')('workspace')
+  assert.equal(workspace.canDesign, false)
+  assert.equal(workspace.canPlanChecks, false)
+  assert.equal(workspace.canFindHarnesses, false)
   for (const role of ['reader', 'planner']) {
     await assert.rejects(api(role)('design', { root }), /HTTP 403|permission required/i)
     await assert.rejects(
       api(role)('design', { root, includeChecks: true }),
+      /HTTP 403|permission required/i,
+    )
+    await assert.rejects(
+      api(role)('design', { root, includeChecks: true, harnessOffset: 0 }),
       /HTTP 403|permission required/i,
     )
   }
@@ -271,11 +369,19 @@ test('design requires both permissions, a strict POST and currently approved sig
     await assert.rejects(author('design', data), /HTTP 400/)
     const result = await local('design', data)
     assert.equal(result.status, 400)
-    assert.equal((await result.json()).manifest, undefined)
+    const body = await result.json()
+    assert.equal(body.manifest, undefined)
+    assert.equal(body.harnesses, undefined)
   }
   await reject({})
   for (const includeChecks of [null, 1, 'true', [], { checks: policy }])
     await reject({ root, includeChecks })
+  await reject({ root, harnessOffset: 0 })
+  await reject({ root, includeChecks: false, harnessOffset: 0 })
+  for (const harnessOffset of [null, '0', false, -1, 0.5, 1_000_001, [], { file: policy }])
+    await reject({ root, includeChecks: true, harnessOffset })
+  for (const key of ['harness', 'fixtures', 'evidence', 'checks', 'testReleases', 'save'])
+    await reject({ root, includeChecks: true, harnessOffset: 0, [key]: policy })
   for (const key of [
     'policy',
     'releases',
@@ -341,6 +447,8 @@ test('design ignores deployment preferences and cannot authorize workflow action
   const workflow = await design(root)
   const checked = await design(root, true)
   assert.equal(checked.checklist.executed, false)
+  const search = await design(root, true, 0)
+  assert.deepEqual(search.harnesses, { offset: 0, nextOffset: null, candidates: [] })
   await assert.rejects(author('plan', { root }), /Workflow route denied/)
   const config = await read(policy)
   config.providers['north/tasks'].actions = []
@@ -351,6 +459,7 @@ test('design ignores deployment preferences and cannot authorize workflow action
   await write(policy, config)
   assert.deepEqual(await design(root), workflow)
   assert.deepEqual(await design(root, true), checked)
+  assert.deepEqual(await design(root, true, 0), search)
   await assert.rejects(readFile(marker), { code: 'ENOENT' })
   assert.deepEqual(await read(policy), config)
   await assert.rejects(author('prepare', { root }), /Provider action denied/)

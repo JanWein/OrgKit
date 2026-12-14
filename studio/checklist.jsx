@@ -89,7 +89,7 @@ function CheckRequirements({ checklist }) {
   )
 }
 
-export default function BehaviorChecks({ checklist }) {
+export default function BehaviorChecks({ checklist, children }) {
   if (!checklist) return null
   return (
     <section aria-label="Behavior checks" className="behavior-checks">
@@ -97,7 +97,10 @@ export default function BehaviorChecks({ checklist }) {
       {checklist.unavailable ? (
         <p>This design is too large to list behavior checks. You can still review the release.</p>
       ) : (
-        <CheckRequirements checklist={checklist} />
+        <>
+          <CheckRequirements checklist={checklist} />
+          {children}
+        </>
       )}
     </section>
   )

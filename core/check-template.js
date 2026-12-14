@@ -9,14 +9,20 @@ export function checkTemplate(report) {
     report.outputs.some((row) => !row.suite || row.status !== 'pending')
   )
     throw Error('A template needs a usable behavior suite for every output and no submitted checks')
-  const checks = report.outputs.map((row) => ({
+  const checks = report.outputs.map((row) =>
+    checkEntry(row.exports.length === 1 ? row.exports[0] : row.port, row.fixtures),
+  )
+  return { apiVersion: 'orgkit/install-checks-v1', checks }
+}
+
+export function checkEntry(port, fixtures) {
+  return {
     harness: '',
-    port: row.exports.length === 1 ? row.exports[0] : row.port,
-    ...(row.fixtures.length ? { fixtures: '' } : {}),
+    port,
+    ...(fixtures.length ? { fixtures: '' } : {}),
     evidence: '',
     publicKey: '',
     reviewer: '',
     review: '',
-  }))
-  return { apiVersion: 'orgkit/install-checks-v1', checks }
+  }
 }

@@ -3,6 +3,7 @@
 // readers, against synthetic answers on loopback. The reviewer key is disposable.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -18,6 +19,7 @@ const temp = resolve(tmpdir())
 const home = await mkdtemp(join(temp, 'orgkit-checks-'))
 const file = (name) => resolve(home, name)
 const read = async (name) => JSON.parse(await readFile(file(name), 'utf8'))
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const save = (name, data) => writeFile(file(name), JSON.stringify(data), { flag: 'wx', mode: 0o600 })
 const exec = promisify(execFile)
 async function cli(args, expected = 0) {
@@ -53,12 +55,19 @@ const versions = { gitea: 'gitea-test-1', nextcloud: 'nextcloud-test-2' }
 const provider = (key) => 'readers/' + key
 const adapter = (key) => provider(key) + '-code@1.0.0'
 const contract = 'inventory/version@1.0.0'
+const harnessRef = 'operations/tools@1.0.0'
+const testDirectory = 'prepared'
+const harness = testDirectory + '/harness.json'
+const testReleases = testDirectory + '/bindings.json'
 const root = 'catalog/draft.json'
 const policy = 'catalog/policy.json'
 const releases = 'catalog/bindings.json'
 const catalog = ['--policy', policy, '--releases', releases]
 const plan = ['plan-checks', root, ...catalog]
-const install = (directory) => ['install-blueprint', root, directory, ...catalog]
+const install = (directory) =>
+  directory === 'test-host'
+    ? ['install-blueprint', harness, directory, '--policy', policy, '--releases', testReleases]
+    : ['install-blueprint', root, directory, ...catalog]
 
 // Wait for both subprocesses before cleaning up, even on a failed assertion.
 async function both(task) {
@@ -82,7 +91,7 @@ async function intake() {
   await save('pins.json', { apiVersion: 'orgkit/intake-v1', publishers, adapters })
   const args = [
     'intake',
-    'operations/tools@1.0.0',
+    harnessRef,
     'catalog',
     '--indexes',
     'indexes.json',
@@ -98,6 +107,77 @@ async function intake() {
   assert.equal(preview.providerGrantsAdded, 0)
   await cli([...args, '--review', preview.review])
   assert.deepEqual((await read(policy)).providers, {})
+}
+
+// Choose a signed child from the recipient's pinned catalog. Exercise the
+// generated wrapper separately, retaining the original deployment draft.
+async function prepareHarness() {
+  const command = ['find-harnesses', root]
+  const list = await cli([...command, ...catalog])
+  assert.equal(list.scope, 'test-harnesses')
+  assert.equal(list.expected, 2)
+  assert.equal(list.executed, false)
+  assert.equal(list.verified, false)
+  assert.equal(list.offset, 0)
+  assert.equal(list.nextOffset, null)
+  assert.deepEqual(
+    list.candidates.map((c) => c.ref),
+    [harnessRef],
+  )
+  const [candidate] = list.candidates
+  const pin = (await read(root)).metadata['orgkit.dependencies'].selections[harnessRef]
+  assert.equal(candidate.sha256, pin.sha256)
+  assert.equal(candidate.signer, pin.signer)
+  assert.equal(typeof candidate.pinned, 'boolean')
+  assert.equal(candidate.resources, 2)
+  assert.deepEqual(candidate.providers, names.map(provider))
+  assert.equal(candidate.tests.length, 2)
+  for (const key of names) {
+    const test = candidate.tests.find((t) => t.export === key)
+    assert.equal(test.component, provider(key) + '@1.0.0')
+    assert.equal(test.port, 'data')
+    assert.equal(test.contract, contract)
+    assert.equal(test.caseCount, 1)
+    assert.deepEqual(test.fixtures, ['reported'])
+    assert.deepEqual(test.readActions, [])
+  }
+  const args = [...command, candidate.ref, ...catalog]
+  const preview = await cli(args)
+  assert.equal(preview.scope, 'test-harness')
+  assert.equal(preview.blueprint, list.blueprint)
+  assert.equal(preview.expected, 2)
+  assert.equal(preview.executed, false)
+  assert.equal(preview.verified, false)
+  assert.deepEqual(preview.candidate, candidate)
+  assert.deepEqual(preview.bindings, await read(releases))
+  assert.match(preview.review, /^[a-f0-9]{64}$/)
+  assert.match(preview.harness, /^[a-f0-9]{64}$/)
+  assert(!existsSync(file(testDirectory)))
+  const { output, ...approved } = await cli([
+    ...args,
+    '--save',
+    testDirectory,
+    '--review',
+    preview.review,
+  ])
+  assert.deepEqual(approved, preview)
+  assert.equal(output, file(testDirectory))
+  assert.deepEqual(await read(testReleases), preview.bindings)
+  assert.equal(sha(await readFile(file(harness))), preview.harness)
+  const wrapper = await read(harness)
+  assert.deepEqual(wrapper.metadata['orgkit.dependencies'].selections[harnessRef], pin)
+  assert.deepEqual(
+    Object.values(wrapper.nodes).map((n) => n.use),
+    [harnessRef],
+  )
+  const template = await read(testDirectory + '/checks-template.json')
+  assert.equal(template.apiVersion, 'orgkit/install-checks-v1')
+  assert.deepEqual(template.checks.map((c) => c.port).sort(), names)
+  for (const item of template.checks) {
+    assert.equal(item.harness, 'harness.json')
+    assert.equal(item.releases, 'bindings.json')
+  }
+  return { candidate, template, blueprint: sha(JSON.stringify(wrapper)) }
 }
 
 async function coverage(checks) {
@@ -194,7 +274,7 @@ async function stage(directory, checks) {
   return installed
 }
 
-async function observe(operator, template) {
+async function observe(operator, { candidate, template, blueprint }) {
   const counts = { gitea: 0, nextcloud: 0 }
   const server = createServer((req, res) => {
     const key = names.find((n) => req.url === paths[n])
@@ -215,11 +295,11 @@ async function observe(operator, template) {
     const { fingerprint: reviewer } = await cli(['fingerprint', publicKey])
     const checks = await both(async (key) => {
       const item = template.checks.find((c) => c.port === key)
-      for (const field of ['harness', 'fixtures', 'evidence', 'publicKey', 'reviewer', 'review'])
+      for (const field of ['fixtures', 'evidence', 'publicKey', 'reviewer', 'review'])
         assert.equal(item[field], '')
       const fixtures = key + '-fixtures.json'
       await save(fixtures, { reported: versions[key] })
-      const request = [root, key, '--input', fixtures, '--releases', releases]
+      const request = [harness, key, '--input', fixtures, '--releases', testReleases]
       const report = await cli([
         'exercise',
         ...request,
@@ -228,7 +308,14 @@ async function observe(operator, template) {
         '--state',
         'state-' + key,
       ])
+      const child = report.subject.find((s) => s.name === candidate.ref)
+      assert.equal(child.digest.sha256, candidate.sha256)
+      const publisher = report.predicate.publishers.find((p) => p.name === candidate.ref)
+      assert.equal(publisher.signer, candidate.signer)
+      assert.equal(report.predicate.blueprint, blueprint)
+      assert.equal(report.predicate.fixtures, sha(JSON.stringify({ reported: versions[key] })))
       assert.equal(report.predicate.contract, contract)
+      assert.equal(report.predicate.port, key)
       assert.deepEqual(
         report.predicate.cases.map((c) => c.id),
         ['reported-version'],
@@ -241,7 +328,33 @@ async function observe(operator, template) {
         evidence,
         await cli(['endorse', statement, '--key', 'reviewer.key', '--review', review]),
       )
-      return { ...item, harness: root, fixtures, evidence, publicKey, reviewer, review }
+      const verified = await cli([
+        'evidence',
+        evidence,
+        ...request,
+        '--policy',
+        policy,
+        '--public-key',
+        publicKey,
+        '--reviewer',
+        reviewer,
+        '--catalog-only',
+      ])
+      assert.equal(verified.scope, 'catalog')
+      assert.equal(verified.verified, true)
+      assert.equal(verified.executed, false)
+      assert.equal(verified.review, review)
+      // Completed checks live one directory above the generated template.
+      return {
+        ...item,
+        harness,
+        releases: testReleases,
+        fixtures,
+        evidence,
+        publicKey,
+        reviewer,
+        review,
+      }
     })
     assert(names.every((key) => counts[key] > 0))
     return checks
@@ -252,6 +365,11 @@ async function observe(operator, template) {
 }
 
 async function refusals(checks) {
+  await save('swapped.json', {
+    apiVersion: 'orgkit/install-checks-v1',
+    checks: checks.map((item, index) => ({ ...item, fixtures: checks[1 - index].fixtures })),
+  })
+  await cli([...plan, '--checks', 'swapped.json', '--require-complete'], /Evidence differs/i)
   const proof = await read(checks[0].evidence)
   const bytes = Buffer.from(proof.signature, 'base64url')
   bytes[0] ^= 1
@@ -275,8 +393,12 @@ try {
   const template = await cli([...plan, '--template'])
   assert.equal(template.apiVersion, 'orgkit/install-checks-v1')
   assert.deepEqual(template.checks.map((c) => c.port).sort(), names)
+  for (const item of template.checks)
+    for (const field of ['harness', 'fixtures', 'evidence', 'publicKey', 'reviewer', 'review'])
+      assert.equal(item[field], '')
+  const prepared = await prepareHarness()
   await both(generate)
-  const checks = await observe(await stage('test-host'), template)
+  const checks = await observe(await stage('test-host'), prepared)
   matched.push(await coverage(checks.slice(0, 1)), await coverage(checks))
   await refusals(checks)
   await stage('recipient', checks)
@@ -286,9 +408,11 @@ try {
       passed: true,
       controlled: true,
       responses: 'loopback',
+      harness: prepared.candidate.ref,
       exports: names,
       expected: 2,
       matched,
+      swappedFixturesRefused: true,
       changedProofRefused: true,
       incompleteInstallRefused: true,
       recipientExecuted: false,

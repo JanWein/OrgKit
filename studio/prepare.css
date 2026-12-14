@@ -116,29 +116,29 @@
   font-weight: 600;
   color: #484362;
 }
-.behavior-checks .check-output {
+.behavior-checks :is(.check-output, .harness-candidate) {
   margin: 0;
   border-top: 1px solid var(--line);
 }
-.check-output summary {
+.behavior-checks summary {
   padding: 8px 0;
   color: #5238be;
 }
-.check-output summary span {
+.behavior-checks summary span {
   display: block;
   color: #545768;
   font-size: 12px;
 }
-.check-output dl {
+.behavior-checks dl {
   display: grid;
   grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
   gap: 4px 10px;
   margin: 0 0 10px;
 }
-.check-output dt {
+.behavior-checks dt {
   color: #545768;
 }
-.check-output dd {
+.behavior-checks dd {
   margin: 0;
 }
 .behavior-checks .secondary {
@@ -147,6 +147,33 @@
   min-height: 36px;
   height: auto;
   white-space: normal;
+}
+.harnesses {
+  margin-top: 8px;
+}
+.harnesses h5 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+.harnesses :focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+.harness-pages {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.harness-test {
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+}
+.harness-test dl {
+  margin-top: 4px;
+}
+.harness-candidate code {
+  background: white;
+  margin: 8px 0 12px;
 }
 .shipping pre {
   max-height: 230px;

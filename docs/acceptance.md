@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.22.0
+
+Follow [the harness guide](harnesses.md) or [die deutsche Anleitung](testentwuerfe.md). Run both 1.21 exercises below. The Git trial now selects `forge/desk@1.0.0` from the signed catalog, checks its pinned wrapper, tests six cases and rejects a different commit fixture. The OpenAPI trial selects `operations/tools@1.0.0`, tests each exported reader with a distinct version and rejects swapped fixture files. Both trials start with empty reviewer fields. Check the returned `harness` references and the same output counts as in 1.21. Test roles and publishers share administrative control.
+
+Run `node --test tests/harnesses.test.js tests/harnesses-cli.test.js tests/design-api.test.js tests/mcp-design.test.js`. Require exact release and port coverage, filtering of nested workflows, retention of the child's signer and digest, rejection of stale approvals and local file protection. Check page boundaries including eight large matches, an empty first page, and aliases of a repeated component. In the built Studio run `npm run test:ui` to cover explicit discovery, navigation, a changed review, narrow screens and earlier servers. Discovery itself must neither run code from a package nor count any verified test.
+
 ## Runtime 1.21.0
 
 Follow [the checklist guide](plan-checks.md) or [die deutsche Anleitung](pruefliste.md). With Node.js 24 and Git, run `node qualification/install-blueprint.mjs`. Require `matchedChecks` of `[0,2,3]`, six cases, one ticket, one notice, two duplicate deliveries suppressed and no execution at the recipient. Add `--operate` to repeat with the receiving Hub and its restart exercise below. A separate Git HEAD observation on failure is diagnostic only.

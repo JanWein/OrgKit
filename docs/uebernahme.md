@@ -2,11 +2,11 @@
 
 [English](intake.md) · [Adapter gemeinsam installieren](installation.md) · [Laufzeitpaket starten](../START.md) · [Entwürfe prüfen](design.md)
 
-Mit `intake` übernimmst du in OrgKit 1.21.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
+Mit `intake` übernimmst du in OrgKit 1.22.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
 
 ## Schnelltest
 
-Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.21.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
+Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.22.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
 
 ```powershell
 node qualification/intake.mjs
@@ -123,7 +123,7 @@ if ((Get-FileHash catalog/draft.json -Algorithm SHA256).Hash -ne $preview.draft.
 
 Die neue `catalog/policy.json` verweist auf lokale Kopien der signierten Pakete und die öffentlichen Schlüssel. `providers` ist leer. `catalog/bindings.json` hält die beiden Zuordnungen fest. Sie erlauben keine Ausführung und belegen keine funktionale Kompatibilität der Adapter.
 
-Mit der [Prüfliste](pruefliste.md) kannst du jetzt für jeden Ausgang ermitteln, welche Verhaltensnachweise fehlen.
+Mit der [Prüfliste](pruefliste.md) kannst du jetzt für jeden Ausgang ermitteln, welche Verhaltensnachweise fehlen. Suche danach im selben Katalog nach [passenden Testentwürfen](testentwuerfe.md).
 
 ## 4. Entwurf öffnen
 

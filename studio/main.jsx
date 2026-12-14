@@ -305,6 +305,7 @@ function App({ data }) {
   const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
   const [canDesign, setCanDesign] = useState(data.canDesign === true)
   const [canPlanChecks, setCanPlanChecks] = useState(data.canPlanChecks === true)
+  const [canFindHarnesses, setCanFindHarnesses] = useState(data.canFindHarnesses === true)
   const [canReviewUpdate, setCanReviewUpdate] = useState(data.canReviewUpdate === true)
   const [canPinUpdate, setCanPinUpdate] = useState(data.canPinUpdate === true)
   const [authoring, setAuthoring] = useState(data.authoring === true && data.canDesign === true)
@@ -348,6 +349,7 @@ function App({ data }) {
     setCanDraftAdapter(active.canDraftAdapter)
     setCanDesign(active.canDesign === true)
     setCanPlanChecks(active.canPlanChecks === true)
+    setCanFindHarnesses(active.canFindHarnesses === true)
     setCanReviewUpdate(active.canReviewUpdate === true)
     setCanPinUpdate(active.canPinUpdate === true)
     setAuthoring(active.authoring === true && active.canDesign === true)
@@ -864,7 +866,7 @@ function App({ data }) {
             }
           >
             <Prepare
-              {...{ root, inputs, upgrade, close, canDesign, canPlanChecks }}
+              {...{ root, inputs, upgrade, close, canDesign, canPlanChecks, canFindHarnesses }}
               startWithDesign={modal === 'design'}
             />
           </React.Suspense>

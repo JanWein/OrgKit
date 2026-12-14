@@ -8,6 +8,8 @@ For writes, repeat deliveries and expected refusals in a generated Node.js or Py
 
 To find all required suites for an existing blueprint, use [the behavior checklist](plan-checks.md). The recipient can verify the reports one at a time before installing any code.
 
+To prepare a signed test blueprint from your local catalog, use [`find-harnesses`](harnesses.md). It matches exported ports against the recipient’s checklist.
+
 ## Author a suite
 
 See [revision](../examples/exchange/vocab/revision.json), [journal](../examples/exchange/vocab/history.json) and the [schema](../spec/behavior.schema.json). Add `orgkit.behavior` to a **new release** of a capability's `metadata`. Keep expectations small and use synthetic, non-secret test fixtures. An example for the Git revision contract follows.

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, PackageCheck } from 'lucide-react'
 import BehaviorChecks from './checklist'
+import Harnesses from './harnesses'
 import { api, download } from './model'
 import './prepare.css'
 
-function DesignReview({ release, canPlanChecks }) {
+function DesignReview({ release, canPlanChecks, searchRoot }) {
   const { parameters, resources, workflows } = release
   return (
     <div className="design-review">
@@ -66,7 +67,11 @@ function DesignReview({ release, canPlanChecks }) {
           </div>
         </div>
       ))}
-      {canPlanChecks === true && <BehaviorChecks checklist={release.checklist} />}
+      {canPlanChecks === true && (
+        <BehaviorChecks checklist={release.checklist}>
+          {searchRoot && <Harnesses release={release} root={searchRoot} />}
+        </BehaviorChecks>
+      )}
     </div>
   )
 }
@@ -78,6 +83,7 @@ export default function Prepare({
   close,
   canDesign,
   canPlanChecks,
+  canFindHarnesses,
   startWithDesign,
 }) {
   const [design, setDesign] = useState(canDesign && startWithDesign)
@@ -85,6 +91,7 @@ export default function Prepare({
   const [version, setVersion] = useState(root.version)
   const [error, setError] = useState('')
   const [release, setRelease] = useState()
+  const [searchRoot, setSearchRoot] = useState()
   const [busy, setBusy] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   const alert = useRef()
@@ -98,12 +105,15 @@ export default function Prepare({
     try {
       const copy = { ...root, name, version }
       if (design) {
+        // Keep the submitted design separate from the newly pinned release.
+        const submitted = canFindHarnesses === true ? structuredClone(copy) : copy
         const result = await api(
           'design',
-          canPlanChecks === true ? { root: copy, includeChecks: true } : { root: copy },
+          canPlanChecks === true ? { root: submitted, includeChecks: true } : { root: submitted },
         )
         if (result.scope !== 'design' || result.published !== false)
           throw new Error('Expected an unpublished design review.')
+        setSearchRoot(canFindHarnesses === true ? submitted : undefined)
         setRelease(result)
       } else setRelease(await api('prepare', { root: copy, inputs, upgrade }))
     } catch (e) {
@@ -191,7 +201,13 @@ export default function Prepare({
           {release.dependencies} dependency {release.dependencies === 1 ? 'request' : 'requests'} pinned
           by version, digest and signer. Consumers supply their own connections and grants.
         </p>
-        {design && <DesignReview release={release} canPlanChecks={canPlanChecks} />}
+        {design && (
+          <DesignReview
+            release={release}
+            canPlanChecks={canPlanChecks}
+            searchRoot={canFindHarnesses === true && searchRoot}
+          />
+        )}
         {release.inspect.length > 0 && (
           <section>
             <b>Check these values before sharing</b>
@@ -219,6 +235,7 @@ export default function Prepare({
           className="secondary"
           onClick={() => {
             setReviewed(false)
+            setSearchRoot(undefined)
             setRelease(null)
           }}
         >

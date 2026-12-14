@@ -66,6 +66,8 @@ node bin/orgkit.js studio project/blueprint.json --policy in/policy.json
 2. Verify **Publisher and name** and **Release version**, then choose **Review design**. Check **Required inputs**, expand **Ports and bindings** under each resource, review **Workflows** and open **Inspect complete release JSON**.
 3. After checking the contents, select **I checked the release for confidential data.** and choose **Download release**. Sign the reviewed file separately.
 
+From 1.22, **Find test blueprints** searches the approved catalog for [matching exports](harnesses.md). For HTTP or `orgkit_design` use `includeChecks: true` and `harnessOffset: 0` if discovery is available. Follow `nextOffset` to the end. Use the CLI to approve and save a test blueprint.
+
 From 1.21, **Behavior checks** lists the tests each output requires. A missing suite disables **Download checks template**. You can still download the reviewed release. Complete the [template](plan-checks.md) locally with operator-approved files and reviewer pins.
 
 The project menu's **Prepare release** always starts with **Deployment plan**. Choose **Design only** explicitly for a catalog review. In a configured workspace, **Review issue → Prepare design only** is also available when a deployment plan fails. A failed deployment check still requires attention before execution.

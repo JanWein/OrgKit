@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { read, write } from '../core/io.js'
+import { publish } from '../core/registry.js'
 import { launch } from './team.js'
 import { scratch } from './support.js'
 
@@ -28,10 +29,50 @@ async function connect(url, token) {
   return client
 }
 
-async function check(client, root, expected, includeChecks = false) {
-  const result = await call(client, includeChecks ? { root, includeChecks } : { root })
+async function check(client, root, expected, includeChecks = false, harnessOffset) {
+  const args = includeChecks ? { root, includeChecks } : { root }
+  if (harnessOffset !== undefined) args.harnessOffset = harnessOffset
+  const result = await call(client, args)
   assert.deepEqual(result.structuredContent, expected)
   assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
+}
+
+async function signedHarness(base, team) {
+  const put = (manifest) =>
+    publish(manifest, resolve(base, 'demo/registries/atlas'), resolve(base, 'demo/keys/atlas.key'))
+  const shared = { apiVersion: 'orgkit/v1', title: 'Private test', version: '1.0.0' }
+  const provides = { state: 'atlas/status@1.0.0' }
+  await put({
+    ...shared,
+    kind: 'Capability',
+    name: 'atlas/status',
+    schema: { type: 'string' },
+    metadata: {
+      'orgkit.behavior': {
+        apiVersion: 'orgkit/behavior-v1',
+        cases: [{ id: 'check', inputs: {}, expected: { $fixture: 'private-value' } }],
+      },
+    },
+  })
+  await put({
+    ...shared,
+    kind: 'Component',
+    name: 'atlas/tickets',
+    provider: 'atlas/local',
+    provides,
+    inputs: { type: 'object', additionalProperties: false, properties: {} },
+  })
+  const root = {
+    ...shared,
+    kind: 'Blueprint',
+    name: 'atlas/harness',
+    provides,
+    nodes: { app: { use: 'atlas/tickets@1.0.0' } },
+    exports: { state: 'app.state' },
+  }
+  const { manifest } = await team.agent('design', { root })
+  await put(manifest)
+  return { ...root, name: 'workspace/tickets' }
 }
 
 test('MCP checks a parameterized design through a real Hub without any execution grants', async (t) => {
@@ -42,6 +83,7 @@ test('MCP checks a parameterized design through a real Hub without any execution
     const policy = resolve(base, 'demo/policy.json')
     const { sources } = await read(policy)
     await write(policy, { sources, providers: {} })
+    const tickets = await signedHarness(base, team)
     const root = await read('examples/follow-up.json')
     root.inputs = {
       type: 'object',
@@ -68,6 +110,8 @@ test('MCP checks a parameterized design through a real Hub without any execution
     assert.deepEqual(tool.inputSchema.required, ['root'])
     assert.equal(tool.inputSchema.additionalProperties, false)
     assert.equal(tool.inputSchema.properties.includeChecks.const, true)
+    assert.equal(tool.inputSchema.properties.harnessOffset.maximum, 1_000_000)
+    assert.ok(tool.outputSchema.properties.harnesses)
     assert.ok(tool.outputSchema.properties.checklist)
     const requests = []
     team.server.on('request', (req) => requests.push(req.method + ' ' + req.url))
@@ -94,7 +138,33 @@ test('MCP checks a parameterized design through a real Hub without any execution
       },
       true,
     )
-    assert.deepEqual(requests, [projects, design, projects, design])
+    const result = await call(client, { root: tickets, includeChecks: true, harnessOffset: 0 })
+    assert.equal(result.structuredContent.checklist.outputs[0].status, 'pending')
+    assert.deepEqual(result.structuredContent.harnesses, {
+      offset: 0,
+      nextOffset: null,
+      candidates: [
+        {
+          ref: 'atlas/harness@1.0.0',
+          pinned: true,
+          providers: ['atlas/local'],
+          resources: 1,
+          tests: [
+            {
+              component: tickets.nodes.app.use,
+              port: 'state',
+              export: 'state',
+              contract: tickets.provides.state,
+              caseCount: 1,
+              readActions: [],
+            },
+          ],
+        },
+      ],
+    })
+    assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
+    assert.doesNotMatch(JSON.stringify(result), /private-value|Private test|[a-f0-9]{64}/)
+    assert.deepEqual(requests, [projects, design, projects, design, projects, design])
     assert.deepEqual(await team.owner('proposals'), [])
     assert.deepEqual((await team.owner('history')).revisions, [])
     assert.deepEqual((await read(policy)).providers, {})
@@ -214,7 +284,7 @@ test('MCP filters nested design fields and never falls back to planning or actio
       ...checklist,
       blueprint: token,
       outputs: [
-        { ...row, suite: token, reviewer: token, adapter: token, review: token, fixtures: [token] },
+        { ...row, suite: token, reviewer: token, adapter: token, review: token, fixtures: ['private'] },
       ],
     }
     await check(client, root, expected)
@@ -223,6 +293,98 @@ test('MCP filters nested design fields and never falls back to planning or actio
     await check(client, root, { ...expected, checklist }, true)
     assert.deepEqual(body, withChecks)
     assert.deepEqual(requests, [projects, design])
+    const first = { ...withChecks, harnessOffset: 0 }
+    assert.equal((await listed(client)).inputSchema.properties.harnessOffset, undefined)
+    await denied(first)
+    account.canFindHarnesses = true
+    assert.ok((await listed(client)).outputSchema.properties.harnesses)
+    await denied({ root, harnessOffset: 0 })
+    for (const harnessOffset of [-1, 0.1, '0', false, null, 1_000_001, Number.MAX_SAFE_INTEGER])
+      await denied({ ...withChecks, harnessOffset })
+    await denied(first, true)
+    const checked = { ...expected, checklist }
+    const empty = { offset: 0, nextOffset: 8, candidates: [] }
+    reply.harnesses = empty
+    await check(client, root, { ...checked, harnesses: empty }, true, 0)
+    assert.deepEqual(body, first)
+    const example = {
+      component: row.component,
+      port: row.port,
+      contract,
+      export: 'inbox',
+      caseCount: 1,
+      readActions: row.readActions,
+    }
+    const candidate = {
+      ref: 'desk/harness@1.2.3',
+      pinned: false,
+      providers: ['desk/help', row.provider],
+      resources: 2,
+      tests: [example],
+    }
+    const harnesses = { offset: 8, nextOffset: null, candidates: [candidate] }
+    const testCase = { ...example, fixtures: ['private'], review: token }
+    const raw = { ...candidate, tests: [testCase], sha256: token, signer: token, title: token }
+    reply.harnesses = { ...harnesses, candidates: [raw], metadata: token }
+    await check(client, root, checked, true)
+    assert.deepEqual(body, withChecks)
+    requests.length = 0
+    await check(client, root, { ...checked, harnesses }, true, 8)
+    const next = { ...withChecks, harnessOffset: 8 }
+    assert.deepEqual(body, next)
+    assert.deepEqual(requests, [projects, design])
+    // Large suites can fill the page after the first scanned blueprint.
+    reply.harnesses.nextOffset = 9
+    await check(client, root, { ...checked, harnesses: { ...harnesses, nextOffset: 9 } }, true, 8)
+    reply.harnesses = { offset: 1_000_000, nextOffset: 1_000_001, candidates: [] }
+    await denied({ ...withChecks, harnessOffset: 1_000_000 }, true)
+    for (const invalid of [
+      { offset: 0 },
+      { nextOffset: 8, candidates: [] },
+      { nextOffset: 17 },
+      { nextOffset: 9.5 },
+      { nextOffset: 9, candidates: [raw, { ...raw, ref: 'desk/second@1.0.0' }] },
+      { candidates: Array(9).fill(raw) },
+      { candidates: [raw, raw] },
+      { candidates: [raw, { ...raw, ref: 'aaa/test@1.0.0' }] },
+    ]) {
+      reply.harnesses = { ...harnesses, candidates: [raw], ...invalid }
+      await denied(next, true)
+    }
+    for (const invalid of [
+      { ref: 'desk/harness@^1.0.0' },
+      { signer: '' },
+      { pinned: token },
+      { resources: 257 },
+      { providers: ['desk/help'] },
+      { providers: [row.provider, row.provider] },
+      { tests: [] },
+      { tests: Array(101).fill(testCase) },
+      { tests: [testCase, testCase] },
+      ...[
+        { component: 'notice/team@2.0.0' },
+        { contract: 'desk/queue@2.0.0' },
+        { port: 'other' },
+        { export: 'app.queue' },
+        { fixtures: ['wrong'] },
+        { caseCount: 2 },
+        { readActions: [] },
+      ].map((bad) => ({ tests: [{ ...testCase, ...bad }] })),
+    ]) {
+      reply.harnesses = { ...harnesses, candidates: [{ ...raw, ...invalid }] }
+      await denied(next, true)
+    }
+    reply.harnesses = { ...harnesses, candidates: [raw] }
+    const saved = reply.checklist
+    reply.checklist = { unavailable: true }
+    await denied(next, true)
+    reply.checklist = saved
+    delete account.canPlanChecks
+    await denied(next)
+    account.canPlanChecks = true
+    delete account.canFindHarnesses
+    await denied(next)
+    delete reply.harnesses
     const shared = { ...resource, id: 'mirror/team' }
     const setup = { ...resource, id: 'setup', package: 'notice/setup', provides: {} }
     reply.resources.push(shared, setup)

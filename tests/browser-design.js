@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { read, sha, write } from '../core/io.js'
 import { checkReview } from '../core/pins.js'
-import { openCatalog } from '../core/registry.js'
+import { keygen, openCatalog, publicFingerprint, publish } from '../core/registry.js'
 import { starter } from '../core/starter.js'
 import { serve } from '../core/studio.js'
 import { unpackBlueprint } from '../core/transfer.js'
@@ -18,17 +18,40 @@ export async function browserDesign(base, page, click, shots) {
   const args = [sample('trust.json'), sample('review.json'), resolve(base, 'catalog'), digest]
   const preview = await unpackBlueprint(...args)
   assert.equal(preview.root, 'lab/review@1.0.0')
-  const { output: policy } = await unpackBlueprint(...args, preview.review)
-  const before = await read(policy)
+  const { output: imported } = await unpackBlueprint(...args, preview.review)
+  const before = await read(imported)
   assert.deepEqual(before.providers, {})
   const { manifest: root } = await starter(
     'blueprint',
     'workshop/engineering',
     resolve(base, 'starter'),
-    policy,
+    imported,
     preview.root,
   )
   const draft = { ...(await read(root)), title: 'Engineering review' }
+  // Seven local versions plus the two transferred blueprints span two search pages.
+  // All reference the same contracts without suites. Keep the imported policy intact.
+  const { publicKey, privateKey } = await keygen(resolve(base, 'pages'))
+  const location = resolve(base, 'registry-pages')
+  const snapshot = {}
+  for (let i = 0; i < 7; i++) {
+    const manifest = {
+      ...draft,
+      name: 'pages/engineering',
+      title: 'Archived project',
+      version: '1.0.' + i,
+    }
+    const entry = await publish(manifest, location, privateKey)
+    snapshot[entry.name + '@' + entry.version] = entry.sha256
+  }
+  before.sources.pages = {
+    publicKey,
+    fingerprint: publicFingerprint(await readFile(publicKey)),
+    location,
+    snapshot,
+  }
+  const policy = resolve(base, 'catalog', 'paged-policy.json')
+  await write(policy, before)
   const state = resolve(base, 'state')
   const server = await serve({ policy, root, state })
   const url = 'http://127.0.0.1:' + server.address().port
@@ -43,6 +66,19 @@ export async function browserDesign(base, page, click, shots) {
       page.goto(url),
     ])
     assert.equal((await response.json()).authoring, authoring)
+  }
+  async function legacyWorkspace(authoring, checks) {
+    await page.route(
+      url + '/api/workspace',
+      async (route) => {
+        const workspace = await (await route.fetch()).json()
+        delete workspace.canFindHarnesses
+        if (!checks) delete workspace.canPlanChecks
+        await route.fulfill({ json: workspace })
+      },
+      { times: 1 },
+    )
+    await open(authoring)
   }
   const dialog = page.getByRole('dialog')
   const button = (name) => dialog.getByRole('button', { name, exact: true })
@@ -112,6 +148,7 @@ export async function browserDesign(base, page, click, shots) {
     if (includeChecks) body.includeChecks = true
     assert.deepEqual(request.postDataJSON(), body)
     const result = await response.json()
+    assert.ok(!Object.hasOwn(result, 'harnesses'))
     assert.equal(result.scope, 'design')
     assert.equal(result.published, false)
     assert.equal(result.dependencies, 10)
@@ -140,12 +177,33 @@ export async function browserDesign(base, page, click, shots) {
       assert.equal(await section.count(), 0)
       assert.equal(await template.count(), 0)
     }
-    const publish = dialog.locator('code').filter({ hasText: 'orgkit publish' })
-    assert.ok((await publish.textContent()).endsWith(result.review))
+    const command = dialog.locator('code').filter({ hasText: 'orgkit publish' })
+    assert.ok((await command.textContent()).endsWith(result.review))
     assert.ok(!(await confirm.isChecked()))
     assert.ok(await button('Download release').isDisabled())
     await fits()
     return result
+  }
+  async function emptySearch(design, action, offset, nextOffset) {
+    const [response] = await Promise.all([page.waitForResponse(url + '/api/design'), click(action)])
+    assert.equal(response.status(), 200)
+    // Repeat the submitted draft, including the edited version, without substituting the pinned manifest.
+    assert.deepEqual(response.request().postDataJSON(), {
+      root: { ...draft, version: '1.0.1' },
+      includeChecks: true,
+      harnessOffset: offset,
+    })
+    const result = await response.json()
+    assert.equal(result.review, design.review)
+    assert.deepEqual(result.harnesses, { offset, nextOffset, candidates: [] })
+    const region = dialog.getByRole('region', { name: 'Test blueprints' })
+    const title = 'Page ' + (offset / 8 + 1) + ' · No matches on this page'
+    await region.getByText(title, { exact: true }).waitFor()
+    assert.equal(await button('Previous page').isDisabled(), offset === 0)
+    assert.equal(await button('Next page').isDisabled(), nextOffset === null)
+    assert.ok(await button('Download checks template').isDisabled())
+    assert.ok(await button('Download release').isDisabled())
+    await fits()
   }
   try {
     page.on('request', observe)
@@ -187,6 +245,9 @@ export async function browserDesign(base, page, click, shots) {
     await tracker.getByText('head → source/repo.head · forge/revision@1.0.0').waitFor()
     await fits()
     await shots('design-review-mobile')
+    await emptySearch(next, 'Find test blueprints', 0, 8)
+    await emptySearch(next, 'Next page', 8, null)
+    await emptySearch(next, 'Previous page', 0, 8)
     await confirm.check()
     const saved = page.waitForEvent('download')
     await click('Download release')
@@ -203,16 +264,24 @@ export async function browserDesign(base, page, click, shots) {
       assert.equal(Object.keys(pins).length, next.dependencies)
       for (const [ref, record] of packages) {
         const { manifest, sha256, signer } = record
-        if (manifest.kind === 'Adapter') assert.ok(!Object.hasOwn(pins, ref))
+        if (manifest.kind === 'Adapter' || Object.hasOwn(snapshot, ref))
+          assert.ok(!Object.hasOwn(pins, ref))
         else assert.deepEqual(pins[ref], { version: manifest.version, sha256, signer })
       }
     } finally {
       await download.delete()
     }
     await click('Close')
-    assert.deepEqual(requests, ['/api/design', '/api/design'])
+    assert.deepEqual(requests, Array(5).fill('/api/design'))
     assert.deepEqual(await read(policy), before)
     assert.equal(existsSync(state), false)
+
+    // Servers offering checklists without blueprint discovery still support normal design review.
+    await legacyWorkspace(true, true)
+    await click('Prepare design')
+    assert.equal((await review(draft.version)).review, first.review)
+    assert.equal(await button('Find test blueprints').count(), 0)
+    await click('Close')
 
     // An unrelated grant restores the regular workspace but cannot authorize Git.
     const file = resolve('examples/external/portable.mjs')
@@ -225,16 +294,7 @@ export async function browserDesign(base, page, click, shots) {
     const configured = { ...before, providers: { 'north/local': grant } }
     await write(policy, configured)
     // An older server advertises design review without the optional checks extension.
-    await page.route(
-      url + '/api/workspace',
-      async (route) => {
-        const workspace = await (await route.fetch()).json()
-        delete workspace.canPlanChecks
-        await route.fulfill({ json: workspace })
-      },
-      { times: 1 },
-    )
-    await open(false)
+    await legacyWorkspace(false, false)
     await page.getByText('Review issue').waitFor()
     await click(draft.title)
     await click('Prepare release')
@@ -254,6 +314,7 @@ export async function browserDesign(base, page, click, shots) {
     assert.equal(await dialog.getByLabel('Release version').inputValue(), draft.version)
     await fits()
     assert.equal((await review(draft.version, false)).review, first.review)
+    assert.equal(await button('Find test blueprints').count(), 0)
     await click('Close')
     assert.deepEqual(await read(policy), configured)
     assert.equal(existsSync(state), false)

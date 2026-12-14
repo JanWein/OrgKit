@@ -525,6 +525,7 @@ function projectService(project, options, base, storage, log, principal) {
           canPrepare: allowed(scope, 'plan'),
           canDesign: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           canPlanChecks: allowed(scope, 'plan') && allowed(scope, 'catalog'),
+          canFindHarnesses: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           canReviewUpdate: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           canPinUpdate: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           authoring:
@@ -822,6 +823,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
           canReviewDeliveries: true,
           canDesign: true,
           canPlanChecks: true,
+          canFindHarnesses: true,
           canReviewUpdate: true,
           canPinUpdate: true,
           projects: Object.keys(account.projects),

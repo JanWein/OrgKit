@@ -24,8 +24,13 @@ import { profile, discover, trust, bundle, install, updateSnapshot, mirror } fro
 import { backup, restore } from '../core/artifacts.js'
 import { market, search } from '../core/market.js'
 
+const exactRelease =
+  /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8})){2}$/
 const intakeUsage =
   'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]'
+const harnessUsage =
+  'find-harnesses <root.json> --policy <file> --releases <bindings.json> [--offset <n>]\n' +
+  '  orgkit find-harnesses <root.json> <blueprint@exact-version> --policy <file> --releases <bindings.json> [--test-releases <map>] [--save <new-dir> --review <digest>]'
 const planChecksCommand = 'plan-checks <root.json> --policy <file> --releases <bindings.json>'
 const planChecksUsage =
   planChecksCommand +
@@ -38,6 +43,7 @@ const activationUsage =
   'review-activation <root.json> <stage> <candidate-policy> --policy <grant-free-policy> --releases <bindings.json> (--checks <checks.json> | --without-evidence) --review <installation-sha256> [--approve <activation-sha256>]'
 const installationUsage = {
   intake: intakeUsage,
+  'find-harnesses': harnessUsage,
   'plan-checks': planChecksUsage,
   'install-blueprint': installBlueprintUsage,
   'review-activation': activationUsage,
@@ -85,6 +91,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit search <indexes.json> [words] [--offset <n>] [--listing <digest> --save <new-file>]
   orgkit ${intakeUsage}
   orgkit ${planChecksUsage}
+  orgkit ${harnessUsage}
   orgkit ${installBlueprintUsage}
   orgkit ${activationUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
@@ -186,6 +193,7 @@ async function main() {
           'review',
           'approve',
           'releases',
+          'test-releases',
           'checks',
           'reviewer',
           'until',
@@ -234,6 +242,12 @@ async function main() {
     Object.keys(v).length === 1
   ) {
     console.log('orgkit ' + installationUsage[cmd])
+    if (cmd === 'find-harnesses')
+      console.log(
+        'List candidate test blueprints from the local catalog. Use nextOffset with --offset (0 to 1000000) to continue.\n' +
+          'Select an exact release to inspect its exports and adapter bindings. Use --test-releases for test bindings.\n' +
+          'Repeat with --save and the returned review digest to write the test files. Discovery runs no adapters and verifies no behavior.',
+      )
     if (cmd === 'plan-checks')
       console.log(
         'List required behavior checks from a local catalog without running adapters. Supply --checks to verify signed reports.\n' +
@@ -248,6 +262,39 @@ async function main() {
       )
     return
   }
+  if (cmd === 'find-harnesses') {
+    const { validOffset } = await import('../core/harness-candidates.js')
+    const selected = b !== undefined
+    const allowed = selected
+      ? ['policy', 'releases', 'test-releases', 'save', 'review']
+      : ['policy', 'releases', 'offset']
+    const offset = v.offset === undefined ? undefined : Number(v.offset)
+    ensure(
+      uniqueOptions &&
+        positionals.length === (selected ? 3 : 2) &&
+        path(a) &&
+        (!selected || exactRelease.test(b)) &&
+        v.policy &&
+        v.releases &&
+        Object.entries(v).every(([key, value]) => allowed.includes(key) && path(value)) &&
+        (offset === undefined || (/^(0|[1-9][0-9]*)$/.test(v.offset) && validOffset(offset))) &&
+        (v.save === undefined) === (v.review === undefined) &&
+        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
+      'Use ' + harnessUsage,
+    )
+    const { findHarnesses } = await import('../core/harnesses.js')
+    return findHarnesses({
+      root: a,
+      ref: b,
+      policy: v.policy,
+      releases: v.releases,
+      offset,
+      testReleases: v['test-releases'],
+      save: v.save,
+      review: v.review,
+    })
+  }
+  ensure(v['test-releases'] === undefined, 'Use --test-releases only with find-harnesses')
   if (cmd === 'plan-checks') {
     const allowed = ['policy', 'releases', 'checks', 'require-complete', 'template']
     ensure(
@@ -319,14 +366,12 @@ async function main() {
     'Use --checks with install-blueprint, review-activation or plan-checks. Use --without-evidence with install-blueprint or review-activation',
   )
   if (cmd === 'intake') {
-    const exact =
-      /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8})){2}$/
     const allowed = ['indexes', 'anchors', 'policy', 'releases', 'as', 'review']
     ensure(
       uniqueOptions &&
         positionals.length === 3 &&
-        exact.test(a) &&
-        (v.as === undefined || exact.test(v.as)) &&
+        exactRelease.test(a) &&
+        (v.as === undefined || exactRelease.test(v.as)) &&
         path(b) &&
         v.indexes &&
         (v.anchors === undefined) !== (v.policy === undefined) &&
@@ -348,10 +393,11 @@ async function main() {
   }
   ensure(v.anchors === undefined, 'Use --anchors with intake')
   ensure(v.as === undefined, 'Use --as with intake')
+  ensure(v.offset === undefined || cmd === 'search', 'Use --offset with search or find-harnesses')
   const releases = v.releases !== undefined
   ensure(
     !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
-    'Use --releases with intake, plan-checks, install-blueprint, review-activation, exercise, review-statement or evidence',
+    'Use --releases with intake, plan-checks, find-harnesses, install-blueprint, review-activation, exercise, review-statement or evidence',
   )
   ensure(
     (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),

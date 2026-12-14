@@ -1,13 +1,12 @@
 import { resolve } from 'node:path'
 import { separateBaseline } from './baseline.js'
-import { updateGraph } from './closure.js'
+import { makeDraft, updateGraph } from './closure.js'
 import { intakeCatalog } from './intake-catalog.js'
 import { adapterMappings, intakeSources, intakePolicy } from './intake-sources.js'
 import { checkedDocument, digest, ensure, MAX_BYTES } from './io.js'
 import { intakeIndexes } from './market.js'
-import { dependencies, pinDraft, scopedSelection } from './pins.js'
+import { dependencies, scopedSelection } from './pins.js'
 import { releaseBindings } from './release-bindings.js'
-import { validateManifest } from './schema.js'
 import { materialize, transferSchema } from './transfer.js'
 
 const refOf = (m) => m.name + '@' + m.version
@@ -57,35 +56,6 @@ async function collect(root, load, issue) {
   }
   await visit(root, ['Blueprint'])
   return { providers, selections, links: [...links.values()] }
-}
-
-// Make a locally named parent instead of editing the publisher's manifest.
-// Only root fields actually used by the child (or required by its input
-// schema) need forwarding. An absent optional field must stay optional.
-function makeDraft(catalog, root, identity) {
-  const child = catalog.packages.get(root).manifest
-  const [name, version] = identity.split('@')
-  const fields = new Set(child.inputs?.required || [])
-  for (const node of Object.values(child.nodes))
-    for (const value of Object.values(node.inputs || {}))
-      if (value && typeof value === 'object' && Object.hasOwn(value, '$input')) fields.add(value.$input)
-  const inputs = Object.fromEntries([...fields].map((field) => [field, { $input: field }]))
-  const provides = child.provides || {}
-  const parent = validateManifest({
-    apiVersion: 'orgkit/v1',
-    kind: 'Blueprint',
-    name,
-    version,
-    title: name,
-    ...(child.inputs && { inputs: child.inputs }),
-    nodes: { imported: { use: root, ...(fields.size && { inputs }) } },
-    provides,
-    exports: Object.fromEntries(Object.keys(provides).map((port) => [port, 'imported.' + port])),
-  })
-  const graph = updateGraph(catalog, parent)
-  const draft = pinDraft(catalog, parent, graph.selections)
-  updateGraph(catalog, draft.manifest)
-  return draft
 }
 
 async function readOperator({ anchors, policy, releases }) {

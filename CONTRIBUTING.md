@@ -130,7 +130,7 @@ Publish [portable behavior vectors](docs/behavior.md) alongside structural schem
 
 For recipients who have yet to install your adapter, supply the harness, public synthetic fixtures and a mapping from provider names to exact signed Adapter releases. Arrange a [separate review](docs/behavior.md#releases-v1). A recipient chooses the publisher and reviewer keys locally. The [Python reader](examples/interop/README.md#verify-a-reviewers-endorsement) can check an endorsement offline against a previously approved statement.
 
-Run [the checklist](docs/plan-checks.md) on your design before sharing it. Include a small harness and explain where to obtain test values. Keep the choice of trusted reviewers and statement digests with the recipient.
+Run [the checklist](docs/plan-checks.md) on your design before sharing it. Publish a [workflow-free test blueprint](docs/harnesses.md#share-a-test-blueprint) with the relevant ports exported. Explain how to obtain each test value and try `find-harnesses` in a grant-free recipient catalog. Keep the choice of trusted reviewers and statement digests with the recipient.
 
 To support [blueprint installation](docs/install-blueprint.md), provide a reviewed harness export for every port of each component release. A contribution mentioned as a dependency in someone else's test still needs its own observation. Document which components can share the same provider and which require separate privileges.
 

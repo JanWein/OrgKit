@@ -1,7 +1,8 @@
 import { designChecks } from './check-requirements.js'
 import { compatible, validateWorkflowMapping } from './compose.js'
+import { harnessPage, validOffset } from './harness-candidates.js'
 import { digest, ensure, MAX_BYTES } from './io.js'
-import { dependencies, scopedSelection, pinRelease } from './pins.js'
+import { dependencies, scopedSelection, pinDraft, pinRelease } from './pins.js'
 import { resolver } from './registry.js'
 import { configure, conform, validateManifest } from './schema.js'
 
@@ -125,26 +126,61 @@ export function blueprintClosure(catalog, rootRef) {
   return graph(catalog, root).refs
 }
 
+// Make a locally named parent instead of editing the publisher's manifest.
+// Only root fields actually used by the child (or required by its input
+// schema) need forwarding. An absent optional field must stay optional.
+export function makeDraft(catalog, root, identity) {
+  const child = catalog.packages.get(root).manifest
+  const [name, version] = identity.split('@')
+  const fields = new Set(child.inputs?.required || [])
+  for (const node of Object.values(child.nodes))
+    for (const value of Object.values(node.inputs || {}))
+      if (value && typeof value === 'object' && Object.hasOwn(value, '$input')) fields.add(value.$input)
+  const inputs = Object.fromEntries([...fields].map((field) => [field, { $input: field }]))
+  const provides = child.provides || {}
+  const parent = validateManifest({
+    apiVersion: 'orgkit/v1',
+    kind: 'Blueprint',
+    name,
+    version,
+    title: name,
+    ...(child.inputs && { inputs: child.inputs }),
+    nodes: { imported: { use: root, ...(fields.size && { inputs }) } },
+    provides,
+    exports: Object.fromEntries(Object.keys(provides).map((port) => [port, 'imported.' + port])),
+  })
+  const graph = updateGraph(catalog, parent)
+  const draft = pinDraft(catalog, parent, graph.selections)
+  return { ...draft, graph: updateGraph(catalog, draft.manifest) }
+}
+
 export function designBlueprint(catalog, data) {
   ensure(
     data &&
       Object.hasOwn(data, 'root') &&
       Object.keys(data).every(
-        (key) => key === 'root' || (key === 'includeChecks' && typeof data.includeChecks === 'boolean'),
+        (key) =>
+          key === 'root' ||
+          (key === 'includeChecks' && typeof data.includeChecks === 'boolean') ||
+          (key === 'harnessOffset' && data.includeChecks === true && validOffset(data.harnessOffset)),
       ),
-    'Design accepts only a blueprint root and an optional includeChecks boolean',
+    'Design accepts only a blueprint root with optional includeChecks and harnessOffset',
   )
   const root = validateManifest(data.root)
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
   const resolved = graph(catalog, root, true)
   const release = pinRelease(catalog, root, resolved.selections)
+  const checklist = data.includeChecks === true && designChecks(catalog, resolved, release.review)
   return {
     scope: 'design',
     ...release,
     resources: resolved.resources,
     workflows: resolved.workflows,
     parameters: resolved.parameters.review(),
-    ...(data.includeChecks === true && { checklist: designChecks(catalog, resolved, release.review) }),
+    ...(checklist && { checklist }),
+    ...(data.harnessOffset !== undefined && {
+      harnesses: harnessPage(catalog, checklist, data.harnessOffset, makeDraft),
+    }),
   }
 }
 

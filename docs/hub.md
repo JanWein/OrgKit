@@ -106,7 +106,7 @@ New `init-stack` and `team` examples enable `"protectDeliveries": true` on the g
 
 `workspace.canDesign` indicates that the caller has both `catalog` and `plan`. For a project with these permissions, no provider grants, no prior revision and no pause, the Hub also returns `authoring: true`. Studio shows **Design only**, skips automatic deployment planning and offers **Prepare design → Review design**. The project menu's **Prepare release** still defaults to **Deployment plan**. Selecting **Design only** there requests an explicit [catalog review](design.md#use-studio-or-an-api). Its signing digest cannot authorize `apply`.
 
-When the workspace advertises `canPlanChecks: true`, Studio requests `includeChecks: true` in the same design call. This adds a [static checklist](spec.md#behavior-checklist). The Hub never receives the operator's proof file paths through this option.
+When the workspace advertises `canPlanChecks: true`, Studio requests `includeChecks: true` in the same design call. This adds a [static checklist](spec.md#behavior-checklist). The Hub never receives the operator's proof file paths through this option. With `canFindHarnesses: true`, send `harnessOffset: 0` alongside `includeChecks: true` for [matching test blueprints](spec.md#signed-test-blueprints). The same design permissions apply.
 
 ### Call the Hub from the CLI
 
