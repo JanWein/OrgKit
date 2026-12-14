@@ -179,6 +179,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     positionals: [dir, file, ...rest],
     values,
   } = parseArgs({
+    allowPositionals: true,
     options: {
       policy: { type: 'string' },
       sha256: { type: 'string' },

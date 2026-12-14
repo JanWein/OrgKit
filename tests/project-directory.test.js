@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
@@ -83,6 +84,34 @@ async function recipient(t) {
   const authority = async () => ({ policy, sha256: sha(await readFile(policy)) })
   return { path, policy, config, authority }
 }
+
+test('the documented activation CLI accepts fresh paths with bundled and imported policies', async (t) => {
+  const { path, config, authority } = await recipient(t)
+  const { policy, sha256 } = await authority()
+  const run = (name, ...options) =>
+    execFileSync(
+      process.execPath,
+      ['examples/project-directory/activate.mjs', path(name), config, ...options, '--port', '4360'],
+      { encoding: 'utf8', windowsHide: true, stdio: 'pipe' },
+    )
+  for (const [name, ...options] of [
+    ['bundled stack'],
+    ['imported stack', '--policy', policy, '--sha256', sha256],
+  ]) {
+    assert.deepEqual(JSON.parse(run(name, ...options)), {
+      port: 4360,
+      projects: 1,
+      organisation: selected,
+      started: false,
+    })
+    const company = await read(path(name, 'company.json'))
+    assert.deepEqual(company.nodes.projects.inputs, { web: 'LocalWeb-9' })
+  }
+  for (const options of [['--policy', policy], ['--sha256', sha256], ['unexpected']]) {
+    assert.throws(() => run('invalid', ...options), /NEW_DIR CONNECTIONS/)
+    await assert.rejects(stat(path('invalid')), { code: 'ENOENT' })
+  }
+})
 
 test('activation uses only the recipient connection and an approved imported policy, without publishing private codes', async (t) => {
   const { path, policy, config, authority } = await recipient(t)
