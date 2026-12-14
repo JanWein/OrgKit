@@ -288,6 +288,12 @@ The [team blueprint](../examples/ticket-history/teams.json) uses the same tracke
 
 Two additional failure cases changed the implementation. A tracker could consume an outstanding event without a replay ID. The 1.1 reference handlers now require one. A pending transfer could discover changed route consent only after re-export. The journal now checks a separate route digest before execution. The [remote exercise](../qualification/portable/recovery.mjs) tests a refused preflight and interruption after import. One local administrator controls keys, stores and workers throughout.
 
+## Iteration 44 · Keep ports in place while connecting components
+
+An [intermittent failure](https://github.com/JanWein/OrgKit/actions/runs/49318399857/job/151754581300) in the 1.28.0 editor test led to a reproducible timing case. In the packaged desktop example the target moved about 137 pixels during a press after opening the inspector. A successful planner response does not imply a settled view.
+
+Studio now starts its scheduled fit directly from measured node bounds. A port press or manual zoom cancels a pending fit or stops its animation. The [browser checks](../tests/browser.js) cover the stationary target, the original drag and manual fitting. Repeat with screen readers, other browsers and touch input before drawing wider conclusions.
+
 ## Next evidence after 1.28 and Portfolio Audit 1.2
 
 Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.

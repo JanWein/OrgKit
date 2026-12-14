@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.28.1
+
+Repeat the 1.28.0 checks below. In Studio, open the inspector and press an output port while the view is adjusting. Hold the pointer still. The destination must stay in place until the press ends. Choose **Fit canvas** and confirm that the view fits the available width again. Check mouse zoom and the zoom controls separately.
+
+The [browser test](../tests/browser.js) runs the existing drag with real input and a separate timed check on a new page. The latter holds the source port through the scheduled fit, measures the target position and exercises the explicit Fit button. It covers the desktop example. Touch gestures and other browsers still need separate testing.
+
 ## Runtime 1.28.0
 
 Using the portable ZIP with Node.js 24, Python 3.12 with SQLite and Git, follow the [route exercise](migration-routes.md) or [deutsche Anleitung](migrationswege.md).

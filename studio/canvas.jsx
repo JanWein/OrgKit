@@ -6,6 +6,7 @@ import {
   Position,
   BaseEdge,
   getBezierPath,
+  getViewportForBounds,
   Panel,
   useReactFlow,
   useViewport,
@@ -70,7 +71,7 @@ export function NodeId({ id }) {
     </span>
   )
 }
-function Card({ id, data: { m, n, narrow }, selected }) {
+function Card({ id, data: { m, n, narrow, cancelFit }, selected }) {
   const inputs = Object.keys(m?.requires || {}),
     outputs = Object.keys(m?.provides || {})
   const measure = useUpdateNodeInternals()
@@ -92,7 +93,7 @@ function Card({ id, data: { m, n, narrow }, selected }) {
           </small>
         </div>
       </div>
-      <div className="ports">
+      <div className="ports" onPointerDownCapture={cancelFit}>
         {Array.from({ length: count }, (_, i) => (
           <div className="port-row" key={i}>
             {inputs[i] && (
@@ -172,7 +173,22 @@ export function Canvas({
   toggleInspector,
   hasInspector,
 }) {
-  const { fitView, zoomIn, zoomOut } = useReactFlow()
+  const { getNodes, getNodesBounds, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow()
+  const surface = React.useRef(null)
+  const pendingFit = React.useRef(null)
+  // A port press or manual zoom takes priority over an automatic fit. Stop
+  // before the first drag movement so its destination stays under the pointer.
+  function cancelFit() {
+    const job = pendingFit.current
+    if (!job) return
+    pendingFit.current = null
+    clearTimeout(job.timer)
+    if (job.started) void setViewport(getViewport(), { duration: 0 })
+  }
+  function zoomBy(action) {
+    cancelFit()
+    void action({ duration: 150 })
+  }
   const { zoom } = useViewport()
   const [map, setMap] = useState(false)
   const [drag, setDrag] = useState(null)
@@ -217,18 +233,46 @@ export function Canvas({
     selected,
   )
   for (const node of nodes) {
+    node.data.cancelFit = cancelFit
     node.ariaLabel = node.id + ' · ' + (node.data.m?.title || node.data.n.use)
     if (sizes.has(node.id)) node.measured = sizes.get(node.id)
     if (narrow) node.data.narrow = true
   }
   if (drag) for (const n of nodes) if (n.id === drag.id) n.position = drag.position
   useEffect(() => {
-    const t = setTimeout(() => fitView({ ...fitOptions, duration: 200 }), 90)
-    return () => clearTimeout(t)
-  }, [fit, fitView, hasInspector, narrow, fitOptions])
+    const job = {}
+    pendingFit.current = job
+    job.timer = setTimeout(async () => {
+      if (pendingFit.current !== job) return
+      // Start the transition directly. fitView queues a later graph update,
+      // which could start moving the viewport after the user takes control.
+      const area = surface.current
+      const visible = getNodes().filter((n) => !n.hidden && n.measured?.width && n.measured?.height)
+      if (!area || !visible.length) {
+        pendingFit.current = null
+        return
+      }
+      const viewport = getViewportForBounds(
+        getNodesBounds(visible),
+        area.clientWidth,
+        area.clientHeight,
+        fitOptions.minZoom,
+        fitOptions.maxZoom,
+        fitOptions.padding,
+      )
+      job.started = true
+      await setViewport(viewport, { duration: 200 })
+      if (pendingFit.current === job) pendingFit.current = null
+    }, 90)
+    return () => {
+      clearTimeout(job.timer)
+      if (pendingFit.current === job) pendingFit.current = null
+    }
+  }, [fit, getNodes, getNodesBounds, setViewport, hasInspector, narrow, fitOptions])
   return (
-    <main>
+    <main onWheelCapture={cancelFit}>
       <ReactFlow
+        ref={surface}
         nodes={nodes}
         onNodesChange={rememberSizes}
         edges={edges}
@@ -243,6 +287,7 @@ export function Canvas({
         onConnect={connect}
         onNodeClick={(_, n) => select(n.id)}
         onPaneClick={() => select(null)}
+        onNodeDragStart={cancelFit}
         onNodeDrag={(_, n) => setDrag({ id: n.id, position: n.position })}
         onNodeDragStop={(_, n) => {
           setDrag(null)
@@ -293,13 +338,13 @@ export function Canvas({
           </Panel>
         )}
         <Panel position="bottom-left" className="bar">
-          <Button title="Zoom out" onClick={() => zoomOut({ duration: 150 })}>
+          <Button title="Zoom out" onClick={() => zoomBy(zoomOut)}>
             <Minus />
           </Button>
           <button className="zoom" onClick={requestFit} title="Fit to view">
             {Math.round(zoom * 100)}%
           </button>
-          <Button title="Zoom in" onClick={() => zoomIn({ duration: 150 })}>
+          <Button title="Zoom in" onClick={() => zoomBy(zoomIn)}>
             <Plus />
           </Button>
           <i />

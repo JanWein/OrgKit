@@ -69,6 +69,56 @@ async function fixture(cleanup, run) {
   if (errors.length) throw errors[0]
 }
 
+// Isolate the browser clock so the rest of the workflow uses real time.
+async function checkFitDuringConnection(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  try {
+    page.setDefaultTimeout(15000)
+    const errors = []
+    page.on('pageerror', (err) => errors.push(err.message))
+    await page.clock.install()
+    await page.goto(url)
+    await page.getByText('Blueprint valid').waitFor()
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    const source = page.locator('[data-nodeid="sales"][data-handleid="out-contacts"]')
+    const target = page.locator('[data-nodeid="audience"][data-handleid="in-source"]')
+    const center = async () => {
+      const box = await target.boundingBox()
+      assert.ok(box)
+      return box.x + box.width / 2
+    }
+    const finishFit = async () => {
+      // Give React a turn to commit between the delayed fit and the animation.
+      await page.clock.runFor(250)
+      await target.waitFor()
+      await page.clock.runFor(250)
+    }
+    await button('Close inspector').click()
+    await button('Open inspector').waitFor()
+    await page.clock.pauseAt(new Date(Date.now() + 1000))
+    await finishFit()
+
+    // Press before the canvas can refit to the narrower inspector layout.
+    await page.locator('[data-id="audience"] .node-head').click()
+    await button('Close inspector').waitFor()
+    await source.hover()
+    const before = await center()
+    await page.mouse.down()
+    try {
+      await finishFit()
+      assert.ok(Math.abs((await center()) - before) < 2, 'The target moved during the port press')
+    } finally {
+      await page.mouse.up()
+    }
+    await button('Fit canvas').click()
+    await finishFit()
+    assert.ok(Math.abs((await center()) - before) > 20, 'Explicit Fit did not move the target')
+    assert.deepEqual(errors, [])
+  } finally {
+    await page.close()
+  }
+}
+
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
 const indexes = resolve(base, 'indexes.json')
@@ -265,6 +315,7 @@ await fixture(cleanup, async () => {
   await target.and(page.locator('.linked')).waitFor()
   assert.equal(await source.inputValue(), 'sales.contacts')
   await page.getByText('Blueprint valid').waitFor()
+  await checkFitDuringConnection(browser, page.url())
   await click('Interface')
   const checkbox = page.getByLabel('Export as blueprint output')
   await checkbox.check()
