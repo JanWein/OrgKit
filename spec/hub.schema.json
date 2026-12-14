@@ -98,6 +98,10 @@
             "default": false,
             "type": "boolean"
           },
+          "protectDeliveries": {
+            "default": false,
+            "type": "boolean"
+          },
           "reconcileSeconds": {
             "type": "integer",
             "minimum": 5,

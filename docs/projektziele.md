@@ -1,6 +1,6 @@
 # Mehrere Gitea-Projekte mit eigenen Matrix-Räumen betreiben
 
-[English](project-destinations.md) · OrgKit 1.15.0
+[English](project-destinations.md) · OrgKit 1.16.0
 
 Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team hat ein Gitea-Repository mit eigener Ticketverwaltung, eine verbindliche CI-Prüfung und einen Matrix-Raum. Bei erfolgreicher Prüfung bittet OrgKit um die Freigabe für ein echtes Ticket. Sobald Gitea das Ticket bestätigt hat, entscheidest du gesondert über die Nachricht im Raum. Beginne mit privaten Testprojekten.
 
@@ -8,9 +8,9 @@ Die [Einrichtung für ein einzelnes Projekt](projects.md#connect-an-existing-rep
 
 ## Dateien für den Betrieb vorbereiten
 
-**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.15.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
+**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.16.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
 
-**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.15.0.
+**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.16.0.
 
 ```sh
 npm ci --ignore-scripts
@@ -119,6 +119,8 @@ Zwischen den Abfragen und dem POST können sich die Daten ändern. Kontrolliere 
 - **Sobald der Worker einen Erstellversuch gespeichert hat**, kann ein erneuter Versuch für diesen Auftrag nur noch ein vorhandenes Ticket bestätigen. Der Worker wiederholt den POST auch bei verlorener Antwort nicht. Suche in Gitea nach dem passenden Commit und der Kennung `orgkit-delivery-` gefolgt von der **Delivery ID**. Studio zählt auch fehlgeschlagene Prüfungen als Versuche. Der Zähler sagt daher nicht aus, ob Gitea einen POST erhalten hat.
 
 ### Grenzen im Betrieb
+
+Prüfe vor dem Wechsel eines Repositorys oder Raums unter **Delivery impact**, welche offenen Aufträge betroffen sind. Der Hub verweigert einen alten Abbauplan, wenn inzwischen ein Ticket oder eine Nachricht freigegeben wurde. Der [optionale Projektschutz](auftraege.md) verhindert außerdem den Abbau bei offenen Aufträgen.
 
 Alle Dienste laufen beim gemeinsamen Start unter demselben Betriebssystemkonto. Separate Token bieten daher keine Isolation auf Systemebene. Schütze lokale Dateien und begrenze den Netzwerkzugriff des Workers. Beachte vor einem Zielwechsel die Hinweise zu [Verbindungen](connections.md), [Wiederherstellung von Aufträgen](deliveries.md) und [getrenntem Betrieb](hub.md). Beim Entfernen der Ressourcen bleiben externe Tickets und Nachrichten erhalten.
 

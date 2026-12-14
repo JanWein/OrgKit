@@ -216,6 +216,30 @@ Limit the prepared manifest to 1 MiB. Serialize each resource and workflow with 
 
 The read-only MCP tool `orgkit_design` takes the same request and omits `manifest`, `review` and `inspect`. It requires the Hub's `canDesign` flag and both project permissions. Treat a missing flag as unsupported. Design takes no runtime inputs or lock, reads no installed provider files and requires no execution grant. It creates no proposal or lock. Recipients still need a separate plan under their own execution and routing policies.
 
+### Delivery impact
+
+From 1.16, `GET /v1/projects` advertises `canReviewDeliveries: true`. The [Hub configuration](../spec/hub.schema.json) accepts an optional boolean `projects.<id>.protectDeliveries`, default false. This setting belongs to the operator. A blueprint or request body cannot override it.
+
+`plan` and each item in `proposals` include `protectDeliveries: true` only when enabled. They MAY include a nonempty `deliveryImpact` array. The following example describes a workflow about to lose its current route.
+
+```json
+{
+  "name": "source/web/notify",
+  "target": "source/web/desk.channel.post",
+  "change": "removed",
+  "counts": { "waiting": 2, "checking": 1 },
+  "attempted": 1
+}
+```
+
+- Group by qualified workflow `name` and original action `target`. Include the original `destination` string when the matched endpoint declares it. Use `removed` for names absent from the candidate and `changed` for a replacement under the same name. Destruction has no candidate workflows.
+- Report positive integer counts by `waiting`, `pending`, `running`, `checking` and `failed`. Omit zeros. The nonnegative integer `attempted` counts jobs with one or more started attempts across these states. It overlaps the other counts.
+- Require the reader's `deliveries` permission and matching action for each group. Omit the array when none is visible. Absence cannot distinguish an empty set from limited access. Proposal data describes the queue at submission, filtered for the current reader. Never include a job ID, input, approver, approval proof or queue fingerprint in this summary. MCP omits both new plan fields.
+
+Use the stored binding and current route epoch of each retiring rule, considering both committed and interrupted designs. Ignore unaffected routes, obsolete epochs and terminal decisions. For older databases use the pre-epoch rule digest if bindings are absent. An older pause without a recorded design conservatively matches by retiring name or, without any bindings, all unfinished jobs.
+
+At `apply`, under the project writer lock, compare the affected outstanding requests with the review, including identities, payloads, decisions, attempts and deferred confirmation state. Reject a changed set even if counts match. With `protectDeliveries` enabled, reject any remaining affected job, including jobs outside the caller's grants. These checks occur before pausing or changing the deployment. They also cover ordinary updates, revision restoration, pruning and destruction. Existing transfer and interrupted apply checks still refuse unsafe plans earlier. See [operator procedure](deliveries.md#review-a-workflow-change).
+
 ### Update review
 
 Starting in 1.14, the [update review contract](updates.md#client-contract) covers `review-update`, Studio, Hub and MCP. A client submits an unpublished blueprint and an explicit set of exact upgrades. The server resolves both graphs under current trust, including release pins. Only the local CLI supports separate before and after catalogs. The result is a structural comparison. Changing a draft does not affect a lock or deployment. No v1 manifest changes are required.

@@ -1,6 +1,6 @@
 # Run several Gitea projects with separate Matrix rooms
 
-[Deutsch](projektziele.md) · OrgKit 1.15.0
+[Deutsch](projektziele.md) · OrgKit 1.16.0
 
 One Studio workspace, `portfolio`, manages **1–12 teams**. Each team has a Gitea repository, a required CI check, an issue tracker in that repository and a Matrix room. A successful check requests approval for a real issue. After Gitea confirms the issue, a second approval controls the room message. Start with private test destinations.
 
@@ -8,9 +8,9 @@ The [single-project setup](projects.md#connect-an-existing-repository-and-room) 
 
 ## Prepare the operator files
 
-**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.15.0` directory. Studio and dependencies are included. Skip the npm steps.
+**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.16.0` directory. Studio and dependencies are included. Skip the npm steps.
 
-**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.15.0 source root.
+**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.16.0 source root.
 
 ```sh
 npm ci --ignore-scripts
@@ -119,6 +119,8 @@ The reads and POST cannot be atomic. Keep checking the live commit and CI result
 - **After the worker records a creation attempt**, a retry for that delivery can only confirm an existing issue. It never repeats the POST, even if the response was lost. Check Gitea for the matching commit and `orgkit-delivery-` marker followed by the **Delivery ID**. The attempt count in Studio includes failed checks, so it cannot tell you whether Gitea received a POST.
 
 ### Operating limits
+
+Before changing a repository or room, check **Delivery impact**. The Hub refuses a stale teardown proposal if someone has since approved an affected ticket or notice. [Project protection](deliveries.md#review-a-workflow-change) can additionally block retirement until the work is resolved.
 
 The launcher runs all services under one OS account, so separate tokens alone provide no host isolation. Protect local files and restrict worker network access. Review [connection changes](connections.md), [delivery recovery](deliveries.md) and [service isolation](hub.md) before changing a live target. Removing resources leaves external issues and messages in place.
 

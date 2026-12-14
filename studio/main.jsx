@@ -36,7 +36,14 @@ import './responsive.css'
 import './team.css'
 import './update-review.css'
 import { DirectoryExplorer } from './market'
-import { SignIn, BlueprintDigest, BlueprintSettings, Operations } from './team'
+import {
+  SignIn,
+  BlueprintDigest,
+  BlueprintSettings,
+  DeliveryImpact,
+  deliveryBlocked,
+  Operations,
+} from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
 import { TransferEditor, TransferReview } from './transfer'
@@ -1056,6 +1063,7 @@ function App({ data }) {
                 </p>
                 <BlueprintDigest sha256={plan.blueprintSha256} />
                 <RecoveryReview plan={plan} />
+                <DeliveryImpact plan={plan} refresh={recheckPlan} busy={busy} />
                 {plan.changes.map((c, i) =>
                   c.operation === 'transfer' ? (
                     <TransferReview key={i} change={c} />
@@ -1094,7 +1102,9 @@ function App({ data }) {
             </button>
             <button
               className="primary"
-              disabled={!plan || busy || (!propose && hasRemoval && !can('prune'))}
+              disabled={
+                !plan || busy || (!propose && (deliveryBlocked(plan) || (hasRemoval && !can('prune'))))
+              }
               onClick={deploy}
             >
               {busy ? <LoaderCircle className="spin" /> : <Rocket />}

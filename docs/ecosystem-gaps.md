@@ -192,9 +192,15 @@ The previous service trial looked up recent issues and messages under the same a
 
 The [controlled service job](https://github.com/JanWein/OrgKit/actions/runs/49204571234/job/151369736934) matched both tickets and both notices with separate observer accounts after restart and teardown. It refused a live capture, changed adapter, edited receipt and incorrect review digest. The first workflow audit flagged missing descriptions for the tag signing permissions. The descriptions were added and the same audit passed locally. This trial uses one administrator and disposable data.
 
-## Next evidence after Portfolio Audit 1.0
+## Iteration 29 · Keep control of outstanding work across revisions
 
-Collect a handoff from a separate administrator. Compare the original deployment and subsequent revisions while decisions are still pending. The current auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Preserve decisions across migration and check both the old and new service identities.
+The deployment review covered the resource graph but a planner could propose removing a workflow and an operator could then approve a delivery on that workflow without invalidating the proposal. [Decision 0018](decisions/0018-delivery-review.md) binds open work on retiring routes to the Hub review. Operators can enable a project guard for ordinary changes and teardown. [Studio and API procedure](deliveries.md#review-a-workflow-change) · [reproduction](acceptance.md#runtime-1160).
+
+In the three-repository Windows trial the Hub blocked teardown, preserved the waiting Web notice and the original Mobile rejection, then completed the original Web request after Support joined. The separate Python comparison accepted both handoffs and rejected the altered lock. A legacy test reproduced a spurious conflict when reading metrics created an empty confirmation table. Missing confirmation rows now compare identically before and after that read. A two-team fixture rejected two stale plans after approval and verified the retained ticket and notice pairs. Each trial used one administrator.
+
+## Next evidence after 1.16
+
+Collect a handoff from a separate administrator. The Hub now compares open work during a revision change. The standalone auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Compare successive signed deployment records against the old and new service identities. Distinguish an intentional rejection from a missing receipt. Keep the existing single-revision checks strict.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.

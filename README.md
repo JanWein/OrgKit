@@ -2,11 +2,13 @@
 
 OrgKit is a self-hosted **Enterprise as Code** toolkit. A blueprint connects versioned components through named capability contracts. The same blueprint can be published and used inside another one. Contributors host signed packages in their own directories or web registries. Operators decide which publishers and executable adapters to trust.
 
-**[1.15.0](https://github.com/JanWein/OrgKit/releases/tag/v1.15.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
+**[1.16.0](https://github.com/JanWein/OrgKit/releases/tag/v1.16.0) · Stable v1 contracts · [MIT](LICENSE)**. Run Studio on a laptop or split the authenticated Hub, registry and execution worker across hosts. Keep your own keys, policies and infrastructure. No sign-up or central registry is required.
 
-**Portable installation** · [Download OrgKit with prebuilt Studio](https://github.com/JanWein/OrgKit/releases/download/v1.15.0/orgkit-runtime-1.15.0.zip). [Verify the ZIP and open it](START.md) with Node.js 24. With Git installed, run `node examples/it-kit/studio.mjs --example` from the extracted directory. Follow a commit into a ticket and a team message, or make both approval decisions yourself in a fresh project. The demo uses local services and disposable data.
+**Portable installation** · [Download OrgKit with prebuilt Studio](https://github.com/JanWein/OrgKit/releases/download/v1.16.0/orgkit-runtime-1.16.0.zip). [Verify the ZIP and open it](START.md) with Node.js 24. With Git installed, run `node examples/it-kit/studio.mjs --example` from the extracted directory. Follow a commit into a ticket and a team message, or make both approval decisions yourself in a fresh project. The demo uses local services and disposable data.
 
-**New in 1.15** · [Hand a reviewed update to an operator](docs/updates.md). Run `node qualification/portable/design.mjs . --studio` with Node.js 24. Sign in as **Designer**, open **comparison → company → Review updates** and select **Use 1.1.0 → Pin dependencies → Preview changes**. Check how adding Support affects Git, tickets and team notices. The downloaded blueprint fixes all eleven dependency requests. An operator can compare its SHA-256 with the plan and approval proposal. [Deutsche Anleitung](docs/aktualisierungen.md).
+**New in 1.16** · [Protect open deliveries during an update](docs/deliveries.md#review-a-workflow-change). Studio shows which requests would lose their route. The Hub checks them again at approval. To try it locally with Git and Node.js 24, run `node qualification/portable/design.mjs . --separate`. A waiting team notice blocks teardown, survives an update and reaches its original destination. [Anleitung auf Deutsch](docs/auftraege.md).
+
+**Hand a reviewed update to an operator** · [Pin the eleven dependencies of a portfolio](docs/updates.md) and compare the blueprint SHA-256 with the deployment proposal. [Deutsche Anleitung](docs/aktualisierungen.md).
 
 **Check delivery after teardown** · [Portfolio Audit 1.0.0](examples/portfolio-audit/README.md) runs separately with Node.js 24. Save a connected portfolio proposal before approval. Compare its deployment with the installed adapters, approvals and worker records. A second reader can check the original Gitea issues and Matrix events after OrgKit disconnects. [Deutsche Anleitung](examples/portfolio-audit/ANLEITUNG.md).
 
@@ -65,7 +67,7 @@ Run `node examples/it-kit/try.mjs` after `npm ci` to [combine Git, tickets, a te
 Install Node.js 22.13 or newer, npm and Git. The local demo runs on loopback with an isolated Git repository and SQLite. A second operator approves changes and reviews each outgoing action. Nothing is posted to an external service by default.
 
 ```sh
-git clone --branch v1.15.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.16.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm run projects
@@ -75,13 +77,13 @@ Open [127.0.0.1:4344](http://127.0.0.1:4344). Use the temporary planner and oper
 
 ![Project components in the visual builder](docs/projects.png)
 
-See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.15.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.15.0) with the matching tag.
+See [verification and upgrade from 0.3](docs/one.md), the [operator walkthrough](docs/preview.md) and [release evidence](docs/acceptance.md). For version 1.16.0 verify the [named downloads](https://github.com/JanWein/OrgKit/releases/tag/v1.16.0) with the matching tag.
 
 ```sh
-gh attestation verify orgkit-runtime-1.15.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.15.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit-1.15.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.15.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit-interop.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.15.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
-gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.15.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-runtime-1.16.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.16.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-1.16.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.16.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-interop.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.16.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/tags/v1.16.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
 ## Run Studio
@@ -89,7 +91,7 @@ gh attestation verify orgkit.cdx.json --repo JanWein/OrgKit --source-ref refs/ta
 Use Node.js 22.13 or later with npm. The example uses [Node's SQLite module](https://nodejs.org/api/sqlite.html). Some Node releases print an experimental feature warning.
 
 ```sh
-git clone --branch v1.15.0 https://github.com/JanWein/OrgKit.git
+git clone --branch v1.16.0 https://github.com/JanWein/OrgKit.git
 cd OrgKit
 npm ci
 npm start

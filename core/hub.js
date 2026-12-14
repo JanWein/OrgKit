@@ -14,7 +14,7 @@ import { compose } from './compose.js'
 import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
 import { asset, reviewDraftUpdate } from './studio.js'
-import { jobs, allowRoutes, activateRoutes, checkTransferRoutes } from './workflows.js'
+import { jobs, allowRoutes, activateRoutes, reviewDeliveries } from './workflows.js'
 import { routeBindings } from './delivery.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
 import { browse } from './market.js'
@@ -139,21 +139,33 @@ function projectService(project, options, base, storage, log, principal) {
   function expire() {
     for (const [id, ticket] of tickets) if (ticket.expires <= Date.now()) tickets.delete(id)
   }
-  function checkTransfer(preview, catalog, interrupted) {
+  function deliveryReview(preview, catalog, interrupted) {
     // A transfer can already be on disk even though committing the revision
     // failed. Its routes can have jobs that the last saved revision never saw.
     const legacy = !interrupted && log.paused(project)
-    if (
-      legacy ||
-      interrupted?.desired ||
-      preview.changes.some((change) => change.operation === 'transfer')
+    let block
+    if (preview) {
+      if (legacy || interrupted?.desired) block = 'recovery'
+      else if (preview.changes.some((change) => change.operation === 'transfer')) block = 'transfer'
+    }
+    return reviewDeliveries(
+      state,
+      current()?.body?.workflows || [],
+      routeBindings(preview, catalog),
+      legacy ? null : interrupted?.desired?.workflows,
+      block,
     )
-      checkTransferRoutes(
-        state,
-        current()?.body?.workflows || [],
-        routeBindings(preview, catalog),
-        legacy ? null : interrupted?.desired?.workflows,
-      )
+  }
+  function visibleDeliveries(scope, { impact }) {
+    // Proposer and operator can have different action grants. Filter on each
+    // read, never on creation of the ticket or during the apply check.
+    const deliveryImpact = allowed(scope, 'deliveries')
+      ? impact.filter(({ target }) => scope.actions.includes(target))
+      : []
+    return {
+      ...(options.protectDeliveries ? { protectDeliveries: true } : {}),
+      ...(deliveryImpact.length ? { deliveryImpact } : {}),
+    }
   }
   function visibleContext(scope, context) {
     if (!context.recovery || allowed(scope, 'history')) return context
@@ -215,7 +227,6 @@ function projectService(project, options, base, storage, log, principal) {
       )
       allowRoutes(plan.workflows, options.routes)
       preview = await engine.plan(plan)
-      checkTransfer(preview, catalog, interrupted)
       preview.upgrades = Object.entries(plan.lock.selections).flatMap(([request, pin]) => {
         const old = previous?.body?.lock.selections[request]
         return old && old.version !== pin.version
@@ -229,6 +240,7 @@ function projectService(project, options, base, storage, log, principal) {
         preview.inputs = inputs
       }
     }
+    const deliveries = deliveryReview(destroy ? null : preview, catalog, interrupted)
     const resuming = !!(
       interrupted?.desired &&
       desired &&
@@ -254,6 +266,7 @@ function projectService(project, options, base, storage, log, principal) {
       changes: preview.changes,
       blueprintSha256: preview.blueprintSha256,
       policy: digest(catalog.policy),
+      deliveries,
       context,
     }
     const mine = [...tickets].filter(([, t]) => !t.proposed && t.actor === actor)
@@ -264,6 +277,7 @@ function projectService(project, options, base, storage, log, principal) {
     tickets.set(token, ticket)
     return {
       ...preview,
+      ...visibleDeliveries(scope, deliveries),
       ...visibleContext(scope, context),
       review: token,
       expires,
@@ -306,13 +320,20 @@ function projectService(project, options, base, storage, log, principal) {
       } else if (ticket.changes.some((c) => c.operation === 'remove'))
         ensure(prune && allowed(scope, 'prune'), 'Prune permission and explicit approval required')
       const plan = destroy ? null : await compose(catalog, desired.root, desired.inputs, desired.lock)
-      if (plan) {
-        const preview = await engine.plan(plan)
-        ensure(preview.review === ticket.review, 'Deployment changed. Review again.')
-        // A reconciliation can queue work without changing the deployment revision or review.
-        checkTransfer(preview, catalog, interrupted)
-        await cacheSelections(catalog, plan.lock, cache)
-      }
+      const preview = plan && (await engine.plan(plan))
+      if (preview) ensure(preview.review === ticket.review, 'Deployment changed. Review again.')
+      // Reconciliation and delivery decisions can change the queue without a
+      // new project revision. Recheck even a previously empty set on destroy.
+      const deliveries = deliveryReview(preview, catalog, interrupted)
+      ensure(
+        deliveries.fingerprint === ticket.deliveries.fingerprint,
+        'Deliveries changed. Review again.',
+      )
+      ensure(
+        !options.protectDeliveries || !deliveries.impact.length,
+        'Resolve or reject outstanding deliveries on changing workflow routes before applying. Review again.',
+      )
+      if (plan) await cacheSelections(catalog, plan.lock, cache)
       ensure(
         tickets.get(data.review) === ticket && ticket.expires > Date.now(),
         'Proposal expired or was rejected',
@@ -516,6 +537,7 @@ function projectService(project, options, base, storage, log, principal) {
             expires: t.expires,
             changes: t.changes,
             blueprintSha256: t.blueprintSha256,
+            ...visibleDeliveries(scope, t.deliveries),
             ...visibleContext(scope, t.context),
             ...t.desired,
           }))
@@ -738,6 +760,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
         return send(200, {
           actor: account.id,
           deliveryPages: true,
+          canReviewDeliveries: true,
           canDesign: true,
           canReviewUpdate: true,
           canPinUpdate: true,

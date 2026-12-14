@@ -98,6 +98,10 @@ Send `Authorization: Bearer <access-token>`. Use `GET /v1/projects` for the call
 
 See [delivery states and upgrades](deliveries.md) for withdrawing approvals, delays, account changes, older jobs and recovery after a failed dispatch.
 
+When `GET /v1/projects` advertises `canReviewDeliveries: true`, plans and proposals can show [outstanding work on changing routes](spec.md#delivery-impact). This flag indicates server support. The reader needs both `deliveries` and each target action to see the corresponding counts. A planner can create a proposal without seeing them. The MCP bridge omits these additional review fields.
+
+New `init-stack` and `team` examples enable `"protectDeliveries": true` on the generated `sales` project. For an existing installation, set this boolean inside the appropriate `projects` entry in `hub.json` and restart Hub. This applies to every operator and client. [Try the change in Studio](deliveries.md#review-a-workflow-change).
+
 ### Design a blueprint in Studio
 
 `workspace.canDesign` indicates that the caller has both `catalog` and `plan`. For a project with these permissions, no provider grants, no prior revision and no pause, the Hub also returns `authoring: true`. Studio shows **Design only**, skips automatic deployment planning and offers **Prepare design → Review design**. The project menu's **Prepare release** still defaults to **Deployment plan**. Selecting **Design only** there requests an explicit [catalog review](design.md#use-studio-or-an-api). Its signing digest cannot authorize `apply`.
@@ -141,7 +145,7 @@ Each project serializes worker operations. At most 64 can be running or queued t
 
 ## Reconciliation and recovery
 
-Reviews expire in five minutes, are consumed on execution and disappear on restart. The server checks revision, policy and plan again. A successful apply persists root, inputs and release lock as a new SQLite revision. Reapplying an older revision restores desired configuration. Data migration or backup restoration remains the operator's responsibility.
+Reviews expire in five minutes, are consumed on execution and disappear on restart. The server checks revision, policy, plan and affected outstanding deliveries again. A successful apply persists root, inputs and release lock as a new SQLite revision. Reapplying an older revision restores desired configuration. Data migration or backup restoration remains the operator's responsibility.
 
 An optional `reconcileSeconds` between 5 and 86400 schedules locked reapplication with backoff after failures. It never approves pruning or upgrades. For a paused deployment, open **Workspace operations → Revisions** and follow [interrupted deployment recovery](recovery.md). The saved attempt survives a restart and requires fresh review. Check `history`, `metrics` and `status` before retrying.
 

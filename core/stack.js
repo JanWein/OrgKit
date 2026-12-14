@@ -86,6 +86,7 @@ export async function initStack(path, port = 4320) {
         root: 'sales.json',
         reconcileSeconds: 60,
         deliverySeconds: 5,
+        protectDeliveries: true,
         routes: { 'export.file.exported->inbox.queue.open': 'review' },
       },
     },

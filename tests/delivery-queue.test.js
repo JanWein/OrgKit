@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { compose } from '../core/compose.js'
 import { digest, read, MAX_BYTES } from '../core/io.js'
-import { activateRoutes, enqueue, jobs } from '../core/workflows.js'
+import { activateRoutes, enqueue, jobs, reviewDeliveries } from '../core/workflows.js'
 import { routeBindings, PendingDelivery } from '../core/delivery.js'
 import { scratch, fixture } from './support.js'
 import { launch } from './team.js'
@@ -189,6 +189,42 @@ test('only untouched manual requests from the unique matching revision can be re
   } finally {
     db.close()
     q.close()
+  }
+})
+
+test('reviewing legacy requests is read-only and stable across a metrics read', async (t) => {
+  const dir = await scratch(t)
+  const db = new DatabaseSync(resolve(dir, 'events.sqlite'))
+  try {
+    db.exec(`CREATE TABLE jobs(
+      id TEXT PRIMARY KEY, created TEXT, name TEXT, signature TEXT, event TEXT, target TEXT, input TEXT,
+      status TEXT, attempts INTEGER, due INTEGER, error TEXT, approver TEXT)`)
+    db.prepare("INSERT INTO jobs VALUES ('one','',?,?,'event',?,'{}','waiting',0,0,'','')").run(
+      rule.name,
+      digest(rule),
+      rule.invoke,
+    )
+    const review = () => reviewDeliveries(dir, [rule], new Map())
+    const before = review()
+    assert.deepEqual(before.impact[0].counts, { waiting: 1 })
+    assert.equal(before.impact[0].destination, undefined)
+    assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE type='table'").get().n, 1)
+    const queue = jobs(dir)
+    try {
+      assert.deepEqual(queue.counts(), { waiting: 1 })
+      assert.deepEqual(review(), before)
+    } finally {
+      queue.close()
+    }
+    db.exec("UPDATE jobs SET status='running', attempts=2")
+    const running = review()
+    assert.notEqual(running.fingerprint, before.fingerprint)
+    assert.equal(running.impact[0].attempted, 1)
+    assert.deepEqual(running.impact[0].counts, { running: 1 })
+    db.exec("INSERT INTO delivery_checks(id,checks) VALUES('one',1)")
+    assert.notEqual(review().fingerprint, running.fingerprint)
+  } finally {
+    db.close()
   }
 })
 

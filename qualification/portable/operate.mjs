@@ -103,7 +103,9 @@ function config(policy, root, teams, interactive = false) {
     host: '127.0.0.1',
     port: 0,
     storage: 'control',
-    projects: { company: { root, policy, routes, trustedLocal: true, dualControl: true } },
+    projects: {
+      company: { root, policy, routes, trustedLocal: true, dualControl: true, protectDeliveries: true },
+    },
     identities: {
       planner: account('PLANNER', planner),
       operator: account('OPERATOR', operator, actions),
@@ -114,6 +116,39 @@ function config(policy, root, teams, interactive = false) {
 async function current({ call, planner }) {
   const { root, lock, revision } = await call('workspace', {}, planner)
   return { root, lock, revision }
+}
+
+// Only the operator can inspect deliveries. Even a confirmed destroy cannot
+// retire the queue while the first Web ticket still needs a team notice.
+async function guardDestroy(task, previous) {
+  const { call, planner } = task
+  const waiting = previous.jobs.filter((job) => job.status === 'waiting')
+  assert.equal(waiting.length, 1)
+  const [job] = waiting
+  assert.equal(job.name, 'source/web/notify')
+  assert.equal(job.obsolete, false)
+  const plan = await call('plan', { destroy: true, propose: true }, planner)
+  assert.equal(plan.protectDeliveries, true)
+  assert(!Object.hasOwn(plan, 'deliveryImpact'))
+  const { review } = plan
+  const proposal = (await call('proposals')).find((p) => p.review === review)
+  assert(proposal.destroy && proposal.protectDeliveries)
+  assert.equal(proposal.deliveryImpact?.length, 1)
+  const [impact] = proposal.deliveryImpact
+  assert.equal(impact.name, job.name)
+  assert.equal(impact.target, job.target)
+  assert.equal(impact.destination, job.destination)
+  assert.equal(impact.change, 'removed')
+  assert.equal(impact.counts.waiting, 1)
+  assert.equal(impact.attempted, 0)
+  const blocked = await call('apply', { review, confirm: 'company' }, undefined, 400)
+  assert.match(blocked.error, /Resolve or reject outstanding deliveries/)
+  assert.deepEqual(await current(task), previous.deployment)
+  assert.deepEqual(await task.jobs(), previous.jobs)
+  assert.deepEqual(await task.records('web'), previous.web)
+  await call('reject', { review })
+  assert.deepEqual(await call('proposals'), [])
+  return job
 }
 
 async function rejectOldPin(task, root, previous) {
@@ -190,6 +225,7 @@ async function deploy(task, root, upgrade, comparison) {
   assert.equal(proposals[0].review, review)
   assert.equal(proposals[0].blueprintSha256, expected)
   assert.deepEqual(proposals[0].lock, plan.lock)
+  if (upgrade) assert.equal(proposals[0].deliveryImpact?.length ?? 0, 0)
   if (comparison) await compareHandoff(comparison, plan, proposals[0])
   const result = await call('apply', { review, root })
   assert.equal(result.revision, upgrade ? 2 : 1)
@@ -235,21 +271,27 @@ function work(session, commits) {
     assert.deepEqual(await call('dispatch'), expected)
     return id
   }
-  async function deliver(group) {
-    const commit = commits[group]
+  async function ticket(group) {
     await decide(group, 'review', 'approve')
-    const tickets = [{ project: 'werkstatt', commit, number: 1 }]
-    assert.deepEqual(await records(group), { tickets, notices: [] })
+    const opened = await records(group)
+    assert.deepEqual(opened, {
+      tickets: [{ project: 'werkstatt', commit: commits[group], number: 1 }],
+      notices: [],
+    })
     await call('reconcile')
+    return opened
+  }
+  async function notify(group, opened) {
     const id = await decide(group, 'notify', 'approve')
     const result = await records(group)
-    assert.deepEqual(result.tickets, tickets)
+    assert.deepEqual(result.tickets, opened.tickets)
     assert.equal(result.notices.length, 1)
     assert.equal(result.notices[0].reference, 'local-' + id)
-    assert(result.notices[0].text.includes(commit))
+    assert(result.notices[0].text.includes(commits[group]))
     return result
   }
-  return { call, planner, jobs, records, check, decide, deliver, empty }
+  const deliver = async (group) => notify(group, await ticket(group))
+  return { call, planner, jobs, records, check, decide, ticket, notify, deliver, empty }
 }
 
 async function status(call, count) {
@@ -283,16 +325,18 @@ export async function operate(context, { separate = false, openStudio, comparePy
   const previous = await withHub(context, 'initial.json', async (session) => {
     const task = work(session, commits)
     const deployment = await deploy(task, await read(file('before.json')), false)
-    assert.deepEqual(await status(task.call, 8), [])
     await task.check('web')
     await task.check('mobile')
     await task.decide('mobile', 'review', 'reject')
-    const web = await task.deliver('web')
+    const web = openStudio ? await task.deliver('web') : await task.ticket('web')
     assert.deepEqual(await task.records('mobile'), task.empty)
     const jobs = await task.jobs()
     assert.equal(jobs.length, 3)
     assert.equal(jobs.find((j) => j.name === 'source/mobile/review').status, 'rejected')
-    return { web, jobs, deployment }
+    const snapshot = { web, jobs, deployment }
+    if (!openStudio) snapshot.waiting = await guardDestroy(task, snapshot)
+    assert.deepEqual(await status(task.call, 8), [])
+    return snapshot
   })
 
   // Restart against the same storage. New credentials and policy, no sender or prior Hub process.
@@ -318,8 +362,17 @@ export async function operate(context, { separate = false, openStudio, comparePy
     }
     await task.check('support')
     if (openStudio) return { ...(await openStudio(session, { ...commits })), handoff }
+    // Support adds routes but leaves Web's exact waiting request intact.
+    const { waiting } = previous
+    assert.deepEqual(
+      (await task.jobs()).find((j) => j.id === waiting.id),
+      waiting,
+    )
+    assert.deepEqual(await task.records('web'), previous.web)
+    const web = await task.notify('web', previous.web)
+    assert.equal(web.notices[0].reference, 'local-' + waiting.id)
     const support = await task.deliver('support')
-    assert.notEqual(support.notices[0].reference, previous.web.notices[0].reference)
+    assert.notEqual(support.notices[0].reference, web.notices[0].reference)
 
     // Hide HEAD in the disposable Mobile repository, or the shared connection in the legacy case.
     const connection = file(separate ? 'mobile/repo/.git/HEAD' : 'repo.path')
@@ -358,23 +411,24 @@ export async function operate(context, { separate = false, openStudio, comparePy
     assert.deepEqual(await status(call, 12), [])
     assert.deepEqual(await call('dispatch'), [])
     assert.deepEqual(await task.records('mobile'), mobile)
-    assert.deepEqual(await task.records('web'), previous.web)
+    assert.deepEqual(await task.records('web'), web)
     assert.deepEqual(await task.records('support'), support)
     const jobs = await task.jobs()
     const approvals = jobs.filter((j) => j.status === 'done').length
     assert.equal(approvals, separate ? 6 : 4)
     assert.equal(jobs.length, approvals + 1)
-    for (const old of previous.jobs)
-      assert.deepEqual(
-        jobs.find((j) => j.id === old.id),
-        old,
-      )
+    for (const old of previous.jobs) {
+      const current = jobs.find((j) => j.id === old.id)
+      if (old.id === waiting.id) assert.equal(current.status, 'done')
+      else assert.deepEqual(current, old)
+    }
     const plan = await call('plan', { destroy: true, propose: true }, planner)
     const { removed } = await call('apply', { review: plan.review, confirm: 'company' })
     assert.equal(removed.length, 12)
     return {
       deployments: [8, 12],
       handoff,
+      deliveryProtection: { destroyBlocked: true, retained: waiting.name },
       grants: 4,
       ...(separate && { repositories: 3, commits: 4, staleReportBlocked: true, followup: 'mobile' }),
       approvals,

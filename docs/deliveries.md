@@ -1,5 +1,7 @@
 # Operate a delivery queue
 
+[Deutsche Anleitung zum Wechsel](auftraege.md)
+
 Each workflow connects a declared event to a permitted action. See the [follow-up example](preview.md#approve-one-delivery) for the blueprint and the Hub and provider grants. To try the full path with Git, use the [IT project](projects.md). The optional [commit check](commit-status.md) decides when to request a review. A human still approves each write.
 
 ## Upgrade to 1.5
@@ -26,6 +28,22 @@ Open **Deliveries** in Studio. Filter by state to find waiting reviews or failur
 
 A caller with `deliveries` and the target action can reject any unfinished job, even when the project is paused. Project operations are serialized. A rejection takes effect when the Hub processes it. **It cannot interrupt a running call or cancel work already accepted by another system.** The audit trail records the actor, job ID, decision and dispatch outcomes. The latest decision maker is shown in `approver`.
 
+## Review a workflow change
+
+Suppose a ticket has been opened and the announcement still needs approval. Removing its workflow can leave the queued notice without a valid route. A different repository, room, upstream configuration or component behind an unchanged name can have the same effect.
+
+1. Use the [follow-up exercise](preview.md#approve-one-delivery) with a fresh `team` installation from 1.16. Stop at the first waiting request. In the operator tab reload the active project, open the blueprint title menu, select **Event workflows → Remove workflow**, close the editor and select **Deploy**.
+2. Check **Delivery impact**. Expect `followup`, **Route removed**, **Awaiting approval · 1** and **Attempted · 0**. The protected example blocks deployment. Cancel. Under **Workspace operations → Deliveries**, check the event, destination and full input. In this disposable exercise reject the unused request. An operator could also approve it and confirm completion.
+3. Return to the deployment preview, choose **Refresh plan** and verify that the request has disappeared from the impact list. Cancel to leave the workflow in place. For a shared proposal, reject the old proposal and submit a fresh one. Rejecting a proposal leaves the delivery alone.
+
+The Hub stores a snapshot with each review and compares the affected work again before deployment. An approval, retry, new request or different job with the same status can make that review stale. A change to a separate, unchanged route does not invalidate it. If the Hub reports `Deliveries changed`, check the receiver and repeat the review. Do not retry approval automatically.
+
+**Existing projects.** The new check for stale reviews is always active. To prevent retiring routes with any outstanding work, set `"protectDeliveries": true` in the relevant project in `hub.json`, alongside `policy` and `root`, then restart the Hub. This protects updates, restorations, pruning and destruction. Leaving the option out preserves ordinary retirement of outstanding work after a current review. Transfer and recovery checks below remain mandatory.
+
+**Access and limits.** The list covers affected actions you may inspect. An empty view does not prove that the project has no outstanding work. Coordinate with an operator who can check each target. **Attempted** counts requests with at least one started invocation. A failed preflight can increment this number. Check uncertain outcomes at the destination before rejecting or retrying. Rejection stops local attempts and cannot undo a remote operation. Pending events still held by a source are outside this review.
+
+For a Git example, run [the three-project exercise](connections.md). For clients, see the [v1 protocol](spec.md#delivery-impact).
+
 ## Resolve deliveries before a component transfer
 
 When the plan includes a `transfer` operation, the Hub checks the queue at planning time and again under the project lock at apply. Any `waiting`, `pending`, `running`, `checking` or `failed` delivery on a route the change would retire blocks the transfer. This includes renamed and removed rules. Unchanged routes keep their approvals. Already obsolete jobs do not block the transfer. For older projects without route bindings, [reconcile the original revision first](#upgrade-to-15).
@@ -36,7 +54,7 @@ When the plan includes a `transfer` operation, the Hub checks the queue at plann
 
 If execution began and failed, use [interrupted deployment recovery](recovery.md). The Hub checks affected routes from both the last successful revision and the interrupted design, even if the transfer has already finished. Check all delivery pages. While paused you can reject unfinished work after checking receiver records. Approval, retry and dispatch require an active project. Older pauses without saved route bindings can block recovery on any unfinished job.
 
-The check also applies to `orgkit api plan` and `orgkit api apply`. Standalone `orgkit plan` and `orgkit apply` skip the Hub queue check. Standalone apply rejects blueprints with workflows. Keep standalone commands away from Hub storage. Ordinary updates, prune and destroy without a transfer can still retire routes with unfinished work.
+The check also applies to `orgkit api plan` and `orgkit api apply`. Standalone `orgkit plan` and `orgkit apply` skip the Hub queue check. Standalone apply rejects blueprints with workflows. Keep standalone commands away from Hub storage.
 
 ## Automate a review list
 

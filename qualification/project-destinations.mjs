@@ -172,7 +172,37 @@ async function trial() {
         assert.deepEqual(await owner('dispatch', {}), [])
         const approved = { id: job.id, decision: 'approve' }
         await assert.rejects(agent('decide', approved))
+        // The plan must identify the original repository or room, even though
+        // destroy has no desired graph. Only the operator can see queue data.
+        let retirement
+        if (team === first) {
+          phase = 'review ' + name + ' before teardown'
+          retirement = await planner('plan', { destroy: true, propose: true })
+          assert(!Object.hasOwn(retirement, 'deliveryImpact'))
+          const [proposal] = await owner('proposals')
+          assert.equal(proposal.review, retirement.review)
+          assert.deepEqual(proposal.deliveryImpact, [
+            {
+              name: job.name,
+              target: job.target,
+              destination,
+              change: 'removed',
+              counts: { waiting: 1 },
+              attempted: 0,
+            },
+          ])
+        }
         await owner('decide', approved)
+        if (retirement) {
+          phase = 'block stale teardown after ' + name + ' approval'
+          const { review } = retirement
+          await assert.rejects(owner('apply', { review, confirm: project }), /Deliveries changed/)
+          await owner('reject', { review })
+          const [pending] = await owner('deliveries')
+          assert.equal(pending.id, job.id)
+          assert.equal(pending.status, 'pending')
+          assert.equal(pending.obsolete, false)
+        }
         if (team === first && name === 'review') {
           phase = 'refuse a failed check after approval'
           const review = { commit, id: job.id }
@@ -281,6 +311,7 @@ async function trial() {
         approvals: 4,
         regressedCheckBlocked: true,
         sameTicketRetried: true,
+        staleTeardownsBlocked: 2,
         roomChangeBlocked: true,
         identicalTransfer: true,
         auditedPairs: verified.pairs,

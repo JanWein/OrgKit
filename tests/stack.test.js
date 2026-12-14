@@ -60,7 +60,9 @@ test('three independent CLI services deploy and decommission over authenticated 
     process.env.ORGKIT_TRIAL = secrets.ORGKIT_OPERATOR
     const api = client(hub, 'sales', 'ORGKIT_TRIAL')
     const { root } = await api('workspace')
-    const { review } = await api('plan', { root })
+    assert.equal((await api('projects')).canReviewDeliveries, true)
+    const { review, protectDeliveries } = await api('plan', { root })
+    assert.equal(protectDeliveries, true)
     const deployment = await api('apply', { review })
     assert.equal(
       deployment.resources.every((r) => r.location === 'remote'),

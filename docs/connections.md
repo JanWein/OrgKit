@@ -14,7 +14,7 @@ From a trusted [portable runtime](../START.md) or prepared checkout with Node.js
 node qualification/portable/design.mjs . --separate
 ```
 
-The recipient starts with Web and Mobile, then adds Support in a reviewed update from eight to twelve resources. Web gets a ticket and team notice. The first Mobile ticket request is rejected. Support gets its own ticket and notice. Taking the Mobile checkout connection offline affects only its Git reader. A new Mobile commit needs a matching report and separate approvals for the ticket and notice.
+The recipient starts with Web and Mobile, then adds Support in a reviewed update from eight to twelve resources. The first Mobile ticket request is rejected. Web gets a ticket. In the automatic run, its pending notice [blocks a teardown](deliveries.md#review-a-workflow-change), survives the upgrade and completes under its original ID. Look for `destroyBlocked: true` in `deployment.deliveryProtection`. Support gets its own ticket and notice. Taking the Mobile checkout connection offline affects only its Git reader. A new Mobile commit needs a matching report and separate approvals for the ticket and notice.
 
 Expect three temporary repositories, four commits, six delivery approvals, one rejection, three tickets and three team notices. The three copies use the same project label, `werkstatt`. The expanded resource IDs distinguish them. The [`--operate` trial](design.md#try-a-second-recipient) uses one shared checkout. Both exercises simulate roles under one OS account, run trusted native code and keep tickets and messages locally.
 

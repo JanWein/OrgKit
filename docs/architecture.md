@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0018](decisions/0018-delivery-review.md) explains how a Hub checks pending deliveries when a deployment changes a workflow.
+
 [Decision 0017](decisions/0017-portfolio-audit.md) follows a reviewed portfolio into the worker and back to the original Gitea and Matrix records.
 
 Recent decisions cover [delayed actions](decisions/0006-delayed-delivery.md), [portable blueprints](decisions/0007-blueprint-transfer.md), [withdrawals during recovery](decisions/0008-withdrawal-recovery.md), [adapter generation](decisions/0009-adapter-starter.md), [resource snapshot contracts](decisions/0010-snapshot-contracts.md), [Hub recovery](decisions/0011-hub-recovery.md) and [catalog-only design](decisions/0012-design.md).

@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.16.0
+
+Run `node qualification/portable/design.mjs . --separate` with Git and Node.js 24. In `deployment.deliveryProtection` expect `destroyBlocked: true` and `retained: "source/web/notify"`. The operator can inspect the risk, the planner cannot see the counts, and the same waiting request completes after the upgrade. The rejected Mobile ticket remains rejected. A new approved commit produces a separate ticket and notice. Add `--compare-python` to repeat the offline comparison.
+
+Run `node --test tests/delivery-impact.test.js tests/delivery-queue.test.js tests/mcp-recovery.test.js tests/project-destinations.test.js`. Check late arrivals, replacement with identical counts, changes to a different route, 120 outstanding requests, a legacy queue, delayed confirmation and operator permissions. The [two-team qualification](../qualification/project-destinations.mjs) tests two stale teardown reviews after approval, once for a repository and once for a room. Repeat with disposable Gitea and Synapse using `python3 qualification/projects.py` on Linux with Docker. Expect `staleTeardownsBlocked: 2` and the same two completed pairs after restart and teardown.
+
+From a source installation with Chromium run `npm run test:ui`. The [Studio trial](../tests/browser-delivery-impact.js) checks an advisory, a protected deployment, a limited planner, a narrow operator view, rejection and a fresh approval. See [the operating procedure](deliveries.md#review-a-workflow-change). These are controlled trials. The standalone audit below still covers one revision with completed pairs.
+
 ## Portfolio Audit 1.0.0 with runtime 1.15.0
 
 From a checkout with Node.js 24 and dependencies installed, run `node --test tests/portfolio-*.test.js tests/project-destinations.test.js`. The two-project fixture checks a refused deployment attempt, failure and retry after a CI change, a changed room, live-writer exclusion, a changed adapter, stopped capture, restart, teardown, mismatched digests and six independent GET requests with synthetic credentials. The other tests cover the original proposal, roles, audit ordering, changed workflows, signatures, more than twenty retained receipts and mismatched or unavailable remote records.

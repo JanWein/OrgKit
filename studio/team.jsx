@@ -16,6 +16,7 @@ import {
   Activity,
   Fingerprint,
   SquareFunction,
+  AlertTriangle,
 } from 'lucide-react'
 import { api, connectAccount, selectProject } from './model'
 import { Button } from './canvas'
@@ -253,6 +254,88 @@ const deliveryStates = {
   failed: 'Failed',
   done: 'Completed',
   rejected: 'Rejected',
+}
+
+// A protected project can have deliveries outside this operator's scope.
+// Only the Hub can determine that a deployment is allowed.
+export function deliveryBlocked(plan) {
+  return plan?.protectDeliveries === true && plan.deliveryImpact?.length > 0
+}
+
+export function DeliveryImpact({ plan, proposal, refresh, busy }) {
+  const { deliveryImpact: routes = [], protectDeliveries } = plan
+  if (!routes.length && !protectDeliveries) return null
+  const blocked = deliveryBlocked(plan)
+  return (
+    <section
+      className={'delivery-impact' + (routes.length ? ' warning' : '')}
+      aria-label="Delivery impact"
+    >
+      <h4>
+        {routes.length ? <AlertTriangle /> : <ShieldCheck />}
+        Delivery impact
+      </h4>
+      {protectDeliveries && (
+        <p>
+          <strong>Delivery protection is on.</strong> The Hub checks all affected deliveries before
+          deployment, including those outside your access.
+        </p>
+      )}
+      {blocked && (
+        <p>
+          <strong>Deployment blocked</strong> ·{' '}
+          {proposal
+            ? 'This proposal shows the queue at submission. Resolve any remaining deliveries and submit a new proposal.'
+            : 'Resolve the affected deliveries, then review a fresh plan.'}
+        </p>
+      )}
+      {routes.length > 0 && (
+        <>
+          <p>
+            Only outstanding deliveries you can access are shown. Completed and rejected deliveries are
+            excluded. Older installations may include requests with an unknown original route.
+          </p>
+          {routes.map(({ name, target, destination, change, counts, attempted }) => (
+            <div key={name + ':' + target} className="impact-route">
+              <div>
+                <strong>{name}</strong> ·{' '}
+                <span>{change === 'removed' ? 'Route removed' : 'Route changed'}</span>
+              </div>
+              <div>Target · {target}</div>
+              {destination && <div>Destination · {destination}</div>}
+              <ul>
+                {['waiting', 'pending', 'running', 'checking', 'failed'].map(
+                  (state) =>
+                    counts[state] > 0 && (
+                      <li key={state}>
+                        {deliveryStates[state]} · {counts[state]}
+                      </li>
+                    ),
+                )}
+                <li>Attempted · {attempted}</li>
+              </ul>
+            </div>
+          ))}
+          <p>
+            {!blocked && 'Applying this plan makes these deliveries obsolete. '}
+            Attempted deliveries may already have taken effect. OrgKit cannot cancel remote work.
+          </p>
+        </>
+      )}
+      {proposal && !blocked && (
+        <p>
+          This proposal shows the queue at submission. If affected deliveries change, submit a new
+          proposal.
+        </p>
+      )}
+      {refresh && (
+        <button className="secondary" disabled={busy} onClick={() => refresh()}>
+          <RefreshCw />
+          Refresh plan
+        </button>
+      )}
+    </section>
+  )
 }
 
 function Delivery({ job, busy, decide, canStop }) {
@@ -497,6 +580,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 )}
                 <BlueprintDigest sha256={detail.blueprintSha256} />
                 <RecoveryReview plan={detail} />
+                <DeliveryImpact plan={detail} proposal={tab === 'proposals'} />
                 {recovering && needsProposal && (
                   <p>
                     Submit the recovery for operator approval. This will leave the deployment paused.
@@ -550,6 +634,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     className="primary"
                     disabled={
                       busy ||
+                      deliveryBlocked(detail) ||
                       (removes && !can('prune')) ||
                       (data.dualControl && detail.actor === data.actor)
                     }

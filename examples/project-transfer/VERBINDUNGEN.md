@@ -56,6 +56,8 @@ Starte für diese Prüfung einen eigenen Lauf ohne Browser.
 node qualification/portable/design.mjs . --separate
 ```
 
+Ab OrgKit 1.16 lässt der automatische Test die Web-Nachricht bis nach dem Update offen. Der [Projektschutz](../../docs/auftraege.md) verhindert zunächst den Abbau. Die Nachricht behält ihre ID, während Support hinzukommt.
+
 Der Test benennt kurz die Datei `.git/HEAD` im eigens erzeugten Mobile-Repository um. Nur `source/mobile/repo` fällt aus. Nach der Wiederherstellung erzeugt der Test einen neuen Mobile-Commit. Solange nur der alte Prüfbericht vorliegt, bleibt die neue Revision `unverified`. Erst ein passender Bericht löst eine neue Freigabeanfrage aus. Die ursprüngliche Ablehnung bleibt erhalten.
 
 Bei Erfolg enthält `deployment` drei Repositories, vier Commits, sechs Freigaben, eine Ablehnung, drei Tickets und drei Nachrichten. Nach der Wiederherstellung sind alle zwölf Ressourcen gesund. Anschließend räumt der Test sie ab.

@@ -359,11 +359,16 @@ export async function bridge(api, project) {
         'Validate and expand a blueprint. This does not deploy it.',
         object({ root: { type: 'object' }, inputs: { type: 'object' } }, ['root']),
         async ({ root, inputs }) => {
-          // Keep the Hub's operator-only interruption context out of existing plans.
-          const { review, recovery, resuming, originalTransfers, ...plan } = await api('plan', {
-            root,
-            inputs,
-          })
+          // Strip operator-only review, recovery and delivery context before either MCP representation.
+          const {
+            review,
+            recovery,
+            resuming,
+            originalTransfers,
+            deliveryImpact,
+            protectDeliveries,
+            ...plan
+          } = await api('plan', { root, inputs })
           return plan
         },
       )

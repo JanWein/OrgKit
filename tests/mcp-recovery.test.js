@@ -33,6 +33,48 @@ async function expectSummary(client, expected) {
   assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(expected) }])
 }
 
+test('MCP omits delivery impact and project protection from both plan representations', async () => {
+  const token = randomBytes(32).toString('hex')
+  const grants = { sales: { permissions: ['plan', 'deliveries', 'history'] } }
+  const visible = { steps: [{ id: 'desk/team' }], changes: [{ operation: 'update', id: 'desk/team' }] }
+  const report = {
+    ...visible,
+    review: token,
+    protectDeliveries: true,
+    deliveryImpact: [
+      {
+        name: 'desk/notify',
+        target: 'desk/team.channel.post',
+        destination: 'https://receiver.example.org/team/',
+        change: 'removed',
+        counts: { pending: 3 },
+        attempted: 1,
+      },
+    ],
+  }
+  const server = createServer((req, res) => {
+    if (req.url === '/v1/projects') return res.end(JSON.stringify({ grants }))
+    if (req.method === 'POST' && req.url === '/v1/projects/sales/plan')
+      return res.end(JSON.stringify(report))
+    res.writeHead(404).end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  let reader
+  try {
+    reader = await connect('http://127.0.0.1:' + server.address().port, token)
+    for (const enabled of [true, false]) {
+      report.protectDeliveries = enabled
+      const result = await reader.callTool({ name: 'orgkit_plan', arguments: { root: {} } })
+      assert.deepEqual(result.structuredContent, visible)
+      assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(visible) }])
+    }
+  } finally {
+    await reader?.close()
+    await new Promise((done) => server.close(done))
+  }
+})
+
 test('MCP exposes a failed deployment only to history readers even when action discovery fails', async (t) => {
   const base = await scratch(t)
   const team = await launch(base)

@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { ensure, parse, digest, MAX_BYTES } from './io.js'
 import { PendingDelivery } from './delivery.js'
 
@@ -21,6 +21,7 @@ function schema(db) {
      id TEXT PRIMARY KEY, created TEXT, name TEXT, signature TEXT, event TEXT, target TEXT, input TEXT,
      status TEXT, attempts INTEGER, due INTEGER, error TEXT, approver TEXT);
    CREATE INDEX IF NOT EXISTS jobs_status_due ON jobs(status,due);
+   CREATE INDEX IF NOT EXISTS jobs_unfinished ON jobs(signature) WHERE status NOT IN ('done','rejected');
    CREATE TABLE IF NOT EXISTS workflow_routes(name TEXT PRIMARY KEY, binding TEXT NOT NULL, epoch TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS delivery_checks(
      id TEXT PRIMARY KEY, approval TEXT, checks INTEGER DEFAULT 0,
@@ -40,46 +41,95 @@ function storedRoutes(db) {
 
 // The Hub can stop on either side of route activation. Jobs under the stored
 // epochs can therefore belong to the last revision or the interrupted plan.
-export function checkTransferRoutes(dir, rules, bindings, pendingRules) {
+export function reviewDeliveries(dir, rules, bindings, pendingRules, block) {
+  const empty = { impact: [] }
   const legacyPause = pendingRules === null
-  if (!legacyPause && !rules.length && !pendingRules?.length) return
+  if (!legacyPause && !rules.length && !pendingRules?.length) return empty
   const file = resolve(dir, 'events.sqlite')
-  if (!statSync(file, { throwIfNoEntry: false })) return
-  const db = new DatabaseSync(file)
+  if (!statSync(file, { throwIfNoEntry: false })) return empty
+  const db = new DatabaseSync(file, { readOnly: true })
   try {
-    schema(db)
-    const existing = storedRoutes(db)
-    const retiring = new Set()
+    // Planning must not create or migrate a queue, including on an older Hub.
+    db.exec('PRAGMA busy_timeout=5000; BEGIN')
+    const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?")
+    if (!table.get('jobs')) return empty
+    const existing = table.get('workflow_routes') ? storedRoutes(db) : new Map()
+    const retiring = new Map()
     if (legacyPause) {
       // Older Hubs saved no interrupted design. We can compare concrete bindings,
       // but cannot reconstruct which job signatures belong to this attempt.
-      for (const [name, route] of existing) if (route.binding !== bindings.get(name)) retiring.add(name)
+      for (const [name, route] of existing)
+        if (route.binding !== bindings.get(name)) retiring.set(name, undefined)
     } else {
       for (const rule of [...rules, ...(pendingRules ?? [])]) {
         const route = existing.get(rule.name)
-        if (route && route.binding !== bindings.get(rule.name)) retiring.add(epochSignature(rule, route))
+        if (route && route.binding !== bindings.get(rule.name))
+          retiring.set(epochSignature(rule, route), rule)
         // An upgraded project may still have pre-epoch jobs awaiting reconciliation.
-        if (!existing.size) retiring.add(digest(rule))
+        if (!existing.size) retiring.set(digest(rule), undefined)
       }
     }
     // With neither a saved intent nor route epochs, any unfinished job may be affected.
     const unbound = legacyPause && !existing.size
-    if (!unbound && !retiring.size) return
+    if (!unbound && !retiring.size) return empty
     const column = legacyPause ? 'name' : 'signature'
-    const unresolved = db
-      .prepare(
-        `SELECT 1 FROM jobs WHERE status NOT IN ('done','rejected')
-         AND (? OR ${column} IN (SELECT value FROM json_each(?))) LIMIT 1`,
-      )
-      .get(unbound ? 1 : 0, JSON.stringify([...retiring]))
-    ensure(
-      !unresolved,
-      'Resolve or reject outstanding deliveries on changing workflow routes before ' +
-        (pendingRules === undefined ? 'transfer' : 'recovery'),
+    const filter = unbound ? '' : `AND j.${column} IN (SELECT value FROM json_each(?))`
+    const checks = table.get('delivery_checks')
+    // Merely opening a legacy queue creates the empty checks table. Keep
+    // absent rows identical on either side of that schema initialization.
+    const fields = checks
+      ? 'c.approval,c.checks,c.baseline,c.started'
+      : 'NULL AS approval,NULL AS checks,NULL AS baseline,NULL AS started'
+    const rows = db.prepare(
+      `SELECT j.*, ${fields}
+       FROM jobs j ${checks ? 'LEFT JOIN delivery_checks c ON c.id=j.id' : ''}
+       WHERE j.status NOT IN ('done','rejected') ${filter}
+       ORDER BY j.signature,j.rowid`,
     )
+    // Bind the exact unfinished work, including approvals and retry state, to
+    // the private review. Keep only per-route totals in memory for readers.
+    const hash = createHash('sha256')
+    const groups = new Map()
+    for (const job of rows.iterate(...(unbound ? [] : [JSON.stringify([...retiring.keys()])]))) {
+      ensure(
+        !block,
+        'Resolve or reject outstanding deliveries on changing workflow routes before ' + block,
+      )
+      const { name, target, status, attempts } = job
+      hash.update(JSON.stringify(job)).update('\n')
+      const key = JSON.stringify([name, target])
+      if (!groups.has(key)) {
+        const rule = retiring.get(job.signature)
+        const destination = rule?.invoke === target ? rule.endpoints[1].destination : undefined
+        groups.set(key, {
+          name,
+          target,
+          destination,
+          change: bindings.has(name) ? 'changed' : 'removed',
+          counts: {},
+          attempted: 0,
+        })
+      }
+      const group = groups.get(key)
+      ensure(states.includes(status), 'Unknown delivery state')
+      group.counts[status] = (group.counts[status] || 0) + 1
+      if (attempts > 0) group.attempted++
+    }
+    if (!groups.size) return empty
+    return { impact: [...groups.values()], fingerprint: hash.digest('hex') }
   } finally {
     db.close()
   }
+}
+
+export function checkTransferRoutes(dir, rules, bindings, pendingRules) {
+  reviewDeliveries(
+    dir,
+    rules,
+    bindings,
+    pendingRules,
+    pendingRules === undefined ? 'transfer' : 'recovery',
+  )
 }
 
 // Issue a new epoch when a route disappears or its concrete bindings change.
