@@ -1,0 +1,45 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "workspace/engineering",
+  "title": "Engineering",
+  "version": "1.0.0",
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "engineering"
+      }
+    },
+    "desk": {
+      "use": "acme/desk@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "desk.queue",
+    "channel": "desk.channel"
+  },
+  "workflows": {
+    "review": {
+      "on": "repo.head.changed",
+      "invoke": "desk.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify": {
+      "on": "desk.queue.created",
+      "invoke": "desk.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  }
+}

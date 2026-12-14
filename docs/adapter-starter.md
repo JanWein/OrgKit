@@ -68,6 +68,12 @@ Use separate immutable names for the Component and Adapter. From the project roo
 
 The consumer checks the [installation preview](preview.md#review-a-bundle) against `componentDigest`, `entry` and `files` and verifies the installed inventory. Review source, provenance and executable dependencies before granting access. **Node and Python execute as the host account.** Signatures and routing checks do not isolate native code. Run trusted tests with synthetic data and separate privileges. Grant each action and secret explicitly. Exercise the [behavior suite](behavior.md) where applicable and verify lifecycle, retries and recovery against the actual integration.
 
+## Check the behavior of your own project
+
+[Adapter Checks](../examples/adapter-checks/README.md) works outside the core repository. From its extracted directory run `node checks.mjs plan PROJECT queue.json --policy POLICY` with your own paths for a ticket queue starter and approved catalog. The [example suite](../examples/adapter-checks/queue.json) pins the example publishers. For another contract, provide your own reviewed pins, synthetic inputs and expected responses. Read all steps and code before approving execution.
+
+After publication, a recipient can add `--adapter publisher/driver@1.0.0` to the tool's `verify` command and compare the reported component, release, signers and inventory with a fresh installation preview. This also checks which file the registry names as the entry point. Reject any mismatch. Each operator still makes a separate installation and permissions decision.
+
 ## Run the complete example
 
 With Git, Node.js 24 and Python 3.12 available as `python`, run `node qualification/portable/adapter.mjs .` inside the runtime or prepared checkout. The [exercise](../qualification/portable/adapter.mjs) creates a disposable publisher, inserts the supplied SQLite handlers, commits the reviewed project, signs a reusable desk blueprint and installs it under a separate consumer policy. Each Git commit requires a ticket decision and a separate team notice decision. It also checks denied access and a modified installed handler. All keys and test roles are local fixtures. It uses its own files and never reads your edited project.

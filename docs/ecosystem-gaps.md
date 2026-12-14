@@ -172,9 +172,16 @@ An approved request could wait long enough for a new commit or a failed build. T
 
 The first attempt to share implementation code with the existing project adapter changed the file digest expected by the signed transfer fixture. A portable installation caught the mismatch. The portfolio now installs its own writer using the Node SDK and the monitor's status validator. The [compatibility check](../tests/project-portfolio-release.test.js) retains the original adapter hash. No earlier signature, authority or trust decision changes.
 
+## Iteration 25 · Check a ticket adapter before accepting a published release
+
+The starter could detect a changed handler but could not tell whether it reopened a ticket on retry. The capability exercise covers reads and events. [Adapter Checks](../examples/adapter-checks/README.md) adds an optional suite for a generated project with synthetic dependencies, writes, refusals and operation replays. A standalone tool keeps the existing capability profile and runtime unchanged. The included Node.js and Python implementations gave 27 accepted results and five expected refusals each. Reversing the sort order in an otherwise valid handler failed at `tickets-newest-first`.
+
+Two signed test releases produced identical file lists in the install preview while selecting different entry points. A recipient can now check the selected signed bytes, runner and entry point against a reviewed project before granting access. The [acceptance procedure](acceptance.md#adapter-checks-100-with-runtime-1130) follows the selected release into a nested Git project. The Python verifier accepts a locally supplied plan. It cannot establish the catalog state or origin of the test run. Signing and verification remain separate from deployment authority.
+
 ## Next evidence after runtime 1.13
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
+   Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.
 2. Verify key changes, revocation distribution, workload identities and isolation across independent administrative domains. Measure notice delivery including actual human response and verify the external recovery record under a separate administrator. Seek independent security review before using untrusted native code.
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and mismatched restore points across hosts. Check provider receipts against the retained source and audit trail before allowing a retry. Validate any migration under each operator's policy.
 4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.

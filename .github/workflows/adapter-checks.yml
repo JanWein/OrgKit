@@ -1,0 +1,248 @@
+name: Adapter checks
+on:
+  push:
+    branches: ['**']
+    tags: ['adapter-checks-v*']
+    paths:
+      - 'examples/adapter-checks/**'
+      - 'scripts/adapter_checks.py'
+      - 'scripts/test_adapter_checks.py'
+      - 'scripts/portfolio.py'
+      - 'scripts/portable.py'
+      - '.github/workflows/adapter-checks.yml'
+      - 'LICENSE'
+  pull_request:
+    paths:
+      - 'examples/adapter-checks/**'
+      - 'scripts/adapter_checks.py'
+      - 'scripts/test_adapter_checks.py'
+      - 'scripts/portfolio.py'
+      - 'scripts/portable.py'
+      - '.github/workflows/adapter-checks.yml'
+      - 'LICENSE'
+
+concurrency:
+  group: adapter-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build adapter checks twice against the published runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python -B scripts/test_adapter_checks.py
+          curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.13.0/orgkit-runtime-1.13.0.zip -o runtime.zip
+          python -B scripts/adapter_checks.py runtime.zip bundle
+          python -B scripts/adapter_checks.py runtime.zip "$RUNNER_TEMP/rebuild"
+          cmp bundle/orgkit-adapter-checks-1.0.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.0.0.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adapter-checks-1
+          path: bundle/orgkit-adapter-checks-1.0.0.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  exercise:
+    name: Execute the reviewed synthetic cases natively and in Docker
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      node: ${{ steps.native.outputs.node }}
+      python: ${{ steps.native.outputs.python }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-checks-1
+      - id: native
+        name: Approve the Node and Python plans and export only their reports
+        run: |
+          unzip -q orgkit-adapter-checks-1.0.0.zip -d "$RUNNER_TEMP/run here"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.0.0"
+          sha256sum --quiet --check SHA256SUMS.txt
+          node demo.mjs sample > demo.json
+          jq -e '.executed == false and .providerGrantsAdded == 0' demo.json
+          mkdir "$RUNNER_TEMP/reports"
+          for lang in node python; do
+            node checks.mjs plan "sample/$lang" queue.json --policy sample/catalog/policy.json --out "$lang-plan.json"
+            approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' "$lang-plan.json")
+            jq -e --arg lang "$lang" --arg digest "$approval" '.[$lang].approval == $digest' demo.json
+            node checks.mjs run "sample/$lang" queue.json --policy sample/catalog/policy.json \
+              --approve "$approval" --state "$lang-state" --out "$RUNNER_TEMP/reports/$lang-report.json"
+            jq -e --arg lang "$lang" '.predicate | .language == $lang and .environment == "native" and (.completed | type == "string")' "$RUNNER_TEMP/reports/$lang-report.json"
+            echo "$lang=$approval" >> "$GITHUB_OUTPUT"
+          done
+      - name: Require a distinct approval for the network-disabled Node container
+        env:
+          IMAGE: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+        run: |
+          docker pull "$IMAGE"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.0.0"
+          node checks.mjs plan sample/node queue.json --policy sample/catalog/policy.json --container "$IMAGE" --out docker-plan.json
+          approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' docker-plan.json)
+          test "$approval" != "$(jq -er .node.approval demo.json)"
+          node checks.mjs run sample/node queue.json --policy sample/catalog/policy.json --container "$IMAGE" \
+            --approve "$approval" --state docker-state --out docker-report.json
+          jq -e --arg image "$IMAGE" '.predicate | .environment == $image and (.completed | type == "string")' docker-report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adapter-native-reports
+          path: |
+            ${{ runner.temp }}/reports/node-report.json
+            ${{ runner.temp }}/reports/python-report.json
+          retention-days: 1
+          if-no-files-found: error
+
+  review:
+    name: Rebuild plans and endorse both reports on a separate runner
+    needs: exercise
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      fingerprint: ${{ steps.endorse.outputs.fingerprint }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-checks-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-native-reports
+          path: ${{ runner.temp }}/incoming
+      - id: endorse
+        env:
+          NODE_APPROVAL: ${{ needs.exercise.outputs.node }}
+          PYTHON_APPROVAL: ${{ needs.exercise.outputs.python }}
+        run: |
+          umask 077
+          unzip -q orgkit-adapter-checks-1.0.0.zip -d "$RUNNER_TEMP/reviewer kit"
+          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.0.0"
+          sha256sum --quiet --check SHA256SUMS.txt
+          node demo.mjs local > local.json
+          jq -e --arg n "$NODE_APPROVAL" --arg p "$PYTHON_APPROVAL" \
+            '.executed == false and .providerGrantsAdded == 0 and .node.approval == $n and .python.approval == $p' local.json
+          mkdir "$RUNNER_TEMP/proofs"
+          cli=orgkit-runtime-1.13.0/bin/orgkit.js
+          key="$RUNNER_TEMP/private/reviewer"
+          node "$cli" keygen "$key" > /dev/null
+          for lang in node python; do
+            approval=$(jq -er --arg lang "$lang" '.[$lang].approval | select(test("^[a-f0-9]{64}$"))' local.json)
+            node checks.mjs endorse "local/$lang" queue.json --policy local/catalog/policy.json \
+              --approve "$approval" --report "$RUNNER_TEMP/incoming/$lang-report.json" \
+              --key "$key.key" --out "$RUNNER_TEMP/proofs/$lang-proof.json"
+          done
+          cp "$key.pub" "$RUNNER_TEMP/proofs/reviewer.pub"
+          fingerprint=$(node "$cli" fingerprint "$key.pub" | jq -er '.fingerprint | select(test("^[a-f0-9]{64}$"))')
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adapter-proofs
+          path: |
+            ${{ runner.temp }}/proofs/node-proof.json
+            ${{ runner.temp }}/proofs/python-proof.json
+            ${{ runner.temp }}/proofs/reviewer.pub
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: Verify the two proofs with Node and Python on ${{ matrix.os }}
+    needs: review
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-checks-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-proofs
+          path: ${{ runner.temp }}/proofs
+      - shell: pwsh
+        env:
+          EXPECTED_FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
+        run: |
+          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.0.0.zip'
+          $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'check proofs here')
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
+          Set-Location -LiteralPath (Join-Path $base $zip.BaseName)
+          python -m pip install --only-binary=:all: -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $proofs = Join-Path $env:RUNNER_TEMP 'proofs'
+          $key = Join-Path $proofs 'reviewer.pub'
+          $identity = node orgkit-runtime-1.13.0/bin/orgkit.js fingerprint $key | ConvertFrom-Json
+          if ($LASTEXITCODE -or $env:EXPECTED_FINGERPRINT -cnotmatch '^[a-f0-9]{64}$' -or $identity.fingerprint -cne $env:EXPECTED_FINGERPRINT) {
+            throw 'Unexpected reviewer fingerprint'
+          }
+          $local = node demo.mjs consumer | ConvertFrom-Json
+          if ($LASTEXITCODE -or $local.executed -ne $false -or $local.providerGrantsAdded -ne 0) { throw 'Unexpected local demo' }
+          foreach ($lang in 'node', 'python') {
+            $plan = "$lang-plan.json"
+            $proof = Join-Path $proofs "$lang-proof.json"
+            node checks.mjs plan "consumer/$lang" queue.json --policy consumer/catalog/policy.json --out $plan
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $approval = (Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).approval
+            if ($approval -cne $local.$lang.approval) { throw 'Local plan changed' }
+            $js = node checks.mjs verify "consumer/$lang" queue.json --policy consumer/catalog/policy.json --evidence $proof --public-key $key | ConvertFrom-Json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $py = python -B verify.py $plan $proof $key | ConvertFrom-Json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            foreach ($result in $js, $py) {
+              if ($result.verified -ne $true -or $result.verifier -cne $env:EXPECTED_FINGERPRINT -or $result.approval -cne $approval) {
+                throw "Proof mismatch for $lang"
+              }
+            }
+            Write-Output "Verified $lang evidence against the local plan with Node and Python"
+          }
+          python -B -m unittest test_verify
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test *.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  provenance:
+    name: Attest the tested adapter checks ZIP
+    if: github.ref == 'refs/tags/adapter-checks-v1.0.0' && github.event_name == 'push'
+    needs: [package, exercise, review, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: write # Publish the tested adapter checks ZIP digest
+      id-token: write # Sign with the short-lived workflow identity
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-checks-1
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: orgkit-adapter-checks-1.0.0.zip
+          create-storage-record: false

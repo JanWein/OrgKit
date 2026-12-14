@@ -1,0 +1,32 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "acme/desk",
+  "title": "Review desk",
+  "version": "1.0.0",
+  "requires": {
+    "head": "forge/revision@1.0.0"
+  },
+  "nodes": {
+    "tracker": {
+      "use": "acme/tickets@1.0.0",
+      "bindings": {
+        "head": "$parent.head"
+      }
+    },
+    "team": {
+      "use": "forge/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "queue": "tracker.queue",
+    "channel": "team.channel"
+  }
+}

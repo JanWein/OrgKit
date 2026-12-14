@@ -66,6 +66,8 @@ Run `node qualification/portable/recovery.mjs . --studio` with the same prerequi
 
 In the received project, open the verified sources list and inspect `forge/tickets@1.0.0`. Choose **Create adapter**, enter `partner/tickets`, select **Python** and download the ZIP. [Review the files](docs/adapter-starter.md) and try the [German SQLite walkthrough](examples/adapter-author/README.md). To run a separate automated trial of the supplied implementation with Git and Python 3.12, use `node qualification/portable/adapter.mjs .`. This creates local test repositories, signs the component and desk blueprint, runs the approval workflow and tears it down.
 
+To test an edited project before publishing, get the separate [Adapter Checks ZIP](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0). From its extracted directory, run `node demo.mjs NEW` to generate two local starters and their plans. Read the [testing guide](examples/adapter-checks/README.md) or [deutsche Anleitung](examples/adapter-checks/ANLEITUNG.md) before approving execution. Native tests run with your account's permissions. For your own project use your own trusted catalog and a suite matching the reviewed ports.
+
 ## Create a standalone contribution
 
 Start in an empty private folder beside the extracted runtime. Run these commands on either system.

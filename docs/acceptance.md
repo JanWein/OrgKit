@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Adapter Checks 1.0.0 with runtime 1.13.0
+
+From the [separate ZIP](../examples/adapter-checks/README.md) with Node.js 24, Git, Python 3.12 and the listed Python dependency, run `node --test *.test.mjs` and `python -B -m unittest test_verify`. The integration test executes reviewed examples natively and needs loopback. The [ticket suite](../examples/adapter-checks/queue.json) has 27 successful responses and five expected refusals per implementation. The [CLI test](../examples/adapter-checks/checks.test.mjs) also checks a stale approval, incorrect ordering, a plausible wrong count, a second signed entry point with identical files, a withdrawal and the [Git workflow](../examples/adapter-checks/workflow.mjs) with the accepted release.
+
+The [workflow](../.github/workflows/adapter-checks.yml) compares two builds, runs synthetic Node.js and Python cases, exercises a separate Docker plan for Node.js and transfers only native reports to a signing job. Ubuntu and Windows consumers regenerate plans and compare both verifiers with the job's reviewer fingerprint. The infrastructure and role keys are under common administration. This measures compatibility within the controlled examples. Independent reviewers must establish the origin of a report before signing it.
+
 ## Runtime 1.13.0
 
 Run `node --test tests/project-destinations.test.js tests/project-portfolio-release.test.js` with Node.js 24. [Handoff](../tests/project-portfolio-release.test.js) checks a fresh recipient with different credentials and URLs, refusal of a signed change to an approval rule and a twelve-project design with 48 resources and 24 workflows. [Local HTTP doubles](../tests/project-destinations.test.js) exercise two projects. A changed Matrix destination must stop a reviewed delivery. Restoring the original destination and retrying requires another decision. [Browser coverage](../tests/browser-destinations.js) checks how reviewers see those bindings. The [interoperability vectors](../examples/interop/test_connections.py) include the previous pin format.

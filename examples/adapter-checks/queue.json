@@ -1,0 +1,675 @@
+{
+  "apiVersion": "orgkit/adapter-checks-v1",
+  "requires": {
+    "head": {
+      "ref": "forge/revision@1.0.0",
+      "sha256": "ced6b1a5561ec86f9df462a4f6ccf645df01a4abb72c7aaa3a30b20e3d0b5ecc",
+      "signer": "13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b"
+    }
+  },
+  "provides": {
+    "queue": {
+      "ref": "forge/queue@1.0.0",
+      "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+      "signer": "13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b"
+    }
+  },
+  "cases": [
+    {
+      "id": "revision-and-delivery-replay",
+      "steps": [
+        {
+          "id": "observe-first-commit",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000001",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "ready",
+          "request": {
+            "op": "status"
+          },
+          "expect": {
+            "healthy": true
+          }
+        },
+        {
+          "id": "reject-missing-delivery",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "reject": true
+        },
+        {
+          "id": "reject-unobserved-commit",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "delivery": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "reject": true
+        },
+        {
+          "id": "reject-different-project",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "other",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "reject": true
+        },
+        {
+          "id": "no-tickets-after-rejections",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": []
+          }
+        },
+        {
+          "id": "open-first-ticket",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1
+            }
+          }
+        },
+        {
+          "id": "retry-with-reordered-fields",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "project": "team-01"
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1
+            }
+          }
+        },
+        {
+          "id": "observe-next-commit-and-emit-first",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000002",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 1
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 1,
+                  "text": "team-01 · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "reject-changed-input-on-known-delivery",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "reject": true
+        },
+        {
+          "id": "open-second-ticket",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "delivery": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "number": 2
+            }
+          }
+        },
+        {
+          "id": "replay-first-event-while-second-is-pending",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000002",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 1
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 1,
+                  "text": "team-01 · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "accept-previously-observed-commit",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 3
+            }
+          }
+        },
+        {
+          "id": "tickets-newest-first",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": 3
+              },
+              {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "number": 2
+              },
+              {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "emit-only-pending-events-oldest-first",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000003",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 3
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "number": 2,
+                  "text": "team-01 · Review ticket #2 opened for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb."
+                }
+              },
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 3,
+                  "text": "team-01 · Review ticket #3 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "retry-first-delivery-after-later-tickets",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1
+            }
+          }
+        },
+        {
+          "id": "replay-old-operation-after-later-apply",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000002",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 1
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 1,
+                  "text": "team-01 · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "no-duplicate-events-after-retries",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000004",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 3
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "healthy-after-replays",
+          "request": {
+            "op": "status"
+          },
+          "expect": {
+            "healthy": true
+          }
+        },
+        {
+          "id": "disconnect",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        },
+        {
+          "id": "repeat-disconnect",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
+      "id": "isolated-ticket-store",
+      "steps": [
+        {
+          "id": "observe-in-fresh-store",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000001",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "fresh-store-is-empty",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": []
+          }
+        },
+        {
+          "id": "reject-commit-only-seen-in-other-store",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "delivery": "5555555555555555555555555555555555555555555555555555555555555555"
+          },
+          "reject": true
+        },
+        {
+          "id": "reuse-delivery-from-other-store",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1
+            }
+          }
+        },
+        {
+          "id": "new-delivery-for-same-commit",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "open",
+            "input": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "delivery": "6666666666666666666666666666666666666666666666666666666666666666"
+          },
+          "expect": {
+            "output": {
+              "project": "team-01",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 2
+            }
+          }
+        },
+        {
+          "id": "distinct-tickets-for-same-commit",
+          "request": {
+            "op": "invoke",
+            "port": "queue",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": 2
+              },
+              {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "number": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "emit-both-tickets",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000005",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 2
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 1,
+                  "text": "team-01 · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              },
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 2,
+                  "text": "team-01 · Review ticket #2 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "repeat-complete-event-batch",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000005",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 2
+              }
+            },
+            "events": [
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 1,
+                  "text": "team-01 · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              },
+              {
+                "port": "queue",
+                "event": "created",
+                "data": {
+                  "project": "team-01",
+                  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "number": 2,
+                  "text": "team-01 · Review ticket #2 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "no-pending-events",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000006",
+            "inputs": {},
+            "dependencies": {
+              "head": {
+                "project": "team-01",
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "queue": {
+                "opened": 2
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "disconnect-fresh-store",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        },
+        {
+          "id": "repeat-fresh-disconnect",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ]
+}
