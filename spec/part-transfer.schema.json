@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "apiVersion": {
+      "type": "string",
+      "const": "orgkit/part-transfer-v1"
+    },
+    "root": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
+    "contracts": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+          }
+        },
+        "required": [
+          "port",
+          "ref"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "records": {
+      "minItems": 1,
+      "maxItems": 512,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}$"
+              },
+              "version": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "signature": {
+                "type": "string",
+                "minLength": 88,
+                "maxLength": 88
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "sha256",
+              "signature"
+            ],
+            "additionalProperties": false
+          },
+          "bytes": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1398104
+          }
+        },
+        "required": [
+          "entry",
+          "bytes"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "apiVersion",
+    "root",
+    "contracts",
+    "records"
+  ],
+  "additionalProperties": false
+}

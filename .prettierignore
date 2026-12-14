@@ -1,6 +1,7 @@
 node_modules
 examples/public-catalog/sample
 examples/project-directory/sample
+examples/project-directory/parts
 examples/project-transfer/sample
 dist
 .orgkit
@@ -23,5 +24,6 @@ spec/release-statement.schema.json
 spec/mapping.schema.json
 spec/dependencies.schema.json
 spec/transfer.schema.json
+spec/part-transfer.schema.json
 spec/revocation.schema.json
 spec/revocations.schema.json

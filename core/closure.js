@@ -226,6 +226,35 @@ export function partGraph(catalog, root) {
   return { ...result, selections, parentPorts }
 }
 
+// Compare every occurrence, including nested copies, against the contracts the
+// recipient reviewed. A compatible range alone cannot change that decision.
+export function designBoundPart(catalog, parent, part, ports) {
+  const root = validateManifest(parent)
+  ensure(root.kind === 'Blueprint', 'Expected a parent blueprint')
+  const bindings = []
+  function observe(id, ref, links) {
+    if (!id || ref !== part) return
+    for (const [port, expected] of Object.entries(ports)) {
+      const bound = links[port]
+      ensure(bound?.contract === expected.ref, 'Parent contract changed at ' + id + '.' + port)
+      bindings.push({ id, port, source: bound.id + '.' + bound.port, contract: expected.ref })
+    }
+  }
+  const plan = graph(catalog, root, true, { observe })
+  ensure(bindings.length, 'The parent must use the transferred part')
+  ensure(Buffer.byteLength(JSON.stringify(bindings)) <= MAX_BYTES, 'Parent binding report too large')
+  const parameters = plan.parameters.review()
+  const release = pinRelease(catalog, root, plan.selections)
+  return {
+    ...release,
+    bindings,
+    parameters,
+    refs: plan.refs,
+    resources: plan.resources.length,
+    workflows: plan.workflows,
+  }
+}
+
 // Extra comparison fields are internal. In particular, never put digests of
 // literal inputs or workflow filters in the public design or update report.
 export function updateGraph(catalog, root, preferred) {
@@ -294,6 +323,7 @@ function graph(catalog, root, report = false, trace, initialInputs, rootBindings
         bindings[slot] && compatible(expected, bindings[slot].contract),
         ref + ': missing or incompatible binding ' + slot,
       )
+    trace?.observe?.(id, ref, bindings)
     const provides = m.provides || {}
     for (const offer of Object.values(provides))
       ensure(select(offer).kind === 'Capability', offer + ' is not a Capability')
@@ -340,7 +370,7 @@ function graph(catalog, root, report = false, trace, initialInputs, rootBindings
       visited.set(key, null)
       const node = m.nodes[key]
       ensure(!node.transfer, 'Remove one-time transfers before sharing')
-      trace?.requests.set(prefix + key, node.use)
+      trace?.requests?.set(prefix + key, node.use)
       const child = select(node.use)
       const config = checkInputs(m, child, node.inputs, inputs, parameters)
       const links = {}

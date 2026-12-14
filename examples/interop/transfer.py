@@ -38,23 +38,60 @@ def fields(obj, *names):
     return obj.values()
 
 
+def numbers(version):
+    return tuple(map(int, version.split(".")))
+
+
+def accepts(constraint, version):
+    if constraint[0] not in "^~":
+        return constraint == version
+    minimum = numbers(constraint[1:])
+    chosen = numbers(version)
+    keep = 2 if constraint[0] == "~" else 1 if minimum[0] else 2 if minimum[1] else 3
+    return chosen >= minimum and chosen[:keep] == minimum[:keep]
+
+
 def resolve(request, version):
     require(re.fullmatch(f"{NAME}@[~^]?{VERSION}", request) and re.fullmatch(VERSION, version),
             "invalid dependency reference")
     name, constraint = request.split("@")
-    if constraint[0] in "^~":
-        minimum = tuple(map(int, constraint[1:].split(".")))
-        chosen = tuple(map(int, version.split(".")))
-        keep = 2 if constraint[0] == "~" else 1 if minimum[0] else 2 if minimum[1] else 3
-        require(chosen >= minimum and chosen[:keep] == minimum[:keep], "incompatible version")
-    else:
-        require(constraint == version, "wrong exact version")
+    require(accepts(constraint, version), "incompatible version")
     return name + "@" + version
 
 
-def inventory(root, adapters, records):
+def parent_ports(required, contracts, records):
+    require(isinstance(required, dict) and len(contracts) == len(required),
+            "expected one contract per parent port")
+    ports = {}
+    previous = ""
+    for row in contracts:
+        port, ref = fields(row, "port", "ref")
+        require(re.fullmatch(SLUG, port) and port > previous and port in required,
+                "unknown, duplicate or unordered parent port")
+        previous = port
+        request = required[port]
+        item, digest, signer = records[ref]
+        require(item["kind"] == "Capability" and resolve(request, item["version"]) == ref,
+                "wrong parent capability")
+        # A dependency or another port can bring a newer compatible version
+        # into the same offline catalog. Match the recipient's unpinned lookup.
+        name, constraint = request.split("@")
+        candidates = (m["version"] for m, _, _ in records.values()
+                      if m["name"] == name and accepts(constraint, m["version"]))
+        require(max(candidates, key=numbers) == item["version"], "parent contract selection differs")
+        ports[port] = {"request": request, "ref": ref, "sha256": digest, "signer": signer}
+    return ports
+
+
+def inventory(root, adapters, records, contracts=None):
     manifest = records[root][0]
-    require(manifest["kind"] == "Blueprint" and manifest["exports"], "expected an exported blueprint")
+    require(manifest["kind"] == "Blueprint" and isinstance(manifest.get("exports"), dict)
+            and manifest["exports"], "expected an exported blueprint")
+    if contracts is None:
+        require(not manifest.get("requires"), "expected a standalone blueprint")
+        ports = {}
+    else:
+        ports = parent_ports(manifest.get("requires"), contracts, records)
     pins = ordered(manifest["metadata"]["orgkit.dependencies"], ("apiVersion", "selections"))
     selections = pins["selections"]
     require(pins["apiVersion"] == "orgkit/dependencies-v1" and isinstance(selections, dict)
@@ -69,7 +106,9 @@ def inventory(root, adapters, records):
         require(ref != root and item["kind"] != "Adapter" and digest == pin["sha256"]
                 and signer == pin["signer"], "dependency pin mismatch")
         chosen[request] = ref
-    require({root, *adapters, *chosen.values()} == records.keys(), "unexpected release")
+    expected = {root, *adapters, *chosen.values()}
+    expected.update(port["ref"] for port in ports.values())
+    require(expected == records.keys(), "unexpected release")
 
     # Follow the signed node and port requests without loading a provider.
     # Repeated instantiations count toward the same bound as separate nodes.
@@ -96,19 +135,27 @@ def inventory(root, adapters, records):
         return used
 
     visit(root, ())
+    return ports
 
 
-def verify_transfer(path, expected, trust):
+def verify_transfer(path, expected, trust, part=False):
     """Return a report only after the whole transfer and all root selections pass."""
     try:
         raw = bounded(path, 32 * LIMIT)
         require(sha(raw) == expected, "transfer digest mismatch")
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
-        version, root, adapters, items = fields(data, "apiVersion", "root", "adapters", "records")
-        require(version == "orgkit/transfer-v1" and isinstance(items, list)
-                and 1 <= len(items) <= 512, "unsupported transfer or release count")
-        require(isinstance(adapters, list) and len(adapters) <= 32
-                and adapters == sorted(set(adapters)), "invalid adapter list")
+        if part:
+            version, root, contracts, items = fields(data, "apiVersion", "root", "contracts", "records")
+            require(version == "orgkit/part-transfer-v1" and isinstance(contracts, list)
+                    and 1 <= len(contracts) <= 100, "unsupported part transfer or contract count")
+            adapters = []
+        else:
+            version, root, adapters, items = fields(data, "apiVersion", "root", "adapters", "records")
+            require(version == "orgkit/transfer-v1", "unsupported transfer")
+            require(isinstance(adapters, list) and len(adapters) <= 32
+                    and adapters == sorted(set(adapters)), "invalid adapter list")
+            contracts = None
+        require(isinstance(items, list) and 1 <= len(items) <= 512, "invalid release count")
         require(compact(data) + b"\n" == raw, "noncanonical transfer")
         paths = read(trust)[0]
         keys, records = {}, {}
@@ -135,10 +182,13 @@ def verify_transfer(path, expected, trust):
             require(manifest["apiVersion"] == "orgkit/v1" and manifest["kind"] in KINDS
                     and manifest["name"] == name and manifest["version"] == number, "mislabeled release")
             records[ref] = manifest, digest, pin
-        inventory(root, adapters, records)
-        return {"sha256": expected, "root": root, "adapters": adapters, "executed": False,
-                "fingerprints": {ns: pin for ns, (_, pin) in keys.items()},
-                "releases": {ref: row[1] for ref, row in records.items()}}
+        ports = inventory(root, adapters, records, contracts)
+        report = {"sha256": expected, "root": root, "adapters": adapters, "executed": False,
+                  "fingerprints": {ns: pin for ns, (_, pin) in keys.items()},
+                  "releases": {ref: row[1] for ref, row in records.items()}}
+        if part:
+            report["parentPorts"] = ports
+        return report
     except Rejected:
         raise
     except InvalidSignature:
@@ -149,13 +199,14 @@ def verify_transfer(path, expected, trust):
 
 
 if __name__ == "__main__":
-    cli = argparse.ArgumentParser(description=__doc__)
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("--part", action="store_true", help="verify a blueprint part and its parent contracts")
     cli.add_argument("file", type=Path)
     cli.add_argument("sha256")
     cli.add_argument("trust", type=Path)
     args = cli.parse_args()
     try:
-        result = verify_transfer(args.file, args.sha256, args.trust)
+        result = verify_transfer(args.file, args.sha256, args.trust, part=args.part)
     except Rejected as error:
         cli.exit(1, f"Transfer rejected ({error})\n")
     print(json.dumps(result, indent=2))

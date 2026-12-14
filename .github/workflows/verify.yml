@@ -262,6 +262,9 @@ jobs:
       - run: python -B examples/interop/test_verify.py
       - run: python -B examples/interop/test_evidence.py
       - run: python -B examples/interop/test_transfer.py
+      - run: python -B qualification/part-reader.py
+      - name: Bind a transferred team desk and operate the signed project after restart
+        run: node qualification/part-transfer.mjs
       - run: python -B examples/interop/test_connections.py
       - run: python -B examples/interop/test_handoff.py
       - name: Compare the Git portfolio plan and proposal in Python before approval
@@ -418,6 +421,7 @@ jobs:
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME" --split
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME" --operate
           node "$RUNTIME/qualification/portable/transfer.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/part-transfer.mjs"
           node "$RUNTIME/qualification/portable/adapter.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME" --teams
@@ -482,6 +486,8 @@ jobs:
           node "$runtime/qualification/install-blueprint.mjs" "$runtime" --operate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/transfer.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/part-transfer.mjs"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/adapter.mjs" "$runtime"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

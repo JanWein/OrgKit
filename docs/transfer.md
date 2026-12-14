@@ -1,5 +1,7 @@
 # Send one signed blueprint across organizations
 
+If the blueprint requires an input from its parent, follow [the part transfer guide](part-transfer.md) or [die deutsche Anleitung](team-uebergabe.md). A complete project uses the original profile below.
+
 Use a transfer when a recipient needs a project and its dependencies without access to the publisher registries. Use a [mirror](mirrors.md) to carry a publisher's full listing or [share a prepared release](sharing.md) to keep using online registries.
 
 ## Try a project offline

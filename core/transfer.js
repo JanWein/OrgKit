@@ -2,7 +2,8 @@ import { createReadStream } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
-import { blueprintClosure } from './closure.js'
+import { blueprintClosure, partGraph } from './closure.js'
+import { compatible } from './compose.js'
 import { bounded } from './http.js'
 import { digest, ensure, MAX_BYTES, parse, pretty, sha } from './io.js'
 import { loadPolicy } from './baseline.js'
@@ -34,6 +35,17 @@ export const transferSchema = z.strictObject({
   records: z.array(proof).min(1).max(512),
 })
 
+// The original transfer remains closed over a complete, unbound root.
+// A part carries one concrete contract per input port and no Adapter releases.
+const port = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
+const contract = z.strictObject({ port, ref: exact })
+export const partTransferSchema = z.strictObject({
+  apiVersion: z.literal('orgkit/part-transfer-v1'),
+  root: exact,
+  contracts: z.array(contract).min(1).max(100),
+  records: transferSchema.shape.records,
+})
+
 const encode = (doc) => Buffer.from(JSON.stringify(doc) + '\n')
 const create = (file, data) => writeFile(file, data, { mode: 0o600, flag: 'wx' })
 const refOf = ({ entry }) => entry.name + '@' + entry.version
@@ -49,9 +61,57 @@ function record({ entry, bytes }) {
   }
 }
 
+// The root publisher signs requests, not a particular parent's implementation.
+// Do not use the sender's live registry to silently choose a version for a range.
+function selectContracts(manifest, supplied) {
+  const requests = manifest.requires || {}
+  const ports = Object.keys(requests).sort()
+  ensure(ports.length, 'A blueprint part needs at least one required parent port')
+  ensure(Object.keys(manifest.exports || {}).length, 'Export at least one port for reuse')
+  const choices = new Map()
+  ensure(Array.isArray(supplied) && supplied.length <= 100, 'Expected up to 100 parent contracts')
+  for (const arg of supplied) {
+    ensure(typeof arg === 'string' && arg.length <= 180, 'Expected port=exact contract')
+    const [key, ref, ...rest] = arg.split('=')
+    contract.parse({ port: key, ref })
+    ensure(
+      !rest.length && Object.hasOwn(requests, key) && !choices.has(key),
+      'Unknown or duplicate parent port',
+    )
+    ensure(compatible(requests[key], ref), 'Incompatible parent contract for ' + key)
+    choices.set(key, ref)
+  }
+  return ports.map((key) => {
+    const ref = choices.get(key) ?? requests[key]
+    ensure(
+      exact.safeParse(ref).success,
+      'Choose an exact --contract ' + key + '=name@version for ' + requests[key],
+    )
+    return { port: key, ref }
+  })
+}
+
+function inspectPart(catalog, { root, contracts }) {
+  const { manifest } = catalog.packages.get(root) || {}
+  ensure(manifest && dependencies(manifest), 'Choose a prepared Blueprint with dependency pins')
+  ensure(Object.keys(manifest.exports || {}).length, 'Export at least one port for reuse')
+  // Resolve only within the actual transfer. A second included version may
+  // win a range. Reject ambiguity rather than changing the approved contract.
+  const { refs, parentPorts } = partGraph(catalog, manifest)
+  const keys = Object.keys(parentPorts).sort()
+  ensure(contracts.length === keys.length, 'Incomplete parent contract list')
+  for (const [i, { port, ref }] of contracts.entries()) {
+    ensure(keys[i] === port && parentPorts[port].ref === ref, 'Unexpected parent contract for ' + port)
+    refs.add(ref)
+  }
+  return { refs, parentPorts }
+}
+
 function inspectTransfer(catalog, doc, bytes, operation, destination) {
-  const { root, adapters } = doc
-  const refs = blueprintClosure(catalog, root)
+  const { root, adapters = [] } = doc
+  const { refs, parentPorts } = doc.contracts
+    ? inspectPart(catalog, doc)
+    : { refs: blueprintClosure(catalog, root) }
   for (const ref of adapters) {
     ensure(catalog.packages.get(ref)?.manifest.kind === 'Adapter', 'Expected an exact Adapter ' + ref)
     refs.add(ref)
@@ -72,6 +132,7 @@ function inspectTransfer(catalog, doc, bytes, operation, destination) {
   const summary = {
     operation,
     root,
+    ...(parentPorts && { part: true, parentPorts }),
     adapters,
     releases,
     bytes: bytes.length,
@@ -83,7 +144,15 @@ function inspectTransfer(catalog, doc, bytes, operation, destination) {
   return { ...summary, review: digest(summary) }
 }
 
-export async function packBlueprint(policyFile, root, destination, adapters = [], review) {
+export function packBlueprint(policyFile, root, destination, adapters = [], review) {
+  return pack(policyFile, root, destination, adapters, review)
+}
+
+export function packPart(policyFile, root, destination, contracts = [], review) {
+  return pack(policyFile, root, destination, [], review, contracts)
+}
+
+async function pack(policyFile, root, destination, adapters, review, supplied) {
   const base = dirname(resolve(policyFile))
   const policy = await loadPolicy(policyFile)
   const selected = adaptersSchema.parse(adapters).sort()
@@ -94,7 +163,15 @@ export async function packBlueprint(policyFile, root, destination, adapters = []
   const first = initial.packages.get(root)
   const pins = dependencies(first.manifest)
   ensure(pins, 'Choose a prepared Blueprint with dependency pins')
+  if (supplied === undefined && Object.keys(first.manifest.requires || {}).length)
+    throw new Error(
+      'Missing binding ' +
+        Object.keys(first.manifest.requires)[0] +
+        '. Use --part to transfer a blueprint part.',
+    )
+  const contracts = supplied === undefined ? undefined : selectContracts(first.manifest, supplied)
   const refs = new Set([root, ...selected])
+  for (const { ref } of contracts || []) refs.add(ref)
   for (const [request, pin] of Object.entries(pins.selections))
     refs.add(request.split('@')[0] + '@' + pin.version)
   ensure(refs.size <= 512, 'Transfer exceeds 512 releases')
@@ -104,12 +181,10 @@ export async function packBlueprint(policyFile, root, destination, adapters = []
     first.sha256 === latest.sha256 && first.signer === latest.signer,
     'Blueprint changed during export',
   )
-  const doc = transferSchema.parse({
-    apiVersion: 'orgkit/transfer-v1',
-    root,
-    adapters: selected,
-    records: [...refs].sort().map((ref) => record(catalog.proofs.get(ref))),
-  })
+  const records = [...refs].sort().map((ref) => record(catalog.proofs.get(ref)))
+  const doc = contracts
+    ? partTransferSchema.parse({ apiVersion: 'orgkit/part-transfer-v1', root, contracts, records })
+    : transferSchema.parse({ apiVersion: 'orgkit/transfer-v1', root, adapters: selected, records })
   const bytes = encode(doc)
   ensure(bytes.length <= limit, 'Transfer exceeds 32 MiB')
   const summary = inspectTransfer(catalog, doc, bytes, 'pack', destination)
@@ -172,21 +247,44 @@ export async function materialize(catalog, destination, bindings, draft, behavio
   return output
 }
 
-export async function unpackBlueprint(policyFile, file, destination, sha256, review) {
+export function unpackBlueprint(policyFile, file, destination, sha256, review) {
+  return unpack(policyFile, file, destination, sha256, review, false)
+}
+
+export function unpackPart(policyFile, file, destination, sha256, review) {
+  return unpack(policyFile, file, destination, sha256, review, true)
+}
+
+async function unpack(policyFile, file, destination, sha256, review, part) {
+  const { catalog, summary } = await inspectArchive(policyFile, file, destination, sha256, part)
+  if (review === undefined) return summary
+  ensure(review === summary.review, 'Blueprint import review changed')
+  const output = await materialize(catalog, summary.destination)
+  return { ...summary, output }
+}
+
+// Binding and standalone import verify the same bytes with the same operator policy.
+export async function inspectArchive(policyFile, file, destination, sha256, part) {
   const bytes = await bounded(createReadStream(file), limit)
   ensure(sha(bytes) === sha256, 'Transfer digest mismatch')
   const parsed = parse(bytes, 'Transfer')
+  if (part) ensure(parsed?.apiVersion !== 'orgkit/transfer-v1', 'Omit --part for a complete blueprint')
+  else ensure(parsed?.apiVersion !== 'orgkit/part-transfer-v1', 'Use --part for a blueprint part')
   ensure(
     Array.isArray(parsed?.records) &&
       parsed.records.length <= 512 &&
-      Array.isArray(parsed.adapters) &&
-      parsed.adapters.length <= 32,
-    'Expected at most 512 releases and 32 adapters',
+      (part
+        ? Array.isArray(parsed.contracts) && parsed.contracts.length <= 100
+        : Array.isArray(parsed.adapters) && parsed.adapters.length <= 32),
+    part
+      ? 'Expected a blueprint part with at most 512 releases and 100 parent contracts'
+      : 'Expected at most 512 releases and 32 adapters',
   )
-  const doc = transferSchema.parse(parsed)
+  const doc = (part ? partTransferSchema : transferSchema).parse(parsed)
   ensure(bytes.equals(encode(doc)), 'Noncanonical transfer encoding')
   ensure(
-    ordered(doc.adapters) && ordered(doc.records.map(refOf)),
+    ordered(part ? doc.contracts.map((row) => row.port) : doc.adapters) &&
+      ordered(doc.records.map(refOf)),
     'Duplicate or unordered transfer reference',
   )
   const records = new Map()
@@ -206,9 +304,5 @@ export async function unpackBlueprint(policyFile, file, destination, sha256, rev
     [...records.keys()],
     records,
   )
-  const summary = inspectTransfer(catalog, doc, bytes, 'unpack', destination)
-  if (review === undefined) return summary
-  ensure(review === summary.review, 'Blueprint import review changed')
-  const output = await materialize(catalog, summary.destination)
-  return { ...summary, output }
+  return { catalog, summary: inspectTransfer(catalog, doc, bytes, 'unpack', destination) }
 }

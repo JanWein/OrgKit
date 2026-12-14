@@ -42,7 +42,7 @@ Prüfe unter **Actions** die vier Tickets mit `tracker · queue.recent` und die 
 
 ## Eigenes Projekt mit Ticketdienst und Teamprotokoll
 
-Öffne in der entpackten Laufzeit 1.31.0 den [Projektkonfigurator](../examples/projects/configure.html) und wähle Deutsch. Er erstellt eine Verbindungsdatei im Browser. Deine Zugangsdaten bleiben in eigenen Dateien auf dem Worker. Für den lokalen Git-Leser brauchst du keine Zugangsdaten. Alternativ kannst du die [Projekteinrichtung](projects.md#choose-one-project-and-keep-intermediate-revisions) von Hand vorbereiten. Lege eine private Datei `../verbindungen.json` außerhalb des Quellordners an. Der Pfad gilt relativ zu dieser Datei.
+Öffne in der entpackten Laufzeit 1.32.0 den [Projektkonfigurator](../examples/projects/configure.html) und wähle Deutsch. Er erstellt eine Verbindungsdatei im Browser. Deine Zugangsdaten bleiben in eigenen Dateien auf dem Worker. Für den lokalen Git-Leser brauchst du keine Zugangsdaten. Alternativ kannst du die [Projekteinrichtung](projects.md#choose-one-project-and-keep-intermediate-revisions) von Hand vorbereiten. Lege eine private Datei `../verbindungen.json` außerhalb des Quellordners an. Der Pfad gilt relativ zu dieser Datei.
 
 ```json
 {

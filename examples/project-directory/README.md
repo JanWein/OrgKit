@@ -6,7 +6,7 @@ Choose a project for an existing Git checkout or Gitea repository. You can reuse
 
 ## Inspect before connecting anything
 
-Use Node.js 24 from the extracted [OrgKit 1.31.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
+Use Node.js 24 from the extracted [OrgKit 1.32.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
 
 ```sh
 node bin/orgkit.js search examples/project-directory/sample/indexes.json engineering-gitea-ci-matrix
@@ -31,6 +31,10 @@ For a different combination, open **Catalog** in the [offline configurator](../p
 | Project | 16 projects combine a flat or nested structure, four revision and CI choices, and two team channels. The receiving parent supplies `project`. |
 | Department | Each `departments/…@1.0.0` wraps one project at `1.1.0` and pins the releases it needs. |
 | Organisation | Each `organisations/…@1.0.0` imports a department and forwards the code and exported interfaces. |
+
+## Send one team without the surrounding project
+
+Open **Catalog** and choose **Team**. Use the export preview shown there. The four team templates need `--part` on both ends. The other 48 designs use the complete transfer. Follow [the team handoff](../../docs/part-transfer.md) to review the input contract and add your own Git reader. The original signed example catalogs remain pinned to their 1.31.0 addresses.
 
 ## Collect a design from public registries
 

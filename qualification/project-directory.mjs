@@ -13,7 +13,7 @@ import { intake } from '../core/intake.js'
 import { read } from '../core/io.js'
 import { search } from '../core/market.js'
 import { openCatalog, publicFingerprint } from '../core/registry.js'
-import { packBlueprint, unpackBlueprint } from '../core/transfer.js'
+import { packBlueprint, packPart, unpackBlueprint, unpackPart } from '../core/transfer.js'
 
 const { values } = parseArgs({
   options: { online: { type: 'boolean' }, python: { type: 'boolean' } },
@@ -95,12 +95,13 @@ function verifyPython(archive, transfer, fingerprints) {
   const report = JSON.parse(
     execFileSync(
       process.env.ORGKIT_EVIDENCE_PYTHON || 'python',
-      ['-B', verifier, archive, transfer.sha256, keys],
+      ['-B', verifier, ...(transfer.part ? ['--part'] : []), archive, transfer.sha256, keys],
       { windowsHide: true, timeout: 60000, encoding: 'utf8' },
     ),
   )
   assert.equal(report.sha256, transfer.sha256)
-  assert.equal(report.root, root)
+  assert.equal(report.root, transfer.root)
+  assert.deepEqual(report.parentPorts, transfer.parentPorts)
   assert.deepEqual(report.fingerprints, fingerprints)
   assert.deepEqual(report.releases, Object.fromEntries(transfer.releases.map((r) => [r.ref, r.sha256])))
   assert.deepEqual(report.adapters, [])
@@ -127,6 +128,32 @@ async function share(home, sender, fingerprints) {
   const installed = await unpackBlueprint(...args, preview.review)
   assert.equal(installed.providerGrantsAdded, 0)
   return openCatalog(installed.output)
+}
+
+async function verifyDesks(home) {
+  const local = await openCatalog(trust)
+  const desks = [...local.packages].filter(
+    ([, { manifest }]) => manifest.kind === 'Blueprint' && manifest.requires?.head,
+  )
+  assert.equal(desks.length, 4)
+  for (const [i, [ref]] of desks.entries()) {
+    const file = join(home, 'desk-' + i + '.orgkit.json')
+    const preview = await packPart(trust, ref, file)
+    const transfer = await packPart(trust, ref, file, [], preview.review)
+    const filename = ref.split('/')[1].split('@')[0] + '.orgkit.json'
+    const bundled = join(sample, '..', 'parts', filename)
+    assert.deepEqual(await readFile(file), await readFile(bundled))
+    assert.equal(transfer.releases.length, 6)
+    assert.equal(transfer.parentPorts.head.ref, 'forge/revision@1.0.0')
+    const args = [trust, file, join(home, 'received-' + i), transfer.sha256]
+    const proposed = await unpackPart(...args)
+    assert.deepEqual(proposed.parentPorts, transfer.parentPorts)
+    const { output } = await unpackPart(...args, proposed.review)
+    const forwarded = await packPart(output, ref, join(home, 'forwarded-' + i))
+    assert.equal(forwarded.sha256, transfer.sha256)
+    if (values.python) verifyPython(file, transfer, { forge: transfer.parentPorts.head.signer })
+  }
+  return desks.length
 }
 
 async function reuse(catalog) {
@@ -177,6 +204,7 @@ try {
       parameters: plan.parameters,
       resources: plan.resources.length,
       approvals: plan.workflows.length,
+      offlineParts: await verifyDesks(home),
       pythonVerified: !!values.python,
       staleReviewRejected: true,
       providerGrants: 0,

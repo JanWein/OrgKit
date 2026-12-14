@@ -65,6 +65,16 @@ This example accepts one nonempty listing, one key, stable three-part versions w
 
 A verified snapshot establishes signature and digest agreement plus selected manifest metadata, including port summaries. Full manifest validation, executable safety, publisher identity checks, rotation, revocation and behavioral conformance require separate review. An unexpired signed listing can be replayed. A listing ID fixes what you reviewed without proving it is the latest version. Protect local files against concurrent changes and untrusted parent paths. The controlled trials provide no evidence of adoption by separate organizations.
 
+## Check a team blueprint with parent inputs
+
+Use the [part transfer profile](https://github.com/JanWein/OrgKit/blob/v1.32.0/docs/part-transfer.md#part-transfer-v1) for a team that needs a Git revision or another parent input. Confirm the whole-file digest independently. Use the key map described below.
+
+```sh
+python -B transfer.py --part team.orgkit.json SHA256 trust.json
+```
+
+Check each required input under `parentPorts`, including the signed request, selected capability, digest and fingerprint. The part cannot carry adapters. The reader verifies signatures, inventory and version choices. Use the recipient runtime to check the actual graph, workflows, expiry, revocations and local policy. This offline reader grants no execution rights.
+
 ## Check a blueprint transfer offline
 
 Obtain the reviewed whole-file SHA-256 digest and each publisher's Ed25519 public key over trusted channels. Create your own `trust.json` mapping each namespace to a relative SPKI PEM path, for example `{"org":"keys/org.pub","tools":"keys/tools.pub"}`. Keep this directory under your control. Never let the sender choose your trusted keys.

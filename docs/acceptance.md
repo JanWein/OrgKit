@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.32.0
+
+1. Run `node --test tests/part-transfer.test.js tests/part-transfer-cli.test.js tests/bind-part.test.js tests/transfer.test.js`. Require all four desks to forward unchanged, mode separation, rejected conflicting bindings and unsuccessful writes after policy, destination or parent changes. Exercise higher compatible versions and extra signed records.
+2. Run `python -B qualification/part-reader.py` and `node qualification/project-directory.mjs --python` with the [reader dependencies](../examples/interop/README.md). Check four Node part archives against Python and the unchanged complete organisation. Existing signed catalogs remain at the addresses in the 1.31.0 release.
+3. Run `node qualification/part-transfer.mjs` with Git in a clean local environment. Require six desk releases, seven releases including Git at the author and eight after signing the project. Verify that neither import grants execution. Only the local operator enables the trusted example adapter. Check two approvals, a waiting notice after restart, one ticket, one notice and a rejected follow-up.
+
+The [new transfer profile](part-transfer.md) preserves the boundary between the signed interface and the implementation chosen by the recipient. The trial is a controlled exercise.
+
 ## Runtime 1.31.0
 
 1. Run `node --test tests/project-templates.test.js tests/project-directory.test.js tests/organisation-rule.test.js tests/project-destinations.test.js`. Require byte compatibility of 16 original project definitions and four desks, 16 exportable organisation designs, forwarding of local project codes and rejection of an approved signer that replaces a forwarding edge with a literal. Inspect the offline twelve-team case for 48 separate connections and 24 approval routes. The two-project fixture exercises failure and recovery.

@@ -4,7 +4,7 @@
 
 ## Eine Vorlage auswählen
 
-Entpacke die [geprüfte Laufzeit 1.31.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
+Entpacke die [geprüfte Laufzeit 1.32.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
 
 ```sh
 node qualification/project-directory.mjs
@@ -31,6 +31,10 @@ node bin/orgkit.js studio ../rollout/blueprint.json --policy examples/project-di
 ```
 
 In der Vorschau siehst du die benötigte Eingabe `project`, vier Ressourcen und zwei Freigaben. Der Entwurf erhält keine Betriebsrechte. Für einen einzelnen Desk zeigt der Konfigurator die Variante mit `--part` an.
+
+## Ein Team ohne das bisherige Projekt übernehmen
+
+Wähle im Katalog **Team**. Der Konfigurator zeigt den Exportbefehl. Für die vier Teamvorlagen brauchst du bei der Übergabe auf beiden Seiten `--part`. Die 48 vollständigen Vorlagen nutzen das bisherige Format. Die [deutsche Anleitung](../../docs/team-uebergabe.md) zeigt, wie du den Eingang prüfst und deinen eigenen Git-Leser anschließt. Die signierten Beispielverzeichnisse behalten ihre Adressen aus Version 1.31.0.
 
 ## Öffentliche Quellen verwenden
 

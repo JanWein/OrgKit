@@ -374,6 +374,17 @@
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
+      .reuse .sharing {
+        border-top: 1px solid #d6dfd8;
+        margin-top: 20px;
+        padding-top: 16px;
+      }
+      .reuse h3 {
+        margin-bottom: 6px;
+      }
+      #deployment {
+        margin: 18px 0 8px;
+      }
       #approval {
         border-top: 1px solid #4f7772;
         padding-top: 13px;
@@ -503,7 +514,7 @@
     </header>
     <main>
       <section class="intro">
-        <div class="cap" data-de="OrgKit 1.31.0 · Projekt einrichten">OrgKit 1.31.0 · Project setup</div>
+        <div class="cap" data-de="OrgKit 1.32.0 · Projekt einrichten">OrgKit 1.32.0 · Project setup</div>
         <h1 data-de="Vom Commit zur Teamnachricht">From commit to team notice</h1>
         <p
           data-de="Wähle die Bausteine für dein Projekt. Die Vorschau zeigt beide Freigaben. Dein Browser erstellt die Verbindungsdatei lokal."
@@ -725,23 +736,7 @@ node bin/orgkit.js team ../stack</pre>
           </select>
           <code id="selectedRelease" aria-live="polite"></code>
           <small id="layerHint"></small>
-        </div>
-        <div>
-          <b data-de="Eigenen Entwurf anlegen und prüfen">Create and check your draft</b>
-          <p
-            data-de="Starte im Laufzeitordner. Der Ordner rollout muss neu sein. Die Prüfung führt keine Adapter aus."
-          >
-            Start in the runtime directory. Use a new rollout folder. The check runs no adapters.
-          </p>
-          <pre id="starter"></pre>
-          <pre id="design"></pre>
-          <p
-            class="note"
-            data-de="Die Testschlüssel stammen aus einer Umgebung. Prüfe für eigene Veröffentlichungen jeden Herausgeber unabhängig."
-          >
-            The sample keys share one administrator. For your own releases, verify each publisher
-            independently.
-          </p>
+          <code id="parentContract" hidden>head=forge/revision@1.0.0</code>
           <p id="deployment"></p>
           <a
             id="operate"
@@ -756,6 +751,39 @@ node bin/orgkit.js team ../stack</pre>
               data-de="Katalog, Studio und Betrieb"
               >Catalog, Studio and operations</a
             >
+          </p>
+          <p
+            class="note"
+            data-de="Die Testschlüssel stammen aus einer Umgebung. Prüfe für eigene Veröffentlichungen jeden Herausgeber unabhängig."
+          >
+            The sample keys share one administrator. For your own releases, verify each publisher
+            independently.
+          </p>
+        </div>
+        <div>
+          <h3 data-de="Eigenen Entwurf anlegen und prüfen">Create and check your draft</h3>
+          <p
+            data-de="Starte im Laufzeitordner. Der Ordner rollout muss neu sein. Die Prüfung führt keine Adapter aus."
+          >
+            Start in the runtime directory. Use a new rollout folder. The check runs no adapters.
+          </p>
+          <pre id="starter"></pre>
+          <pre id="design"></pre>
+          <h3 class="sharing" data-de="Offline-Export prüfen">Preview an offline export</h3>
+          <p
+            data-de="Der Export enthält nur die signierte Vorlage und ihre Abhängigkeiten. Dein Entwurf und deine Verbindungsdatei bleiben lokal. Der Import erteilt keine Betriebsrechte."
+          >
+            The export contains only the signed template and its dependencies. Your draft and connection
+            file stay local. Import grants no execution rights.
+          </p>
+          <pre id="pack"></pre>
+          <p
+            id="packReview"
+            data-de="Wähle eine neue Zieldatei. Die Vorschau schreibt keine Datei. Prüfe Herausgeber, Versionen, Prüfsummen und Ziel. Nur wenn du zustimmst, wiederhole den Befehl mit --review und dem angezeigten Wert von review."
+          >
+            Choose a new destination file. The preview writes no file. Check publishers, versions,
+            digests and destination. Only if you approve, repeat the command with --review and the
+            displayed review value.
           </p>
         </div>
       </section>
@@ -895,6 +923,7 @@ node bin/orgkit.js team ../stack</pre>
           ? 'forge/' + deskName + '@1.1.0'
           : layer + '/' + variant + (layer === 'forge' ? '@1.1.0' : '@1.0.0')
         put('selectedRelease', selected)
+        show('parentContract', part)
         const ready = selected === 'organisations/engineering-gitea-ci-matrix@1.0.0'
         show('operate', ready)
         put(
@@ -916,10 +945,13 @@ node bin/orgkit.js team ../stack</pre>
           'layerHint',
           part
             ? t(
-                'This desk needs a Git revision from its parent.',
-                'Dieser Desk braucht die Git-Revision aus der übergeordneten Vorlage.',
+                'Import with --part. The parent project must supply the Git revision for this team.',
+                'Importiere mit --part. Das übergeordnete Projekt muss die Git-Revision für dieses Team liefern.',
               )
-            : t('The recipient supplies the project code.', 'Der Empfänger legt den Projektcode fest.'),
+            : t(
+                'Import the complete blueprint. The recipient supplies the project code.',
+                'Importiere den vollständigen Blueprint. Der Empfänger legt den Projektcode fest.',
+              ),
         )
         const policy = ' --policy examples/project-directory/sample/policy.json'
         put(
@@ -932,6 +964,14 @@ node bin/orgkit.js team ../stack</pre>
         put(
           'design',
           'node bin/orgkit.js design ../rollout/blueprint.json' + (part ? ' --part' : '') + policy,
+        )
+        put(
+          'pack',
+          'node bin/orgkit.js pack-blueprint ' +
+            selected +
+            (part ? ' ../team.orgkit.json' : ' ../blueprint.orgkit.json') +
+            policy +
+            (part ? ' --part' : ''),
         )
         put(
           'gitlabel',

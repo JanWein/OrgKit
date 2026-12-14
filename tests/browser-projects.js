@@ -32,6 +32,7 @@ export async function browserProjects(base, browser) {
   async function fits(width) {
     await page.setViewportSize({ width, height: 900 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    assert(await page.locator('#pack').evaluate((command) => command.scrollWidth <= command.clientWidth))
   }
   try {
     await page.goto(url + '#de')
@@ -41,6 +42,9 @@ export async function browserProjects(base, browser) {
     assert.equal(await page.inputValue('#language'), 'en')
     await fill('checkout', '')
     assert(await page.isDisabled('#download'))
+    assert(await page.isVisible('#pack'))
+    assert.equal(await page.getAttribute('#catalogGuide', 'href'), '../project-directory/README.md')
+    assert.match(await page.textContent('#packReview'), /preview writes no file.*--review/s)
     await fill('checkout', 'existing checkout')
     const first = await exported('connections.json')
     await select('language', 'de')
@@ -69,6 +73,13 @@ export async function browserProjects(base, browser) {
     await fill('context', 'ci/main')
     await select('channel', 'matrix')
     assert(await page.isDisabled('#download'))
+    await select('layer', 'desk')
+    assert.match(await page.textContent('#pack'), /forge\/desk-gitea-issues-matrix@1\.1\.0 .* --part$/)
+    assert.match(await page.textContent('#layerHint'), /--part.*Git-Revision/)
+    assert.match(await page.textContent('#packReview'), /Vorschau schreibt keine Datei.*--review/s)
+    await fits(320)
+    await select('layer', 'organisations')
+    assert.match(await page.textContent('#layerHint'), /vollständigen Blueprint/)
     await fill('matrixurl', room)
     await fits(390)
     await fits(320)
@@ -124,8 +135,22 @@ export async function browserProjects(base, browser) {
                 ref,
             )
             assert.equal((await page.textContent('#design')).includes('--part'), layer === 'desk')
+            const part = layer === 'desk'
+            const filename = part ? 'team.orgkit.json' : 'blueprint.orgkit.json'
+            assert.equal(
+              await page.textContent('#pack'),
+              'node bin/orgkit.js pack-blueprint ' +
+                ref +
+                ' ../' +
+                filename +
+                ' --policy examples/project-directory/sample/policy.json' +
+                (part ? ' --part' : ''),
+            )
+            assert.equal(await page.isVisible('#parentContract'), part)
+            assert.equal((await page.textContent('#layerHint')).includes('--part'), part)
             if (layer === 'desk') {
               assert.equal(release.requires.head, 'forge/revision@1.0.0')
+              assert.equal(await page.textContent('#parentContract'), 'head=' + release.requires.head)
               assert.equal(ref, (await page.textContent('#deskpin')).replace('@1.0.0', '@1.1.0'))
             } else {
               assert.equal(

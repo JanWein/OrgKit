@@ -254,6 +254,8 @@ The read-only MCP tool `orgkit_design` takes the same request and omits `manifes
 
 ### Blueprint parts
 
+Runtime 1.32 adds a separately selected [part transfer profile](part-transfer.md#part-transfer-v1) with a [JSON schema](../spec/part-transfer.schema.json). A [consumer can bind a part](part-transfer.md#connect-a-local-project) without changing the original release. The complete blueprint format keeps its original meaning.
+
 For a design that needs an enclosing blueprint, use `orgkit design <file> --part --policy <file> [--save <new-file>]` or send `part: true` with `root` to the design endpoint. Require at least one entry in `root.requires`. Reject behavior checklists and harness selection in this mode. Omission or `false` retains ordinary root validation.
 
 For every required slot, resolve its request against the verified catalog independently of the part's internal pins. Require a signed Capability. Return `parentPorts[slot]` with the declared `request`, exact `ref` and the selected release's `sha256` and `signer`. Start normal graph validation with the corresponding external bindings `{id:"$parent",port:slot,contract:ref}`. Validate the entire graph against these previews. If the selected version conflicts with a nested constraint, reject that design. A more restrictive catalog can produce a different preview.

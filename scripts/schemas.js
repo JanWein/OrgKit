@@ -3,7 +3,7 @@ import { mappingSchema } from '../core/openapi.js'
 import { dependencySchema } from '../core/pins.js'
 import { baselineSchema } from '../core/baseline.js'
 import { requestSchema } from '../core/revocation.js'
-import { transferSchema } from '../core/transfer.js'
+import { partTransferSchema, transferSchema } from '../core/transfer.js'
 import { behaviorSchema, statementSchema, releaseStatementSchema } from '../core/behavior.js'
 import { suitesSchema } from '../core/suite-profiles.js'
 import { requirementsSchema } from '../core/recommend.js'
@@ -27,6 +27,7 @@ for (const [name, schema] of Object.entries({
   mapping: mappingSchema,
   dependencies: dependencySchema,
   transfer: transferSchema,
+  'part-transfer': partTransferSchema,
   revocation: requestSchema,
   revocations: baselineSchema,
   behavior: behaviorSchema,

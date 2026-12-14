@@ -322,7 +322,11 @@ The 1.30.0 project roots could only be transferred in a prepared parent. They ha
 
 The [twelve-team check](../tests/organisation-rule.test.js) covers configuration and grant separation. The [two-team service trial](../qualification/projects.py) covers the specific engineering, Gitea, CI and Matrix combination. Twelve simultaneous live teams and independent administrators remain unverified. The other designs have different requirements. Their availability in a catalog does not demonstrate operation as a nested deployment.
 
-## Next evidence after 1.31.0 and Portfolio Audit 1.2
+## Team handoff in 1.32.0
+
+The first offline handoff carried 48 complete designs. The four desks lacked their required revision input. The [new profile](part-transfer.md) carries the exact parent contracts separately from the desk's own pins. The receiver can use a different approved Git reader via `bind-part`. The [Python reader](../examples/interop/transfer.py) checks the selected contracts independently of the Node implementation. The [operating trial](../qualification/part-transfer.mjs) adds Git, signs the resulting project under a second key, moves it to a clean operator and exercises approvals, restart and refusal. All identities are controlled. Running migrations and third-party operation remain open.
+
+## Next evidence after 1.32.0 and Portfolio Audit 1.2
 
 Have independent publishers maintain and rotate keys for these roles. Rehearse adoption of a pinned update across all three layers with pending work. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
 

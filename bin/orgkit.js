@@ -37,6 +37,13 @@ const intakeUsage =
 const designUsage =
   'design <blueprint> [--policy <file>] [--save <new-file>]\n' +
   '  orgkit design <blueprint> --part --policy <file> [--save <new-file>]'
+const packUsage =
+  'pack-blueprint <blueprint@version> <new-file> --policy <file> [--adapter <name@version>]... [--review <digest>]\n' +
+  '  orgkit pack-blueprint <blueprint@version> <new-file> --part --policy <file> [--contract <port=name@version>]... [--review <digest>]'
+const unpackUsage =
+  'unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--part] [--review <digest>]'
+const bindPartUsage =
+  'bind-part <part.json> <parent.json> <new-directory> --policy <file> --sha256 <digest> [--include <name@version>]... [--review <digest>]'
 const harnessUsage =
   'find-harnesses <root.json> --policy <file> --releases <bindings.json> [--offset <n>]\n' +
   '  orgkit find-harnesses <root.json> <blueprint@exact-version> --policy <file> --releases <bindings.json> [--test-releases <map>] [--save <new-dir> --review <digest>]'
@@ -60,6 +67,9 @@ const installationUsage = {
   'migration-route': routeUsage,
   intake: intakeUsage,
   design: designUsage,
+  'pack-blueprint': packUsage,
+  'unpack-blueprint': unpackUsage,
+  'bind-part': bindPartUsage,
   'find-harnesses': harnessUsage,
   'prepare-checks': prepareChecksUsage,
   'combine-checks': combineChecksUsage,
@@ -117,8 +127,9 @@ const help = `OrgKit • Enterprise as Code
   orgkit ${installBlueprintUsage}
   orgkit ${activationUsage}
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
-  orgkit pack-blueprint <blueprint@version> <new-file> --policy <file> [--adapter <name@version>]... [--review <digest>]
-  orgkit unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--review <digest>]
+  orgkit ${packUsage}
+  orgkit ${unpackUsage}
+  orgkit ${bindPartUsage}
   orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot] [--mirror]
   orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>] [--mirror]
   orgkit resign-snapshot <listing.json> <new-directory> --policy <approved> --key <new.private> [--review <digest>]
@@ -163,10 +174,29 @@ Options: --policy <file> (default .orgkit/policy.json)
          --approve <hash> return Hub activation settings for a matching review-activation report
          --reviewer <fingerprint> trusted reviewer's SHA-256 fingerprint in lowercase hex
          --catalog-only intake design packages or verify evidence without checking installed providers
-         --part review a reusable blueprint that expects bindings from its parent
+         --part review or transfer a reusable blueprint that expects bindings from its parent
 `
 const updateDocument = (file) => checkedDocument(file, 'Update document')
 const behaviorDocument = (file) => checkedDocument(file, 'Behavior document')
+
+function validContracts(contracts = []) {
+  const ports = new Set()
+  return (
+    contracts.length <= 100 &&
+    contracts.every((entry) => {
+      const [port, ref, extra] = entry.split('=')
+      if (
+        extra !== undefined ||
+        !/^[a-z][a-z0-9-]{0,47}$/.test(port) ||
+        !exactRelease.test(ref) ||
+        ports.has(port)
+      )
+        return false
+      ports.add(port)
+      return true
+    })
+  )
+}
 
 function releaseArguments(cmd, args, options, unique) {
   const required = cmd === 'endorse' ? ['key', 'review'] : ['policy', 'releases']
@@ -246,6 +276,8 @@ async function main() {
       template: { type: 'boolean' },
       'without-evidence': { type: 'boolean' },
       adapter: { type: 'string', multiple: true },
+      contract: { type: 'string', multiple: true },
+      include: { type: 'string', multiple: true },
       detailed: { type: 'boolean' },
       snapshot: { type: 'boolean' },
       mirror: { type: 'boolean' },
@@ -258,7 +290,12 @@ async function main() {
   })
   const [cmd, a, b, c, d] = positionals
   const expected = v['expect-blueprint']
-  const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
+  const optionNames = tokens.filter((t) => t.kind === 'option').map((t) => t.name)
+  const uniqueExcept = (repeatable) => {
+    const names = optionNames.filter((name) => name !== repeatable)
+    return names.length === new Set(names).size
+  }
+  const uniqueOptions = uniqueExcept()
   const path = (value) => typeof value === 'string' && value.trim() && !value.startsWith('-')
   const localPath = (value) => path(value) && !/^(?:[\\/]{2}|[a-z][a-z0-9+.-]*:\/\/)/i.test(value)
   const preparingChecks = cmd === 'prepare-checks'
@@ -286,6 +323,22 @@ async function main() {
       console.log(
         'Pin a blueprint without execution grants. Use --part to review bindings its parent must supply.\n' +
           'Use --save to write the pinned manifest to a new file.',
+      )
+    if (cmd === 'pack-blueprint' || cmd === 'unpack-blueprint') {
+      console.log(
+        'Use --part on both sides for a blueprint that needs parent bindings. Parts carry no adapters.\n' +
+          'Review the releases and parent ports, then repeat with --review and its digest.',
+      )
+      if (cmd === 'pack-blueprint')
+        console.log(
+          'For each parent port with a version range, supply an exact choice such as --contract head=forge/revision@1.0.0.',
+        )
+    }
+    if (cmd === 'bind-part')
+      console.log(
+        'Bind a signed part to your local parent blueprint. Use the approved SHA-256 of the part file.\n' +
+          'Repeat --include for each exact release the parent needs outside the archive.\n' +
+          'Review the combined design, then repeat with --review and its digest to save draft.json and a policy without provider grants.',
       )
     if (cmd === 'find-harnesses')
       console.log(
@@ -315,7 +368,46 @@ async function main() {
       )
     return
   }
-  ensure(v.part === undefined || cmd === 'design', 'Use --part only with design')
+  if (cmd === 'bind-part') {
+    ensure(
+      uniqueExcept('include') &&
+        Object.keys(v).every((key) => ['policy', 'sha256', 'include', 'review'].includes(key)) &&
+        positionals.length === 4 &&
+        [a, b, c, v.policy].every(localPath) &&
+        /^[a-f0-9]{64}$/.test(v.sha256) &&
+        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)) &&
+        (v.include === undefined || distinctReleases(v.include, 511)),
+      'Use ' + bindPartUsage,
+    )
+    const { bindPart } = await import('../core/bind-part.js')
+    return bindPart(v.policy, a, b, c, v.sha256, v.include, v.review)
+  }
+  ensure(v.include === undefined, 'Use --include only with bind-part')
+  if (v.part && (cmd === 'pack-blueprint' || cmd === 'unpack-blueprint')) {
+    const packing = cmd === 'pack-blueprint'
+    const allowed = ['policy', 'part', 'review', packing ? 'contract' : 'sha256']
+    ensure(
+      uniqueExcept('contract') &&
+        Object.keys(v).every((key) => allowed.includes(key)) &&
+        positionals.length === 3 &&
+        localPath(v.policy) &&
+        localPath(b) &&
+        (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)) &&
+        (packing
+          ? exactRelease.test(a) && validContracts(v.contract)
+          : localPath(a) && /^[a-f0-9]{64}$/.test(v.sha256)),
+      'Use ' + installationUsage[cmd],
+    )
+    const { packPart, unpackPart } = await import('../core/transfer.js')
+    return packing
+      ? packPart(v.policy, a, b, v.contract, v.review)
+      : unpackPart(v.policy, a, b, v.sha256, v.review)
+  }
+  ensure(v.contract === undefined, 'Use --contract with pack-blueprint --part')
+  ensure(
+    v.part === undefined || cmd === 'design',
+    'Use --part with design, pack-blueprint or unpack-blueprint',
+  )
   ensure(v['by-output'] === undefined || cmd === 'intake', 'Use --by-output only with intake --suites')
   ensure(v.suites === undefined || cmd === 'intake', 'Use --suites only with intake')
   if (cmd === 'migration-route') {
