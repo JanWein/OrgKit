@@ -40,6 +40,26 @@ In dieser Variante bleibt der Hub nach der Wiederherstellung angehalten. Die bei
 
 Prüfe unter **Actions** die vier Tickets mit `tracker · queue.recent` und die vier Nachrichten mit `team · channel.recent`. Vergleiche die Commit-IDs. Beende die Übung mit Strg+C. Das Testprojekt und die Anmeldedatei werden entfernt.
 
+## Eigenes Projekt mit Ticketdienst und Teamprotokoll
+
+Die erweiterte [Projekteinrichtung](projects.md#choose-one-project-and-keep-intermediate-revisions) auf diesem Entwicklungszweig verwendet den Leser auch mit deiner eigenen Arbeitskopie. Lege eine private Datei `../verbindungen.json` außerhalb des Quellordners an. Der Pfad gilt relativ zu dieser Datei.
+
+```json
+{
+  "checkout": "../meine-app",
+  "ordered": true,
+  "layout": "engineering"
+}
+```
+
+```powershell
+node examples/projects/setup.mjs ../betrieb ../verbindungen.json 4350
+```
+
+Prüfe im neuen Ordner `betrieb` die Dateien `engineering.json`, `hub.json`, `policy.json` und `publisher/policy.json`. Starte mit `node bin/orgkit.js team ../betrieb`. Öffne **engineering**. Lege vor dem ersten Vorschlag den Projektcode bei **repo** fest. **desk** enthält die Bausteine für Tickets und Teamkommunikation. Prüfe jede Freigabe und vergleiche die Ergebnisse mit **desk · queue.recent** und **desk · channel.recent**. Nur der Modus `ordered` arbeitet einzelne Zwischenstände ab.
+
+Der Standardaufbau verwendet lokale SQLite-Datenbanken. Matrix kann das Teamprotokoll ersetzen. Gitea ersetzt Git und den Ticketdienst gemeinsam und benötigt einen Aufbau ohne `ordered` und `checkout`. Für getrennte Karten wähle `"layout": "project"`. Diese Optionen gelten für neue Einrichtungen. Der Ticketwechsel der Übung oben verwendet einen anderen Tracker mit zusätzlicher Schnittstelle zur Datenübernahme.
+
 ## Für den eigenen Betrieb
 
 - Das [Beispiel für die Berechtigungen](git-cursor.md#reuse-the-reader) bindet den Leser an `durableApply` und `checkpointSources`. Beides entscheidet der Betreiber. Bei einem entfernten Leser müssen Hub und Worker zustimmen. Nur der ausführende Rechner braucht den lokalen Pfad zum Repository.

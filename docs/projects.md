@@ -33,6 +33,35 @@ The **enterprise** project combines [Engineering and Company overview](../exampl
 
 The independent **engineering** project shows the same steps with tickets and messages behind one reusable node, `desk`. Open **Inside this blueprint** to inspect the implementation. Each project has separate data. The local demo uses a single operating system account for the three services. For independent operators, separate service accounts, credentials and stores as described in the [Hub guide](hub.md).
 
+## Choose one project and keep intermediate revisions
+
+This option is available in the project setup on this branch. Start from a fresh stack. To try the nested project with a checkout you own, save the following as `../connections.json` outside the source tree. Point `checkout` to the root of a complete, trusted working copy with an initial commit. The path is relative to that JSON file.
+
+```json
+{
+  "checkout": "../my-project",
+  "ordered": true,
+  "layout": "engineering"
+}
+```
+
+```sh
+node examples/projects/setup.mjs ../review-stack ../connections.json 4350
+```
+
+Inspect `engineering.json`, `hub.json`, `policy.json` and `publisher/policy.json` under `../review-stack`. Start with `node bin/orgkit.js team ../review-stack`. Open **engineering** and choose the project code on **repo** before the first deployment. The signed **desk** blueprint exposes `queue.recent` and `channel.recent`. Its two components use local SQLite stores unless you configure an external destination. The initial ticket corresponds to the current checkout tip.
+
+While the first review is pending, add two commits on the same branch and restart the services. Reconcile again. The open review and `repo.head.current` should still point to the initial commit. Approve and dispatch the ticket, reconcile, then inspect the proposed notification and the next review separately. After three ticket approvals and three message approvals the two histories should contain three distinct records each. Removing the project while a delivery is outstanding requires resolving or rejecting that delivery first.
+
+| Connection option | Result |
+| --- | --- |
+| `"layout": "engineering"` | One project with a signed, reusable ticket and channel desk. Gitea supplies both repository and issues when selected. A configured CI gate uses `check.result.passed` for the desk. |
+| `"layout": "project"` | One project with separate tracker and team cards. Both layouts keep ticket and notice approvals separate. |
+| `"ordered": true` | Select the [checkpoint reader](git-cursor.md) for a local checkout, optionally with Matrix. Defaults to the single flat project when layout is omitted. Incompatible with Gitea and its CI gate. |
+| Neither option | Existing setup behavior, including two views for a local checkout. The default reader samples the current tip. |
+
+The ordered reader never fetches or pushes. It follows at most 1,024 unseen first-parent commits. The worker keeps the checkout reference. Review the adapter digest and checkpoint permissions in both policies. The local tracker here uses `forge/tickets@1.0.0`. The [migration exercise](git-cursor.md) uses a separate history-capable tracker. An existing installation keeps its original reader and policies.
+
 ## Connect an existing repository and room
 
 Use a fresh directory outside source control and synced folders. For a trusted local repository with local tickets and a local log, create a JSON file containing `{"checkout":"../my-project"}`. The path resolves relative to that file. The adapter runs `git rev-parse --verify HEAD^{commit}` on the worker. It neither fetches nor pushes. Give the worker access only to trusted repositories.

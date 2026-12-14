@@ -68,6 +68,8 @@ Publish [one contract, component or blueprint](docs/starter.md) from your own re
 
 **IT and project delivery** · Connect a Git revision to a reviewed issue and a team notice using [Gitea and Matrix](docs/projects.md). Or explore [sales, access reviews and reporting](docs/office.md) across two departments. The default packs add 15 components, nine capabilities and ten blueprints. The optional Gitea check adds its own capability and component. Existing deployments keep their installed adapters and publisher keys.
 
+For your own checkout, [keep intermediate commits and reuse a ticket desk](docs/projects.md#choose-one-project-and-keep-intermediate-revisions). [Anleitung auf Deutsch](docs/git-nachlauf.md#eigenes-projekt-mit-ticketdienst-und-teamprotokoll).
+
 The onboarding example reads contacts from SQLite, segments them, prepares welcome drafts and writes a CSV. You can [swap in an existing service](docs/providers.md#connect-an-existing-system), [publish a new capability](CONTRIBUTING.md) or [connect an agent with project permissions](docs/hub.md#agent-access).
 
 **Discovery and composition** · Run `npm ci` and `npm run market` to [search across independent indexes](docs/market.md), compare release digests and add a verified match to a draft. The [ecosystem acceptance ledger](docs/ecosystem-gaps.md) separates reproducible tests from open questions and external validation.

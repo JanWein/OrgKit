@@ -395,7 +395,7 @@ def run():
         commit = request(gp, repo + "commits?limit=1", auth=basic)[0]["sha"]
         room, matrix_token = matrix_room(matrix, mp, USER, "OrgKit trial")
         bearer = "Bearer " + matrix_token
-        config = {}
+        config = {"layout": "engineering"}
         for name, value, port, path in [("matrix", matrix_token, mp, room), ("gitea", token, gp, repo)]:
             config[name] = {"url": f"http://127.0.0.1:{port}{path}", "credentialFile": name + ".secret"}
             (root / (name + ".secret")).write_text(value, encoding="utf-8")
@@ -411,7 +411,7 @@ def run():
         assert len(messages) == 1
         assert messages[0]["content"]["body"] == f"project-demo · Review ticket #{issues[0]['number']} opened for commit {commit}."
         print(json.dumps({"giteaIssues": len(issues), "matrixNotices": len(messages),
-                          "commitVerified": True, "readbackAfterTeardown": True}))
+                          "nestedDesk": True, "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
         project_destinations(root, git, gp, matrix, mp)
     # Do not share earlier messages or exhaust the first Synapse login budget

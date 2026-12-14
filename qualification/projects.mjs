@@ -9,9 +9,11 @@ const settings = resolve(base, 'config.json')
 const connections = await read(settings)
 const { api, apply, close } = await launchOffice(resolve(base, 'stack'), settings, projects)
 try {
-  const owner = api('operator', 'project')
+  assert.equal(connections.layout, 'engineering')
+  const owner = api('operator', 'engineering')
   const { root } = await owner('workspace')
-  const result = await apply('project', root)
+  assert.equal(root.nodes.desk.use, 'forge/desk-gitea-issues-matrix@1.0.0')
+  const result = await apply('engineering', root)
   assert.equal(result.resources.length, 3)
   for (const [name, target] of [
     ['review', 'gitea'],
@@ -21,6 +23,7 @@ try {
     assert.equal(pending.length, 1)
     const [job] = pending
     assert.equal(job.name, name)
+    assert.equal(job.target, name === 'review' ? 'desk.queue.open' : 'desk.channel.post')
     assert.equal(job.destination, connections[target].url)
     assert.equal(job.input.commit, result.outputs.head.commit)
     assert.deepEqual(await owner('dispatch', {}), [])
@@ -31,7 +34,7 @@ try {
   assert.equal((await owner('deliveries')).length, 2)
   assert.deepEqual(await owner('dispatch', {}), [])
   assert((await owner('status')).every((r) => r.healthy))
-  assert.equal((await apply('project')).removed.length, 3)
+  assert.equal((await apply('engineering')).removed.length, 3)
 } finally {
   await close()
 }

@@ -1,5 +1,9 @@
 # Verification and release scope
 
+## Single project setups under development
+
+Follow the [project setup](projects.md#choose-one-project-and-keep-intermediate-revisions). Run `node --test tests/project-ordered.test.js tests/project-layout.test.js tests/project-checked.test.js`. Require three ordered deliveries of each kind, an unchanged checkout, refusal of teardown with a pending review, no delivery for failed CI and separate ticket and notification approvals on success. Run `python3 qualification/projects.py` against its temporary services. Require the first result to include `nestedDesk`, one issue and one verified message after teardown. The checked desk test uses local HTTP fixtures. The container trial uses shared administration.
+
 ## Runtime 1.29.1
 
 1. Run the [reader trial](git-cursor.md#test-the-reader-separately) from the runtime ZIP. The Linux workflow requests 1,024 unseen commits. The Windows workflow requests 16 from the same package. Both then check refusal of 1,025 commits, an unchanged prior observation and an untouched checkout. There are no caller retries. A pass at 16 covers a short backlog only.

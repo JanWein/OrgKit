@@ -13,6 +13,7 @@ import { treeDigest } from '../../core/artifacts.js'
 const asset = (path) => new URL('./' + path, import.meta.url)
 const types = {
   git: ['revision', 'current'],
+  'git-cursor': ['revision', 'current'],
   gitea: ['revision', 'current'],
   tickets: ['queue', 'recent', 'open'],
   'gitea-issues': ['queue', 'recent', 'open'],
@@ -27,6 +28,18 @@ async function config(file) {
     'Choose either a Git checkout or Gitea',
   )
   for (const [name, value] of Object.entries(values)) {
+    if (name === 'layout') {
+      ensure(['project', 'engineering'].includes(value), 'Choose project or engineering layout')
+      continue
+    }
+    if (name === 'ordered') {
+      ensure(
+        typeof value === 'boolean' &&
+          (!value || (values.checkout && !values.gitea && !values.commitStatus)),
+        'Ordered Git requires an explicit local checkout and a boolean ordered flag',
+      )
+      continue
+    }
     if (name === 'commitStatus') {
       ensure(
         values.gitea &&
@@ -136,7 +149,7 @@ export async function projects(dir, file, port = 4344) {
   if (file) operator.providers = {}
   const worker = file ? { sources: {}, providers: {} } : await read(path('publisher/policy.json'))
   worker.sources.forge = { location: 'registries/forge', publicKey: 'keys/forge.pub' }
-  const repo = options.gitea ? 'gitea' : 'git'
+  const repo = options.gitea ? 'gitea' : options.ordered ? 'git-cursor' : 'git'
   const tracker = options.gitea ? 'gitea-issues' : 'tickets'
   const channel = options.matrix ? 'matrix' : 'channel-log'
   const selected = new Set([repo, tracker, channel])
@@ -148,7 +161,17 @@ export async function projects(dir, file, port = 4344) {
   const entry = asset('provider.mjs')
   const sha256 = sha(await readFile(entry))
   await copyFile(entry, path('publisher/project.mjs'))
+  // Only the worker gets the checkout path. Bind the selected reader's bytes on both sides.
   let reader
+  if (options.ordered) {
+    const code = await readFile(asset('../git-cursor/provider.mjs'))
+    await writeFile(path('publisher/cursor.mjs'), code, { flag: 'wx', mode: 0o600 })
+    reader = {
+      file: 'cursor.mjs',
+      sha256: sha(code),
+      secretFiles: { REPOSITORY: '../checkout.path' },
+    }
+  }
   if (options.commitStatus) {
     const { context, creator } = options.commitStatus
     const code = await readFile(asset('status/provider.mjs'))
@@ -172,8 +195,10 @@ export async function projects(dir, file, port = 4344) {
     const [cap, readOp, writeOp] = types[id]
     const key = 'forge/' + cap + '#'
     const source = id.startsWith('gitea') ? options.gitea : id === 'matrix' ? options.matrix : null
+    const dedicated = id === 'git-cursor' || id === 'gitea-status'
     const shared = {
-      sha256: id === 'gitea-status' ? reader.sha256 : sha256,
+      sha256: dedicated ? reader.sha256 : sha256,
+      ...(id === 'git-cursor' && { checkpointSources: [m.name] }),
       packages: [m.name],
       releases: [signed.sha256],
       flows: [...new Set(Object.values(m.requires || {}))],
@@ -188,7 +213,7 @@ export async function projects(dir, file, port = 4344) {
       runner: 'node',
       ...(source && id !== 'gitea-status' && { secretFiles: { TOKEN: source.credentialFile } }),
       ...(id === 'git' && { secretFiles: { REPOSITORY: '../checkout.path' } }),
-      ...(id === 'gitea-status' && reader),
+      ...(dedicated && reader),
     }
     worker.providers[m.provider] = grant
     operator.providers[m.provider] = {
@@ -202,16 +227,33 @@ export async function projects(dir, file, port = 4344) {
   for (const name of (await readdir(asset('catalog'))).sort()) {
     if (name.endsWith('.json')) await release(await read(asset('catalog/' + name)))
   }
+  if (options.ordered) await release(await read(asset('../git-cursor/git.json')))
+  // Explicit choices provision exactly one project. Legacy local stacks still
+  // include both demo views with their original signed manifests.
+  const layout = options.layout ?? 'project'
+  const nested = layout === 'engineering'
   const local = !options.gitea && !options.matrix
-  const root = await read(asset('blueprints/project.json'))
-  if (local) {
-    for (const id of ['triage', 'engineering', 'project'])
-      await release(await read(asset('blueprints/' + id + '.json')))
+  const demoViews = local && !options.layout && !options.ordered
+  const template = (name) => read(asset('blueprints/' + name + '.json'))
+  if (demoViews) {
+    for (const id of ['triage', 'engineering', 'project']) await release(await template(id))
   }
-  root.name = 'workspace/project'
-  root.metadata['orgkit.domains'] = await read(asset('domains.json'))
-  for (const [id, pkg] of Object.entries({ repo, tracker, team: channel }))
-    root.nodes[id].use = 'forge/' + pkg + '@1.0.0'
+  const root = await template(layout)
+  root.nodes.repo.use = 'forge/' + repo + '@1.0.0'
+  const desk = nested ? await template('triage') : root
+  desk.nodes.tracker.use = 'forge/' + tracker + '@1.0.0'
+  desk.nodes.team.use = 'forge/' + channel + '@1.0.0'
+  if (nested) {
+    if (!local) desk.name = 'forge/desk-' + tracker + '-' + channel
+    await release(desk)
+    root.nodes.desk.use = desk.name + '@' + desk.version
+  } else {
+    root.metadata['orgkit.domains'] = await read(asset('domains.json'))
+  }
+  if (options.ordered) {
+    root.title = 'Ordered Git reviews'
+    root.description = 'Review the initial commit, then one first-parent commit at a time.'
+  }
   if (options.commitStatus) {
     await release(await read(asset('status/commit-status.json')))
     await release(await read(asset('status/gitea-status.json')))
@@ -222,6 +264,12 @@ export async function projects(dir, file, port = 4344) {
     root.title = 'Project delivery after CI'
     root.description = 'Check the observed commit before requesting a ticket and team notice.'
   }
+  if (options.layout || options.ordered) {
+    const source = options.commitStatus ? 'gitea-ci' : repo
+    root.name = 'forge/' + layout + '-' + source + '-' + channel
+    await release(root)
+  }
+  if (!nested) root.name = 'workspace/project'
   const hub = await read(path('hub.json'))
   const grants = hub.identities.operator.projects[file ? 'sales' : 'company'].permissions.filter(
     (p) => p !== 'write',
@@ -237,7 +285,13 @@ export async function projects(dir, file, port = 4344) {
     const room = id === 'engineering' ? 'desk' : 'team'
     const reads = ['repo.head.current', archive + '.queue.recent', room + '.channel.recent']
     if (options.commitStatus) reads.push('check.result.current')
-    hub.projects[id] = { root: id + '.json', policy: 'policy.json', routes, dualControl: true }
+    hub.projects[id] = {
+      root: id + '.json',
+      policy: 'policy.json',
+      routes,
+      dualControl: true,
+      ...((options.layout || options.ordered) && { protectDeliveries: true }),
+    }
     hub.identities.operator.projects[id] = {
       permissions: grants,
       actions: [...reads, archive + '.queue.open', room + '.channel.post'],
@@ -246,8 +300,8 @@ export async function projects(dir, file, port = 4344) {
     hub.identities.agent.projects[id] = { permissions: [], actions: reads }
     await write(path(id + '.json'), validateManifest(blueprint))
   }
-  await add('project', root)
-  if (local) await add('engineering', await read(asset('blueprints/engineering.json')))
+  await add(layout, root)
+  if (demoViews) await add('engineering', await template('engineering'))
   if (!file) {
     const company = await read(asset('blueprints/enterprise.json'))
     await release(company)

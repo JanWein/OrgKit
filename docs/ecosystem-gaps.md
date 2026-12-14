@@ -308,6 +308,12 @@ A local 1.29.0 reader stopped after at least 384 verified commits in a 1,024-com
 
 The [reader now shares one retry across its Git commands](decisions/0034-git-read-timeouts.md) and records recoveries with the original operation. A [stalled command test](../tests/git-cursor-timeouts.test.js) moves the tip before retrying the walk. A [storage test](../tests/git-cursor-diagnostics.test.js) checks retained state and rejects damaged statistics. The [portable trial](../qualification/portable/git-cursor.mjs) compares Git's first-parent list to the adapter's output and events without retrying rejected calls. The original, unspecific failures cannot be classified retrospectively.
 
+## Project setup after 1.29.1
+
+The [optional project setup](projects.md#choose-one-project-and-keep-intermediate-revisions) selects one flat or nested project. The [checkout test](../tests/project-ordered.test.js) covers a stopped controller, two commits during an open review and a refused teardown. [Configuration tests](../tests/project-layout.test.js) check signing, policy and the worker pin. [The checked desk](../tests/project-checked.test.js) uses HTTP fixtures. The [hosted trial](../qualification/projects.py) checks a separate nested Gitea and Matrix project without that CI gate.
+
+The single-project CI rule evaluates the observed commit when proposing the ticket. A status can change before delivery. Use the separate portfolio exercise for dispatch-time checks. The local ordered reader does not follow a Gitea webhook or grant permission to migrate ticket history. Test the combination of an ordered checkout and an independently operated room over a sustained backlog.
+
 ## Next evidence after 1.29.1 and Portfolio Audit 1.2
 
 Measure a sustained backlog with live ticket approvals and notifications. Exercise simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
