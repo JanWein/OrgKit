@@ -258,9 +258,13 @@ A complete portfolio could already be adopted without the private signing key. A
 
 This profile still assumes one publisher for the connected stack. The [five-repository exchange](exchange.md) exercises separate publishers in a controlled setting. Combining those boundaries with an independently maintained service integration remains a priority. The two-team exercise alone cannot establish that the issuer and recipient are independent.
 
-## Next evidence after 1.24
+## Iteration 39 · Withdraw a checkpoint witness
 
-Collect a handoff between independent operators with separately managed credentials. Check the observer identity after a service migrates, the treatment of revoked witness keys and the recovery of an uncertain write. A second additive deployment under one administrator leaves all three questions open. Replacing a team destination or adding a third revision requires a different migration procedure.
+An unchanged signature and its original key pin survived an administrative withdrawal. [Portfolio Audit 1.2.0](../examples/portfolio-audit/KEYS.md) supports a protected local list. The local two-stage trial rejected three uses of withdrawn keys and two byte changes to the policy before service readback. A newly authorized second witness can sign the same checkpoint after independent review. Changing the first witness breaks the downstream link. [Decision 0028](decisions/0028-witness-policy.md) records the limits.
+
+## Next evidence after 1.24 and Portfolio Audit 1.2
+
+Collect a handoff between independent operators with separately managed credentials. Check observer identity after a service migrates, distribution of a new witness policy to a disconnected reader and recovery of an uncertain write. Restoring a policy and its old digest together can restore access. A local list alone cannot prevent that rollback. Replacing a team destination or adding a third revision requires a different migration procedure.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.

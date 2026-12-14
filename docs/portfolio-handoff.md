@@ -75,7 +75,7 @@ The recipient verifies both transfers, signatures, shared packages and expected 
 
 ## 4. Operator · Review the existing installation before either approval
 
-Continue in [Portfolio Audit 1.1.0, step 1](../examples/portfolio-audit/STAGES.md#1-prepare-the-installation-and-independent-expectations) **at the comparison with `live/staged-targets.json`**. Skip the generator command in that guide. The installation already exists.
+Continue in [Portfolio Audit 1.2.0, step 1](../examples/portfolio-audit/STAGES.md#1-prepare-the-installation-and-independent-expectations) **at the comparison with `live/staged-targets.json`**. Skip the generator command in that guide. The installation already exists.
 
 1. Compare `publisher`, `initial` and both `versions` with the independent record. Add the independently approved full `teams` array to create `approved-targets.json`. Keep its order and all destinations fixed.
 2. Review `live/company.json` for the initial proposal. Run `plan-stage` before approving. Capture the stopped first revision and have the witness sign it offline before requesting the expansion.

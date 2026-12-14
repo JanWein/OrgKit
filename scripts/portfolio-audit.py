@@ -7,11 +7,12 @@ import stat
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = "orgkit-portfolio-audit-1.1.0"
+PACKAGE = "orgkit-portfolio-audit-1.2.0"
 FILES = (
-    "ANLEITUNG.md", "LICENSE", "README.md", "STAGES.md", "STUFEN.md", "audit.mjs", "capture.mjs", "files.mjs",
+    "ANLEITUNG.md", "KEYS.md", "LICENSE", "README.md", "SCHLUESSEL.md", "STAGES.md", "STUFEN.md",
+    "audit.mjs", "capture.mjs", "files.mjs",
     "installation.mjs", "readback.mjs", "receipts.mjs", "review.mjs",
-    "stage-capture.mjs", "stage-ledger.mjs", "stage-review.mjs", "stages.mjs",
+    "stage-capture.mjs", "stage-ledger.mjs", "stage-review.mjs", "stages.mjs", "witness-policy.mjs",
 )
 
 

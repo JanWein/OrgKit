@@ -130,13 +130,13 @@ jobs:
           ORGKIT_STAGE_INITIAL_SHA256: ${{ needs.producer.outputs.initial }}
           ORGKIT_STAGE_SHA256: ${{ needs.producer.outputs.full }}
         run: |
-          export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.1.0/audit.mjs"
-          node qualification/staged-audit.mjs
+          export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.2.0/audit.mjs"
+          node qualification/staged-audit.mjs --policy
           python3 qualification/projects.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portfolio-audit-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/kit/orgkit-portfolio-audit-1.1.0.zip
+          path: ${{ runner.temp }}/kit/orgkit-portfolio-audit-1.2.0.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -485,7 +485,7 @@ jobs:
 
   portfolio-audit:
     name: Attest the verified standalone portfolio auditor
-    if: github.ref == 'refs/tags/portfolio-audit-v1.1.0' && github.event_name == 'push'
+    if: github.ref == 'refs/tags/portfolio-audit-v1.2.0' && github.event_name == 'push'
     needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer, portable, portable-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -498,7 +498,7 @@ jobs:
           name: portfolio-audit-${{ github.run_attempt }}
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: orgkit-portfolio-audit-1.1.0.zip
+          subject-path: orgkit-portfolio-audit-1.2.0.zip
           create-storage-record: false
 
   provenance:

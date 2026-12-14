@@ -15,9 +15,11 @@ import { promisify } from 'node:util'
 import { read, sha, write } from '../core/io.js'
 import { stagedPortfolio } from '../examples/projects/staged-portfolio.mjs'
 import { launchOffice } from '../tests/office-stack.js'
+import { witnessSettings } from './stage-policy.mjs'
 
 const exec = promisify(execFile)
 const adopt = process.argv[2] === '--adopt'
+const policyTest = process.argv.at(-1) === '--policy'
 let handoffSource
 const entry = resolve(process.env.ORGKIT_AUDIT_ENTRY || 'examples/portfolio-audit/audit.mjs')
 const temporary = resolve(tmpdir())
@@ -220,14 +222,15 @@ async function approveTargets(approved) {
 // Run a separate examiner without any of the services' environment credentials.
 // Asynchronous execution leaves the loopback destinations available for readback.
 let refusals = 0
-async function audit(command, args, refuse = false) {
+let policyRefusals = 0
+async function audit(command, args, refuse = false, policy) {
   const { PATH, SystemRoot } = process.env
   let result
   try {
     result = await exec(process.execPath, [entry, command, ...args], {
       windowsHide: true,
       timeout: 60_000,
-      env: { PATH, SystemRoot, TEMP: base, TMP: base, TMPDIR: base, NODE_NO_WARNINGS: '1' },
+      env: { PATH, SystemRoot, TEMP: base, TMP: base, TMPDIR: base, NODE_NO_WARNINGS: '1', ...policy },
     })
   } catch (error) {
     assert.equal(error.code, 1)
@@ -241,7 +244,10 @@ async function audit(command, args, refuse = false) {
     assert.doesNotMatch(error.stderr, /\.secret|credentialFile|[a-f0-9]{40}/)
     if (command !== 'verify-stage')
       await assert.rejects(readFile(args[command === 'plan-stage' ? 2 : 3]), { code: 'ENOENT' })
-    refusals++
+    if (policy) {
+      assert.match(error.stderr, /check the local witness policy and approved signer fingerprints/)
+      policyRefusals++
+    } else refusals++
     return
   }
   assert(!refuse, 'Examiner accepted altered evidence')
@@ -340,6 +346,32 @@ function expectedRecords(rejected, pending) {
   ]
 }
 
+async function policyCheck(proof, prior, verifyArgs, summary) {
+  const signers = prior ? [prior.proof[3], proof[3]] : [proof[3]]
+  const current = file('witness-policy-' + summary.revision + '.json')
+  phase = 'review signed checkpoints against a pinned witness policy'
+  const permitted = await witnessSettings(current, signers)
+  assert.deepEqual(await audit('verify-stage', verifyArgs, false, permitted), summary)
+  const expected = prior
+    ? teams.flatMap(({ id }) => [id + ':issue', id + ':notice', id + ':repo'])
+    : ['billing:issue', 'billing:repo']
+  assert.deepEqual(reads.splice(0).sort(), expected)
+  for (const [i, signer] of signers.entries()) {
+    phase = 'refuse a revoked signer before reading from services'
+    const denied = await witnessSettings(
+      file('withdrawn-' + summary.revision + '-' + i + '.json'),
+      signers.filter((s) => s !== signer),
+      [signer],
+    )
+    await audit('verify-stage', verifyArgs, true, denied)
+    assert.deepEqual(reads, [])
+  }
+  phase = 'refuse a modified policy using a stale digest'
+  await writeFile(current, Buffer.concat([await readFile(current), Buffer.from(' ')]))
+  await audit('verify-stage', verifyArgs, true, permitted)
+  assert.deepEqual(reads, [])
+}
+
 async function checkpoint({ review, digest, revision }, whileStopped, rejected, pending, prior) {
   const previous = prior?.proof ?? []
   const path = file('checkpoint-' + revision + '.json')
@@ -394,6 +426,7 @@ async function checkpoint({ review, digest, revision }, whileStopped, rejected, 
     )
   }
   assert.deepEqual(reads, [])
+  if (policyTest) await policyCheck(proof, prior, verifyArgs, summary)
   phase = 'independent service readback ' + revision
   assert.deepEqual(await audit('verify-stage', verifyArgs), summary)
   const expected = prior
@@ -544,7 +577,10 @@ async function rollout({ api, whileStopped }, approved) {
 }
 
 async function main() {
-  assert.deepEqual(process.argv.slice(2), adopt ? ['--adopt'] : [])
+  assert.deepEqual(process.argv.slice(2), [
+    ...(adopt ? ['--adopt'] : []),
+    ...(policyTest ? ['--policy'] : []),
+  ])
   const approved = await destinations()
   phase = adopt ? 'adopt both public releases' : 'setup both signed versions'
   // The original portable demo needs only the local issuer and the auditor.
@@ -571,12 +607,14 @@ try {
   const latest = await main()
   if (failure) throw failure
   assert.equal(refusals, 14)
+  assert.equal(policyRefusals, policyTest ? 5 : 0)
   console.log(
     JSON.stringify({
       stages: 2,
       issues: 2,
       notices: 2,
       refused: refusals,
+      ...(policyTest && { policyRefusals }),
       ...(adopt && { publicHandoff: true, handoffSource }),
       ...latest.summary,
     }),

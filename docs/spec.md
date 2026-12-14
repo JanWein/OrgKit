@@ -358,6 +358,12 @@ The author document contains only `teams`, a list of 2–12 objects with the uni
 
 Only after verifying the pair may the recipient configure the local providers. Pin the union of twelve releases at the registry, Hub and worker. Each deployment selects eleven of them. Order the operator's targets according to its own configuration. Treat the two transfers as a new installation. They carry neither a running installation's deployment history nor its approvals. The [checkpoint profile](#staged-portfolio-checkpoints) can then track the two deployments.
 
+### Witness policy for staged commands
+
+Portfolio Audit 1.2.0 recognizes `ORGKIT_WITNESS_POLICY` and `ORGKIT_WITNESS_POLICY_SHA256` for `plan-stage`, `capture-stage` and `verify-stage`. Both absent selects the original procedure. Otherwise require both a regular local UTF-8 JSON file up to 1 MiB and the independently approved lowercase SHA-256 of its exact bytes. Reject empty, partial or invalid settings. The object has only `version` (number 1), `allowed` and `revoked`. Each array contains up to 256 lowercase 64-digit hexadecimal SHA-256 fingerprints of Ed25519 SubjectPublicKeyInfo DER. Reject duplicate properties and any repeated fingerprint, including overlap between arrays.
+
+Read one snapshot per command. Before opening evidence require every presented signer to be listed in `allowed` and absent from `revoked`. First-stage planning and capture have no signer yet. The second plan and capture require the original signer. Verification requires the current signer and any prior signer. Every ordinary signature, continuity and identity check remains mandatory. Withdrawal applies to existing evidence at the next invocation. There is no trusted signing time, policy distribution or rollback protection. The three single-deployment commands do not use this policy.
+
 ### Staged portfolio checkpoints
 
 The optional [Portfolio Audit 1.1 profile](../examples/portfolio-audit/STAGES.md) covers a single expansion of the signed `forge/live-portfolio` blueprint. Both versions use the same publisher, shared packages, provider pins and existing routes. A nonempty proper subset of 2–12 teams starts on 0.9.0. All teams join on 1.0.0. The original single-deployment profile is unchanged.

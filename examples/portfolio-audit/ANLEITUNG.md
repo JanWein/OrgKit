@@ -1,6 +1,6 @@
-# Portfolio Audit 1.1.0
+# Portfolio Audit 1.2.0
 
-[English](README.md) · [Eigenständiges ZIP herunterladen](https://github.com/JanWein/OrgKit/releases/download/portfolio-audit-v1.1.0/orgkit-portfolio-audit-1.1.0.zip) · [Veröffentlichung und Prüfsummen](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.1.0)
+[English](README.md) · [Eigenständiges ZIP herunterladen](https://github.com/JanWein/OrgKit/releases/download/portfolio-audit-v1.2.0/orgkit-portfolio-audit-1.2.0.zip) · [Veröffentlichung und Prüfsummen](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.2.0) · [Prüfschlüssel sperren](SCHLUESSEL.md)
 
 **Du möchtest weitere Teams anbinden?** Mit [zwei signierten Prüfpunkten](STUFEN.md) kannst du offene und ausdrücklich abgelehnte Aufträge über den Versionswechsel hinweg prüfen. Die folgende Einzelprüfung erfordert abgeschlossene Paare.
 
@@ -8,9 +8,9 @@ Gehören das Gitea-Ticket und die Matrix-Nachricht zum selben Commit und zur fre
 
 Verwende Node.js 24 und das [Portfolio für Gitea und Matrix aus OrgKit 1.15.0](https://github.com/JanWein/OrgKit/blob/v1.15.0/docs/projektziele.md). Das Werkzeug unterstützt die vom Installationsprogramm erzeugte Standardkonfiguration, eine einzige Bereitstellung und 1–12 Teams. Pro Team muss es mindestens ein vollständig zugestelltes Paar aus Ticket und Nachricht geben. Offene oder abgelehnte Aufträge schließen eine erfolgreiche Prüfung aus. **Behalte eine Ablehnung bei, auch wenn sich die Prüfung dadurch nicht abschließen lässt.**
 
-Vergleiche vor dem Entpacken den SHA-256-Wert des ZIPs mit dem veröffentlichten Wert. Unter PowerShell geht das mit `Get-FileHash orgkit-portfolio-audit-1.1.0.zip`, unter Linux mit `sha256sum orgkit-portfolio-audit-1.1.0.zip`. Die Installation über npm entfällt.
+Vergleiche vor dem Entpacken den SHA-256-Wert des ZIPs mit dem veröffentlichten Wert. Unter PowerShell geht das mit `Get-FileHash orgkit-portfolio-audit-1.2.0.zip`, unter Linux mit `sha256sum orgkit-portfolio-audit-1.2.0.zip`. Die Installation über npm entfällt.
 
-Lege neben `orgkit-portfolio-audit-1.1.0` und der Installation `live` einen privaten Arbeitsordner außerhalb der Versionsverwaltung und synchronisierter Verzeichnisse an. Führe die folgenden Befehle in diesem Arbeitsordner aus. Verwende UTF-8-JSON mit eindeutigen Schlüsseln und wähle für jede Ausgabe einen freien Dateinamen. Lass die erzeugten Dateien bytegenau unverändert, einschließlich Feldreihenfolge und Zeilenenden. Behandle alle Dateien vertraulich.
+Lege neben `orgkit-portfolio-audit-1.2.0` und der Installation `live` einen privaten Arbeitsordner außerhalb der Versionsverwaltung und synchronisierter Verzeichnisse an. Führe die folgenden Befehle in diesem Arbeitsordner aus. Verwende UTF-8-JSON mit eindeutigen Schlüsseln und wähle für jede Ausgabe einen freien Dateinamen. Lass die erzeugten Dateien bytegenau unverändert, einschließlich Feldreihenfolge und Zeilenenden. Behandle alle Dateien vertraulich.
 
 ## 1. Vor der Freigabe die erwarteten Ziele festhalten
 
@@ -44,7 +44,7 @@ Prüfe in Gitea die numerische Repository-ID `id` und den vollständigen Namen `
 3. Vergleiche den Einreicher, die gewählten Paketversionen, die Prüfsummen für Adapter und Verbindungen, beide Freigaberegeln und alle vier Ziele je Team mit der Installation und dem geprüften Entwurf. Führe den folgenden Befehl **vor** der Auswahl von **Approve deployment** aus.
 
 ```sh
-node ../orgkit-portfolio-audit-1.1.0/audit.mjs prepare proposal.json targets.json review.json
+node ../orgkit-portfolio-audit-1.2.0/audit.mjs prepare proposal.json targets.json review.json
 ```
 
 Prüfe die Anzahl der Teams und bewahre den ausgegebenen Wert `sha256` getrennt von `review.json` auf, etwa im betrieblichen Änderungsprotokoll. Gib nur den geprüften Vorschlag frei. Falls er abläuft oder sich ändert, prüfe den neuen Vorschlag und wiederhole den Schritt mit neuen Dateien.
@@ -56,7 +56,7 @@ Nutze für jeden freizugebenden Commit die [getrennten Freigaben für Ticket und
 Ersetze `REVIEW_SHA256` durch den in Schritt 1 gesicherten Wert aus 64 kleingeschriebenen Hexadezimalzeichen.
 
 ```sh
-node ../orgkit-portfolio-audit-1.1.0/audit.mjs capture ../live review.json REVIEW_SHA256 receipt.json
+node ../orgkit-portfolio-audit-1.2.0/audit.mjs capture ../live review.json REVIEW_SHA256 receipt.json
 ```
 
 Das Werkzeug prüft lokal die bereitgestellte Revision, den signierten Katalog, die Richtlinien, die installierten Adapterdateien und die CI-Regeln. Es gleicht das Prüfprotokoll, Ereignisse, Freigaben, erneute Zustellversuche und erfolgreiche CI-Prüfungen mit den gespeicherten Belegen des Workers ab. Es braucht dafür weder einen laufenden Hub noch Dienst-Token. Vergleiche die Teamzahl `teams` und die Anzahl vollständiger Paare `pairs` mit deinen Aufzeichnungen. Sichere den ausgegebenen Wert `sha256` für den Beleg getrennt von der Prüfsumme aus Schritt 1.
@@ -93,7 +93,7 @@ Beschaffe **beide ursprünglichen Prüfsummen** unabhängig von der empfangenen 
 - Ersetze `REVIEW_SHA256` durch die in Schritt 1 **vor der Bereitstellung** gesicherte Prüfsumme.
 
 ```sh
-node ../orgkit-portfolio-audit-1.1.0/audit.mjs verify receipt.json RECEIPT_SHA256 access.json REVIEW_SHA256
+node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify receipt.json RECEIPT_SHA256 access.json REVIEW_SHA256
 ```
 
 Das Werkzeug gleicht den Beleg und die eingebetteten Daten aus `review.json` **vor der ersten Netzwerkanfrage** mit beiden erwarteten Prüfsummen ab. Vergleiche bei Erfolg `teams` und `pairs` mit den erwarteten Anzahlen. Die lokale Installation bleibt beim Betreiber.

@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline'
 import { read, sha, write } from '../core/io.js'
 import { launchOffice } from '../tests/office-stack.js'
 import { adoptStages } from './stage-handoff.mjs'
+import { witnessSettings } from './stage-policy.mjs'
 
 let phase = 'fixture'
 const hex = /^[a-f0-9]{64}$/
@@ -16,11 +17,11 @@ const fingerprint = (key) => sha(key.export({ type: 'spki', format: 'der' }))
 const create = (file, bytes) => writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
 
 // Keep the reader process separate from the live Hub and worker credentials.
-function audit(command, args, refuse = false) {
+function audit(command, args, refuse = false, policy) {
   const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env
   const entry = resolve(process.env.ORGKIT_AUDIT_ENTRY || 'examples/portfolio-audit/audit.mjs')
   const result = spawnSync(process.execPath, [entry, command, ...args], {
-    env: { PATH, SystemRoot, TEMP, TMP, TMPDIR },
+    env: { PATH, SystemRoot, TEMP, TMP, TMPDIR, ...policy },
     encoding: 'utf8',
     timeout: 60000,
     windowsHide: true,
@@ -30,6 +31,8 @@ function audit(command, args, refuse = false) {
   if (refuse) {
     assert.equal(result.stdout, '')
     assert.match(result.stderr, /Portfolio audit failed\./)
+    if (policy)
+      assert.match(result.stderr, /check the local witness policy and approved signer fingerprints/)
     return
   }
   return JSON.parse(result.stdout)
@@ -330,8 +333,14 @@ async function trial() {
     phase = 'reject stale first-stage review'
     assert.notEqual(first.digest, second.digest)
     audit('verify-stage', [...final.report, file('access.json'), first.digest, ...prior.report], true)
+    phase = 'require both independently approved examiners'
+    const firstKey = prior.report[3]
+    const secondKey = final.report[3]
+    const allowed = await witnessSettings(file('approved.json'), [firstKey, secondKey])
+    const withdrawn = await witnessSettings(file('withdrawn.json'), [secondKey], [firstKey])
+    audit('verify-stage', final.args, true, withdrawn)
     phase = 'observer readback after teardown'
-    counts(audit('verify-stage', final.args), 2)
+    counts(audit('verify-stage', final.args, false, allowed), 2)
     await write(file('stock-delivered.json'), delivered)
     console.log(
       JSON.stringify({
@@ -346,6 +355,7 @@ async function trial() {
         preservedWaiting: 1,
         changedCheckpointBlocked: true,
         substitutedKeyBlocked: true,
+        revokedPriorBlocked: true,
         verifiedAfterTeardown: true,
       }),
     )

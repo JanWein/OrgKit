@@ -75,7 +75,7 @@ Der Empfänger prüft beide Übertragungsdateien, Signaturen, gemeinsame Pakete 
 
 ## 4. Betrieb · Die bestehende Installation vor den Freigaben prüfen
 
-Setze [Portfolio Audit 1.1.0, Schritt 1](../examples/portfolio-audit/STUFEN.md#1-installation-und-unabhängige-vergleichswerte-vorbereiten) **beim Vergleich mit `live/staged-targets.json`** fort. Überspringe den dortigen Befehl zum Erstellen der Installation. Sie ist bereits eingerichtet.
+Setze [Portfolio Audit 1.2.0, Schritt 1](../examples/portfolio-audit/STUFEN.md#1-installation-und-unabhängige-vergleichswerte-vorbereiten) **beim Vergleich mit `live/staged-targets.json`** fort. Überspringe den dortigen Befehl zum Erstellen der Installation. Sie ist bereits eingerichtet.
 
 1. Vergleiche `publisher`, `initial` und beide Werte unter `versions` mit dem unabhängigen Protokoll. Ergänze die unabhängig freigegebene vollständige Liste `teams` für `approved-targets.json`. Behalte deren Reihenfolge und alle Ziele bei.
 2. Prüfe `live/company.json` für den ersten Vorschlag. Führe vor der Freigabe `plan-stage` aus. Erfasse die gestoppte erste Revision und lass den Prüfstand vor dem Antrag auf Erweiterung offline signieren.

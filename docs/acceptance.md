@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Portfolio Audit 1.2.0
+
+Read [Manage witness keys](../examples/portfolio-audit/KEYS.md) or [Signaturschlüssel verwalten](../examples/portfolio-audit/SCHLUESSEL.md). The separate auditor needs only Node.js 24. For the qualification exercise use source tagged `portfolio-audit-v1.2.0` with `npm ci --ignore-scripts`. Run `node --test tests/stage-witness.test.js tests/stage-continuity.test.js`. Require the prior signer to remain trusted when the second signer changes. Confirm that an invalid policy, an unlisted or revoked signer, or a stale digest blocks access to the evidence.
+
+Build the auditor with `python scripts/portfolio-audit.py NEW_DIRECTORY`. Extract the ZIP and set `ORGKIT_AUDIT_ENTRY` to the absolute path of the extracted `audit.mjs`. Run `node qualification/staged-audit.mjs --adopt --policy` from the source directory. Expect 14 ordinary refusals, five additional policy refusals before service readback and two completed pairs. This exercise creates temporary policies. The connected job must reject a withdrawn first signer, then verify both pairs with the approved keys after teardown. The keys and policies are controlled fixtures. See [decision 0028](decisions/0028-witness-policy.md).
+
 ## Runtime 1.24.0
 
 Follow [the staged portfolio handoff](portfolio-handoff.md) or [die deutsche Anleitung](portfolio-uebergabe.md). Run `node --test tests/project-portfolio-config.test.js tests/project-portfolio-release.test.js tests/staged-portfolio.test.js tests/stage-adoption.test.js tests/stage-publish-cli.test.js`. Require both the old full transfer and the new pair to work with independently chosen connections. Change a single archive digest, switch signers, or supply a correctly signed initial root that swaps team exports. Every mismatch must fail before any provider policy or Hub configuration is created.

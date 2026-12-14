@@ -9,7 +9,7 @@ import { capture } from './capture.mjs'
 import { checkRemote, validReference } from './readback.mjs'
 
 const usage = [
-  'Portfolio Audit 1.1.0 · Node.js 24',
+  'Portfolio Audit 1.2.0 · Node.js 24',
   'node audit.mjs prepare PROPOSAL TARGETS NEW-REVIEW',
   'node audit.mjs capture INSTALLATION REVIEW REVIEW-SHA256 NEW-RECEIPT',
   'node audit.mjs verify RECEIPT RECEIPT-SHA256 ACCESS REVIEW-SHA256',
@@ -17,6 +17,8 @@ const usage = [
   'node audit.mjs capture-stage INSTALLATION REVIEW REVIEW-SHA256 NEW-CHECKPOINT [PREVIOUS]',
   'node audit.mjs verify-stage CHECKPOINT SHA256 PUBLIC-KEY KEY-SHA256 SIGNATURE ACCESS REVIEW-SHA256 [PREVIOUS]',
   'For stage two append PREVIOUS as five arguments: CHECKPOINT SHA256 PUBLIC-KEY KEY-SHA256 SIGNATURE.',
+  'Stage commands can require ORGKIT_WITNESS_POLICY and ORGKIT_WITNESS_POLICY_SHA256 together.',
+  'When neither is set, no local witness list is enforced. See KEYS.md or SCHLUESSEL.md.',
   'Only verify and verify-stage access the network. Supply your own private access file.',
 ].join('\n')
 export async function verificationRequests(receipt, access, base) {

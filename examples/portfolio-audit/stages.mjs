@@ -6,6 +6,7 @@ import { check, encode, fields, fileBytes, hex, load, pinned, save, sha } from '
 import { checkStageReview, prepareStage } from './stage-review.mjs'
 import { captureStage } from './stage-capture.mjs'
 import { checkStagedRemote, stagedRecords, stagedRequests } from './readback.mjs'
+import { checkWitnessPolicy, policyStep } from './witness-policy.mjs'
 
 // A decommissioned installation can no longer be inspected. Compare the
 // externally visible identities and final decisions before service readback.
@@ -85,7 +86,7 @@ export function checkCheckpoint(checkpoint, prior) {
 
 // Witnesses sign the entire canonical file, including the final newline.
 // Trust comes from independently supplied digests, never from bundled keys.
-export async function witness([file, sha256, keyPath, signer, signaturePath], prior) {
+async function verifyWitness([file, sha256, keyPath, signer, signaturePath], prior) {
   check(hex(signer))
   const checkpoint = await pinned(file, sha256)
   const pem = await fileBytes(keyPath)
@@ -102,11 +103,25 @@ export async function witness([file, sha256, keyPath, signer, signaturePath], pr
   return { checkpoint, signer, sha256, counts }
 }
 
+// A direct call must also recheck a previously verified signer after a withdrawal.
+export async function witness(proof, prior) {
+  const current = [...proof]
+  const previous = prior && { ...prior }
+  await checkWitnessPolicy(previous ? [previous.signer, current[3]] : [current[3]])
+  return verifyWitness(current, previous)
+}
+
 export async function stageCommand(command, args, stage) {
   const count = { 'plan-stage': 3, 'capture-stage': 4, 'verify-stage': 7 }[command]
   check(args.length === count || args.length === count + 5)
+  const previous = args.slice(count)
+  const current = command === 'verify-stage' ? args.slice(0, 5) : undefined
+  stage(policyStep)
+  const signers = previous.length ? [previous[3]] : []
+  if (current) signers.push(current[3])
+  await checkWitnessPolicy(signers)
   stage('check the original checkpoint, digest, witness key and signature')
-  const prior = args.length > count ? await witness(args.slice(count)) : undefined
+  const prior = previous.length ? await verifyWitness(previous) : undefined
   if (command === 'plan-stage') {
     stage('check the pending proposal against the approved targets and prior stage')
     const result = prepareStage(await load(args[0]), await load(args[1]), prior)
@@ -124,7 +139,7 @@ export async function stageCommand(command, args, stage) {
     return { sha256: await save(args[3], checkpoint), ...counts }
   }
   stage('check the checkpoint, signature, witness fingerprint and original review digest')
-  const { checkpoint, counts } = await witness(args.slice(0, 5), prior)
+  const { checkpoint, counts } = await verifyWitness(current, prior)
   check(hex(args[6]) && checkpoint.reviewSha256 === args[6])
   stage('check the approved local accounts and service destinations')
   const requests = await stagedRequests(
