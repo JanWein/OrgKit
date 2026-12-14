@@ -2,7 +2,7 @@ import { lstat, mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { loadPolicy, separateBaseline } from './baseline.js'
 import { updateGraph } from './closure.js'
-import { installChecks, readMappings } from './install-checks.js'
+import { checkExpiry, installChecks, readMappings } from './install-checks.js'
 import { checkedDocument, digest, ensure, MAX_BYTES, pretty, regularBytes, sha } from './io.js'
 import { adapterFiles, releaseBindings } from './release-bindings.js'
 import { fingerprint, installationCatalog, publisherKeys } from './registry.js'
@@ -91,10 +91,7 @@ async function verifyTrust(file, catalog, policy, checks) {
     const [active] = await publisherKeys(catalog.base, source)
     ensure(fingerprint(active) === source.fingerprint, 'Use the active publisher for ' + ns)
   }
-  for (const source of Object.values(catalog.policy.sources))
-    ensure(!source.expires || Date.parse(source.expires) > Date.now(), 'Expired installation source')
-  for (const check of checks)
-    ensure(Date.parse(check.completed) >= Date.now() - 30 * 86400000, 'Expired installation evidence')
+  checkExpiry(catalog, checks)
 }
 
 async function verifyDirectory(destination, providers, catalog) {

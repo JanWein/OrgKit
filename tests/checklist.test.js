@@ -7,6 +7,7 @@ import { endorse } from '../core/behavior.js'
 import { checkTemplate } from '../core/check-template.js'
 import { planChecks } from '../core/checklist.js'
 import { harnessGraph } from '../core/closure.js'
+import { checkExpiry } from '../core/install-checks.js'
 import { installBlueprint } from '../core/install-blueprint.js'
 import { digest, read, sha, write } from '../core/io.js'
 import { openCatalog, publish } from '../core/registry.js'
@@ -407,6 +408,18 @@ test('the 256 check limit counts distinct outputs after grouping instances', asy
   }
   await write(request.root, root)
   await assert.rejects(planChecks(request), /256 required checks/)
+})
+
+test('proofs and sources are still fresh together at the end of the scan', () => {
+  const end = Date.parse('2026-03-31T12:00:00.000Z')
+  const expired = { completed: '2026-03-01T12:00:00.000Z' }
+  const recent = { completed: '2026-03-31T11:00:00.000Z' }
+  const source = { expires: '2026-04-01T12:00:00.000Z' }
+  const catalog = { policy: { sources: { forge: source } } }
+  checkExpiry(catalog, [expired, recent], end)
+  assert.throws(() => checkExpiry(catalog, [expired, recent], end + 1), /Expired installation evidence/)
+  source.expires = new Date(end).toISOString()
+  assert.throws(() => checkExpiry(catalog, [], end), /Expired installation source/)
 })
 
 test('the byte budget counts suite details once per port even for one shared contract', async (t) => {

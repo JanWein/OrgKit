@@ -1,6 +1,6 @@
 import { checkedSize, checkRequirements } from './check-requirements.js'
 import { updateGraph } from './closure.js'
-import { readMappings, verifySubmittedChecks } from './install-checks.js'
+import { checkExpiry, readMappings, verifySubmittedChecks } from './install-checks.js'
 import { checkedDocument, ensure, pretty, sha } from './io.js'
 import { installationCatalog } from './registry.js'
 import { releaseBindings } from './release-bindings.js'
@@ -17,11 +17,13 @@ export async function planChecks({ root, policy, releases, checks }) {
   const graph = updateGraph(catalog, draft)
   const bindings = releaseBindings(catalog, graph.selections, graph.resources, mapping, false)
   const report = checkRequirements(catalog, graph, sha(pretty(draft)), mapping)
-  if (checks === undefined) return report
 
   const rows = new Map(report.outputs.map((row) => [key(row), row]))
-  const result = await verifySubmittedChecks(checks, catalog, new Map(rows), mapping, bindings)
-  for (const check of result.checks) {
+  const verified =
+    checks === undefined
+      ? []
+      : (await verifySubmittedChecks(checks, catalog, new Map(rows), mapping, bindings)).checks
+  for (const check of verified) {
     const row = rows.get(key(check))
     ensure(
       row.status === 'pending' &&
@@ -33,7 +35,9 @@ export async function planChecks({ root, policy, releases, checks }) {
     )
     Object.assign(row, { status: 'verified', reviewer: check.reviewer, review: check.review })
   }
-  report.matched = result.checks.length
+  report.matched = verified.length
   report.complete = report.matched > 0 && report.matched === report.expected && !report.untestable.length
-  return checkedSize(report)
+  checkedSize(report)
+  checkExpiry(catalog, verified)
+  return report
 }

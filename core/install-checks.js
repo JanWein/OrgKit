@@ -36,6 +36,15 @@ export async function readMappings(path) {
   return result.data
 }
 
+// The first proof or source can expire while later files are still being
+// checked. Assess the whole set at the same instant before reporting success.
+export function checkExpiry(catalog, checks, now = Date.now()) {
+  for (const source of Object.values(catalog.policy.sources))
+    ensure(!source.expires || Date.parse(source.expires) > now, 'Expired installation source')
+  for (const check of checks)
+    ensure(Date.parse(check.completed) >= now - 30 * 86400000, 'Expired installation evidence')
+}
+
 export async function installChecks(path, catalog, graph, releases, bindings) {
   const { expected, untestable } = requiredOutputs(graph.resources)
   ensure(!untestable.length, 'Component has no testable outputs: ' + untestable[0])
