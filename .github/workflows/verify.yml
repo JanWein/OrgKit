@@ -240,11 +240,13 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci --no-fund --ignore-scripts
-      - run: npm run exchange -- exchange.json
+      - run: "python -m pip install --only-binary=:all: -r examples/interop/requirements.txt"
+      - name: Verify both Git reader endorsements in Node and Python
+        run: ORGKIT_EVIDENCE_PYTHON="$(command -v python)" npm run exchange -- exchange.json
       - name: Check signed catalog pagination, updates and offline locks
         run: node qualification/catalog/verify.mjs
-      - run: "python -m pip install --only-binary=:all: -r examples/interop/requirements.txt"
       - run: python -B examples/interop/test_verify.py
+      - run: python -B examples/interop/test_evidence.py
       - run: python -B examples/interop/test_transfer.py
       - run: python -B examples/interop/test_connections.py
       - run: python -B examples/interop/test_handoff.py

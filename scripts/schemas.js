@@ -4,7 +4,7 @@ import { dependencySchema } from '../core/pins.js'
 import { baselineSchema } from '../core/baseline.js'
 import { requestSchema } from '../core/revocation.js'
 import { transferSchema } from '../core/transfer.js'
-import { behaviorSchema, statementSchema } from '../core/behavior.js'
+import { behaviorSchema, statementSchema, releaseStatementSchema } from '../core/behavior.js'
 import { requirementsSchema } from '../core/recommend.js'
 import { hubSchema } from '../core/identity.js'
 import { profileSchema, listingSchema } from '../core/ecosystem.js'
@@ -26,6 +26,7 @@ for (const [name, schema] of Object.entries({
   revocations: baselineSchema,
   behavior: behaviorSchema,
   statement: statementSchema,
+  'release-statement': releaseStatementSchema,
   registry: registrySchema,
   worker: workerSchema,
 })) {

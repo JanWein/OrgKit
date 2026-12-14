@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "_type": {
+      "type": "string",
+      "const": "https://in-toto.io/Statement/v1"
+    },
+    "predicateType": {
+      "type": "string",
+      "const": "https://github.com/JanWein/OrgKit/blob/main/docs/behavior.md#releases-v1"
+    },
+    "subject": {
+      "minItems": 3,
+      "maxItems": 1024,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+          },
+          "digest": {
+            "type": "object",
+            "properties": {
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "digest"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "predicate": {
+      "type": "object",
+      "properties": {
+        "contract": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+        },
+        "port": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$"
+        },
+        "suite": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "fixtures": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "blueprint": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "completed": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+        },
+        "cases": {
+          "minItems": 1,
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "lock": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "reads": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "events": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "lock",
+              "reads",
+              "events"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "publishers": {
+          "minItems": 3,
+          "maxItems": 1024,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+              },
+              "signer": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "name",
+              "signer"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "adapters": {
+          "minItems": 1,
+          "maxItems": 256,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}$"
+              },
+              "release": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}\\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
+              },
+              "runner": {
+                "type": "string",
+                "enum": [
+                  "node",
+                  "python",
+                  "wasm"
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "release",
+              "runner"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "contract",
+        "port",
+        "suite",
+        "fixtures",
+        "blueprint",
+        "completed",
+        "cases",
+        "publishers",
+        "adapters"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "_type",
+    "predicateType",
+    "subject",
+    "predicate"
+  ],
+  "additionalProperties": false
+}

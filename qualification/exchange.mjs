@@ -5,15 +5,18 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash, createPublicKey, randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const runFile = promisify(execFile)
 const cli = fileURLToPath(new URL('../bin/orgkit.js', import.meta.url))
 const templates = fileURLToPath(new URL('../examples/exchange/', import.meta.url))
+const python = process.env.ORGKIT_EVIDENCE_PYTHON
+if (python !== undefined) assert(isAbsolute(python), 'ORGKIT_EVIDENCE_PYTHON must be an absolute path')
+const evidenceTool = fileURLToPath(new URL('../examples/interop/evidence.py', import.meta.url))
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-exchange-'))
 const text = (path) => readFile(path, 'utf8')
 const read = async (path) => JSON.parse(await text(path))
@@ -292,6 +295,156 @@ async function update(a, slug, filename, patch) {
   await releaseCode(a, slug, filename.split('.').at(-1))
   await market(a, [await listing(a)])
 }
+// Each organization independently accepted the signed catalogs before installation.
+// Only those snapshots, public keys and read access go to its review directory.
+async function catalogDesk(name, from) {
+  const home = resolve(base, name)
+  await mkdir(home, { mode: 0o700 })
+  const desk = { home, file: (f) => resolve(home, f), policy: 'catalog.json', env: {} }
+  const catalog = await read(from.catalog)
+  assert.deepEqual(catalog.providers, {})
+  assert.deepEqual(Object.keys(catalog.sources).sort(), ['chronicle', 'gitops', 'vocab'])
+  for (const { publicKey, snapshot, tokenEnv } of Object.values(catalog.sources)) {
+    assert.ok(snapshot)
+    await cp(from.file(publicKey), desk.file(publicKey))
+    if (tokenEnv) desk.env[tokenEnv] = from.env[tokenEnv]
+  }
+  await write(desk.file(desk.policy), catalog)
+  return desk
+}
+
+async function readerEvidence(workshop, partner, publishers) {
+  const reviewer = await catalogDesk('reviewer', workshop)
+  const recipient = await catalogDesk('recipient', partner)
+  await orgkit(reviewer, 'keygen', 'reviewer')
+  const publicKey = 'reviewer.pub'
+  const { fingerprint } = await orgkit(reviewer, 'fingerprint', publicKey)
+  assert.ok(publishers.every((a) => a.fingerprint !== fingerprint))
+  for (const a of [partner, recipient]) await cp(reviewer.file(publicKey), a.file(publicKey))
+  for (const a of [partner, reviewer, recipient])
+    await write(a.file('fixture.json'), { commit: partner.commit })
+
+  async function attest(provider, runner) {
+    const id = provider.replace('/', '-')
+    const component = provider + '@1.0.0'
+    const adapter = provider + '-code@1.0.0'
+    const harness = id + '-harness.json'
+    const bindings = id + '-releases.json'
+    const report = id + '-statement.json'
+    const proof = id + '-proof.json'
+    const test = await read(root(workshop))
+    test.name = 'partner/compatibility'
+    test.nodes = { source: { use: component, inputs: { project: { $input: 'project' } } } }
+    test.provides = { revision: 'vocab/revision@1.0.0' }
+    test.exports = { revision: 'source.revision' }
+    for (const a of [partner, reviewer, recipient]) {
+      await write(a.file(harness), test)
+      await write(a.file(bindings), { [provider]: adapter })
+    }
+    const args = [harness, 'revision', '--input', 'fixture.json', '--releases', bindings]
+    const statement = await orgkit(
+      partner,
+      'exercise',
+      ...args,
+      '--policy',
+      partner.policy,
+      '--state',
+      'behavior-' + provider.split('/')[0],
+    )
+    const { contract, suite, cases, adapters } = statement.predicate
+    assert.equal(contract, test.provides.revision)
+    assert.equal(cases.length, 2)
+    assert.deepEqual(adapters, [{ provider, release: adapter, runner }])
+    assert.deepEqual(
+      statement.subject.map((s) => s.name),
+      [component, adapter, contract].sort(),
+    )
+    assert.ok(!JSON.stringify(statement).includes(partner.commit))
+    await write(reviewer.file(report), statement)
+    const checked = await orgkit(
+      reviewer,
+      'review-statement',
+      report,
+      ...args,
+      '--policy',
+      reviewer.policy,
+    )
+    assert.equal(checked.scope, 'catalog')
+    assert.equal(checked.executed, false)
+    assert.equal(checked.executionPinsChecked, false)
+    assert.equal(checked.signed, false)
+    const { review } = checked
+    assert.equal(review, hash(JSON.stringify(statement)))
+    const envelope = await orgkit(
+      reviewer,
+      'endorse',
+      report,
+      '--key',
+      'reviewer.key',
+      '--review',
+      review,
+    )
+    for (const a of [partner, recipient]) await write(a.file(proof), envelope)
+    const verify = (a, expected = fingerprint) =>
+      orgkit(
+        a,
+        'evidence',
+        proof,
+        ...args,
+        '--policy',
+        a.policy,
+        '--public-key',
+        publicKey,
+        '--reviewer',
+        expected,
+        ...(a === recipient ? ['--catalog-only'] : []),
+      )
+    await assert.rejects(verify(recipient, publishers[0].fingerprint), /Reviewer fingerprint mismatch/)
+    for (const a of [recipient, partner]) {
+      const verified = await verify(a)
+      assert.equal(verified.scope, a === recipient ? 'catalog' : 'installation')
+      assert.equal(verified.verified, true)
+      assert.equal(verified.executed, false)
+      assert.equal(verified.executionPinsChecked, a === partner)
+      assert.equal(verified.verifier, fingerprint)
+      assert.equal(verified.review, review)
+      assert.deepEqual(verified.subject, statement.subject)
+      assert.deepEqual(verified.predicate, statement.predicate)
+    }
+    if (python) {
+      await cp(reviewer.file(report), recipient.file(report))
+      const output = await run(recipient.home, python, [
+        '-B',
+        '-E',
+        '-s',
+        evidenceTool,
+        proof,
+        report,
+        review,
+        publicKey,
+        fingerprint,
+      ])
+      assert.deepEqual(JSON.parse(output), {
+        scope: 'releases-v1',
+        fingerprint,
+        review,
+        subjects: statement.subject.length,
+        publishers: statement.predicate.publishers.length,
+        adapters: 1,
+        cases: cases.length,
+      })
+    }
+    return { suite, verify, evidence: { component, adapter, review, cases: cases.length } }
+  }
+  try {
+    const readers = [await attest('gitops/source', 'node'), await attest('chronicle/head', 'python')]
+    assert.equal(readers[0].suite, readers[1].suite)
+    return { fingerprint, readers }
+  } finally {
+    await unlink(reviewer.file('reviewer.key'))
+  }
+}
+
 async function trial() {
   const [vocab, gitops, chronicle, workshop, partner] = await Promise.all(
     ['vocab', 'gitops', 'chronicle', 'workshop', 'partner'].map(actor),
@@ -332,6 +485,7 @@ async function trial() {
     await accept(a, vocab, 'revision')
     await accept(a, gitops, 'source')
     await accept(a, chronicle, 'journal')
+    a.catalog = a.policy
     if (extra.length) await accept(a, workshop, 'tracking')
     await writeFile(a.file('checkout.path'), a.repo)
     if (extra.length) await writeFile(a.file('comparison.path'), a.repo)
@@ -353,32 +507,7 @@ async function trial() {
   step(6, 'The operator signed and published the working blueprint without deployment data')
   await onboard(partner, [workshop])
   // Both readers run the same vectors from the independently published contract.
-  await write(partner.file('fixture.json'), { commit: partner.commit })
-  const contracts = []
-  for (const name of ['gitops/source', 'chronicle/head']) {
-    const rootFile = name.replace('/', '-') + '-harness.json'
-    const test = await read(root(workshop))
-    test.name = 'partner/compatibility'
-    test.nodes = { source: { use: name + '@1.0.0', inputs: { project: { $input: 'project' } } } }
-    test.provides = { revision: 'vocab/revision@1.0.0' }
-    test.exports = { revision: 'source.revision' }
-    await write(partner.file(rootFile), test)
-    const statement = await orgkit(
-      partner,
-      'exercise',
-      rootFile,
-      'revision',
-      '--input',
-      'fixture.json',
-      '--policy',
-      partner.policy,
-      '--state',
-      'behavior-' + name.split('/')[0],
-    )
-    assert.equal(statement.predicate.cases.length, 2)
-    contracts.push(statement.predicate.suite)
-  }
-  assert.equal(contracts[0], contracts[1])
+  const { fingerprint, readers } = await readerEvidence(workshop, partner, all)
   await write(workshop.file('fixture.json'), { commit: workshop.commit })
   const suite = await orgkit(
     workshop,
@@ -447,6 +576,11 @@ async function trial() {
   assert.deepEqual(pinned.outputs, result)
   await approve(partner, 'gitops/source', '1.1.0')
   await approve(partner, 'chronicle/journal', '1.1.0')
+  await assert.rejects(
+    readers[0].verify(partner),
+    /Installed adapter does not match the reviewed release/,
+  )
+  assert.equal((await readers[1].verify(partner)).verified, true)
   await writeFile(partner.source('decision.md'), 'Review accepted\n')
   await commit(partner, 'Make a second observation')
   const upgraded = await deploy(partner, 'updated.json')
@@ -578,7 +712,16 @@ async function trial() {
   return {
     scope: 'controlled, single operator, loopback',
     externalAdoption: false,
-    testedSuites: { reader: contracts[0], journal: suite.predicate.suite },
+    testedSuites: { reader: readers[0].suite, journal: suite.predicate.suite },
+    behaviorEvidence: {
+      reviewer: fingerprint,
+      readers: readers.map((r) => r.evidence),
+      catalogVerified: true,
+      installationVerified: true,
+      wrongReviewerBlocked: true,
+      oldAdapterBlocked: true,
+      pythonVerified: Boolean(python),
+    },
     trace,
     actors: all.map((a) => ({ name: a.name, revision: a.commit, fingerprint: a.fingerprint })),
     partner: {

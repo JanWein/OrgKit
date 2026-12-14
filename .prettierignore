@@ -16,6 +16,7 @@ spec/market.schema.json
 spec/requirements.schema.json
 spec/behavior.schema.json
 spec/statement.schema.json
+spec/release-statement.schema.json
 spec/mapping.schema.json
 spec/dependencies.schema.json
 spec/transfer.schema.json

@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0019](decisions/0019-release-evidence.md) separates catalog review of an endorsed behavior report from installation checks.
+
 [Decision 0018](decisions/0018-delivery-review.md) explains how a Hub checks pending deliveries when a deployment changes a workflow.
 
 [Decision 0017](decisions/0017-portfolio-audit.md) follows a reviewed portfolio into the worker and back to the original Gitea and Matrix records.

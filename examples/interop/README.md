@@ -14,6 +14,22 @@ python -B roundtrip.py
 
 The round trip generates temporary keys, runs the Python publisher from the exchange example and verifies two Git contracts. The reader also rejects a freshly signed listing with an expired date. Both sides are controlled fixtures. No OrgKit installation is required.
 
+## Verify a reviewer's endorsement
+
+Use `evidence.py` with a signed [OrgKit 1.17.0 release statement](https://github.com/JanWein/OrgKit/blob/v1.17.0/docs/behavior.md#releases-v1). Obtain the reviewed statement and the reviewer's Ed25519 public key in SPKI PEM format. Confirm both lowercase SHA-256 values through trusted channels before accepting the proof.
+
+- Replace `REVIEW_SHA256` with the `review` returned by `review-statement`. It covers compact UTF-8 JSON with the original property order and no trailing newline. A pretty-printed statement file can have a different file hash.
+- Replace `REVIEWER_SHA256` with the reviewer's public key fingerprint over SPKI DER. This key must differ from every publisher key listed in the statement.
+
+```sh
+python -B test_evidence.py
+python -B evidence.py proof.json statement.json REVIEW_SHA256 reviewer.pub REVIEWER_SHA256
+```
+
+Success prints the scope `releases-v1`, both digests and counts of subjects, publisher entries, adapters and test cases. One publisher can sign several releases. A rejected proof exits with status 1. The reader accepts a flattened Ed25519 JWS with a payload up to 384 KiB and a completion time up to 30 days old or 60 seconds ahead.
+
+The check runs offline. It verifies the signature and agreement with the reviewed statement. It cannot verify the underlying publisher signatures, inspect an installation or establish that a reviewer observed a test run. To compare the same proofs with a catalog and an installation, try the [controlled exchange](https://github.com/JanWein/OrgKit/blob/v1.17.0/docs/exchange.md#optional-python-check).
+
 ## Compare a pinned blueprint with a plan
 
 With the same Python environment, use `handoff.py` to compare a pinned blueprint with a plan or one proposal from [OrgKit 1.15](https://github.com/JanWein/OrgKit/blob/v1.15.0/docs/updates.md#pin-resolution). Get the expected SHA-256 from the reviewer through a separate trusted channel. Save the original draft bytes, a trusted plan response and any explicit operator inputs privately. Replace `EXPECTED_SHA256` with the lowercase digest. With empty inputs omit `--inputs inputs.json`.

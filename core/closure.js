@@ -151,9 +151,16 @@ export function updateGraph(catalog, root, preferred) {
   return { ...result, instances, requests }
 }
 
+// Behavior vectors supply concrete inputs. Check forwarded values against
+// every nested schema, even on a reviewer machine with no installed code.
+export function harnessGraph(catalog, root, inputs) {
+  const known = configure(root, inputs, 'Test harness')
+  return graph(catalog, root, true, undefined, { known, pending: new Map() })
+}
+
 // A draft may select new dependencies. A received release always starts
 // with signed pins and must account for every selection in every scope.
-function graph(catalog, root, report = false, trace) {
+function graph(catalog, root, report = false, trace, initialInputs) {
   const instances = trace?.instances
   if (!instances) ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
   const refs = new Set([refOf(root)])
@@ -303,6 +310,6 @@ function graph(catalog, root, report = false, trace) {
       )
     return outputs
   }
-  const outputs = expand(root, '', {}, [], [])
+  const outputs = expand(root, '', {}, [], [], initialInputs)
   return { refs, selections, resources, workflows, parameters, outputs }
 }

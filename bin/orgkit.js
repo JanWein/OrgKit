@@ -26,6 +26,16 @@ import { profile, discover, trust, bundle, install, updateSnapshot, mirror } fro
 import { backup, restore } from '../core/artifacts.js'
 import { market, search } from '../core/market.js'
 
+const releaseUsage = {
+  exercise:
+    'exercise <harness> <port> --releases <bindings.json> --policy <file> --state <new-dir> [--input <fixtures>]',
+  'review-statement':
+    'review-statement <statement> <harness> <port> --releases <bindings.json> --policy <file> [--input <fixtures>]',
+  endorse: 'endorse <statement> --key <verifier.key> --review <digest>',
+  evidence:
+    'evidence <envelope> <harness> <port> --releases <bindings.json> --policy <file> --public-key <verifier.pub> --reviewer <fingerprint> [--catalog-only] [--input <fixtures>]',
+}
+
 const help = `OrgKit • Enterprise as Code
   orgkit --version                         print the installed OrgKit version
   orgkit demo                              initialize three local demo registries
@@ -43,6 +53,10 @@ const help = `OrgKit • Enterprise as Code
   orgkit exercise <blueprint> <port> --policy <file> --state <new-dir> [--input <fixtures>]
   orgkit endorse <statement.json> --key <verifier.key>    sign a separately reviewed report
   orgkit evidence <envelope.json> <blueprint> <port> --public-key <verifier.pub> --policy <file> [--input <fixtures>]
+  orgkit ${releaseUsage.exercise}
+  orgkit ${releaseUsage['review-statement']}
+  orgkit ${releaseUsage.endorse}
+  orgkit ${releaseUsage.evidence}
   orgkit hash <file>                       SHA-256 for an operator policy
   orgkit fingerprint <publisher.pub>       SHA-256 of an Ed25519 public key's SPKI DER
   orgkit pin <provider> --policy <file>    print the worker execution pin
@@ -96,23 +110,51 @@ Options: --policy <file> (default .orgkit/policy.json)
          --input <file>  root inputs for plan, lock, apply
          --locked <file> require a matching lock on plan or apply
          --expect-blueprint <sha256> require an exact pinned blueprint for plan, lock or apply
-         --review <hash> approve a specific plan including a move or transfer
+         --review <hash> approve a reviewed plan, update or release statement
+         --reviewer <fingerprint> trusted reviewer's SHA-256 fingerprint in lowercase hex
+         --catalog-only verify release evidence without checking installed providers
 `
-async function updateDocument(file) {
+async function checkedDocument(file, label) {
   const bytes = await bounded(createReadStream(file))
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  const data = parse(text, 'Update document')
+  const data = parse(text, label)
   // JSON.parse drops earlier duplicate keys, including escaped spellings.
   // Compare the number of member separators outside strings before and after.
   const count = (json) => json.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length
-  ensure(count(text) === count(JSON.stringify(data)), 'Duplicate key in update document')
+  ensure(count(text) === count(JSON.stringify(data)), 'Duplicate key in ' + label.toLowerCase())
   return data
+}
+const updateDocument = (file) => checkedDocument(file, 'Update document')
+const behaviorDocument = (file) => checkedDocument(file, 'Behavior document')
+
+function releaseArguments(cmd, args, options, unique) {
+  const required = cmd === 'endorse' ? ['key', 'review'] : ['policy', 'releases']
+  if (cmd === 'exercise') required.push('state')
+  if (cmd === 'evidence') required.push('public-key', 'reviewer')
+  const allowed = new Set(required)
+  if (cmd !== 'endorse') allowed.add('input')
+  if (cmd === 'evidence') allowed.add('catalog-only')
+  const arity = cmd === 'endorse' ? 1 : cmd === 'exercise' ? 2 : 3
+  const argument = (value) => typeof value === 'string' && value.length && !value.startsWith('-')
+  ensure(
+    unique &&
+      args.length === arity &&
+      args.every(argument) &&
+      required.every((key) => Object.hasOwn(options, key)) &&
+      Object.entries(options).every(
+        ([key, value]) => allowed.has(key) && (key === 'catalog-only' || argument(value)),
+      ) &&
+      [options.review, options.reviewer].every(
+        (digest) => digest === undefined || /^[a-f0-9]{64}$/.test(digest),
+      ),
+    'Use ' + releaseUsage[cmd],
+  )
 }
 
 async function main() {
   const {
     values: v,
-    positionals: [cmd, a, b, c, d],
+    positionals,
     tokens,
   } = parseArgs({
     allowPositionals: true,
@@ -131,6 +173,8 @@ async function main() {
           'input',
           'locked',
           'review',
+          'releases',
+          'reviewer',
           'until',
           'from',
           'language',
@@ -148,6 +192,7 @@ async function main() {
       ),
       yes: { type: 'boolean' },
       pin: { type: 'boolean' },
+      'catalog-only': { type: 'boolean' },
       adapter: { type: 'string', multiple: true },
       detailed: { type: 'boolean' },
       snapshot: { type: 'boolean' },
@@ -159,8 +204,20 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
     },
   })
+  const [cmd, a, b, c, d] = positionals
   const expected = v['expect-blueprint']
   const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
+  const releases = v.releases !== undefined
+  ensure(
+    !releases || ['exercise', 'review-statement', 'evidence'].includes(cmd),
+    'Use --releases with exercise, review-statement or evidence',
+  )
+  ensure(
+    (v.reviewer === undefined && !v['catalog-only']) || (cmd === 'evidence' && releases),
+    'Use --reviewer and --catalog-only only with evidence --releases',
+  )
+  if (releases || cmd === 'review-statement' || (cmd === 'endorse' && v.review !== undefined))
+    releaseArguments(cmd, positionals.slice(1), v, uniqueOptions)
   ensure(
     expected === undefined ||
       (['plan', 'apply', 'lock'].includes(cmd) && /^[a-f0-9]{64}$/.test(expected) && uniqueOptions),
@@ -395,17 +452,33 @@ async function main() {
       await writeFile(v.save, pretty(result.manifest), { flag: 'wx', mode: 0o600 })
     return result
   }
-  if (cmd === 'exercise' || cmd === 'evidence' || cmd === 'endorse') {
-    const { exercise, evidence, endorse } = await import('../core/behavior.js')
-    if (cmd === 'endorse') return endorse(await read(a), v.key)
+  if (Object.hasOwn(releaseUsage, cmd)) {
+    const { exercise, evidence, endorse, reviewStatement } = await import('../core/behavior.js')
+    if (cmd === 'endorse') return endorse(await behaviorDocument(a), v.key, v.review)
+    const document = releases ? behaviorDocument : read
     const options = {
       policy,
-      root: await read(cmd === 'exercise' ? a : b),
+      root: await document(cmd === 'exercise' ? a : b),
       port: cmd === 'exercise' ? b : c,
-      fixtures: v.input ? await read(v.input) : {},
+      fixtures: v.input ? await document(v.input) : {},
       directory: v.state,
     }
-    return cmd === 'exercise' ? exercise(options) : evidence(await read(a), v['public-key'], options)
+    if (releases) {
+      const bindings = await behaviorDocument(v.releases)
+      ensure(
+        bindings && typeof bindings === 'object' && !Array.isArray(bindings),
+        'Expected release bindings object',
+      )
+      options.releases = bindings
+      if (cmd === 'evidence') {
+        options.reviewer = v.reviewer
+        options.catalogOnly = v['catalog-only'] === true
+      }
+    }
+    if (cmd === 'exercise') return exercise(options)
+    const report = await behaviorDocument(a)
+    if (cmd === 'review-statement') return reviewStatement(report, options)
+    return evidence(report, v['public-key'], options)
   }
   if (cmd === 'recommend') {
     const { recommend } = await import('../core/recommend.js')

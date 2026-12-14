@@ -6,9 +6,11 @@ import { FlattenedSign, flattenedVerify } from 'jose'
 import { z } from 'zod'
 import { digest, ensure, inspect, parse } from './io.js'
 import { compose } from './compose.js'
-import { fingerprint, openCatalog } from './registry.js'
+import { fingerprint, openCatalog, publicFingerprint } from './registry.js'
 import { verifyPlan } from './conformance.js'
-import { conform } from './schema.js'
+import { conform, validateManifest } from './schema.js'
+import { harnessGraph } from './closure.js'
+import { releaseBindings } from './release-bindings.js'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const value = z.json()
@@ -61,6 +63,36 @@ export const statementSchema = z.strictObject({
       .max(16),
   }),
 })
+const releaseType = 'https://github.com/JanWein/OrgKit/blob/main/docs/behavior.md#releases-v1'
+const provider = z.string().regex(/^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}$/)
+const exact = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$/)
+export const releaseStatementSchema = statementSchema.extend({
+  predicateType: z.literal(releaseType),
+  subject: z
+    .array(statementSchema.shape.subject.element.extend({ name: exact }))
+    .min(3)
+    .max(1024),
+  predicate: statementSchema.shape.predicate.extend({
+    contract: exact,
+    completed: z.iso.datetime({ precision: 3 }),
+    publishers: z
+      .array(z.strictObject({ name: exact, signer: hex }))
+      .min(3)
+      .max(1024),
+    adapters: z
+      .array(
+        z.strictObject({
+          provider,
+          release: exact,
+          runner: z.enum(['node', 'python', 'wasm']),
+        }),
+      )
+      .min(1)
+      .max(256),
+  }),
+})
 const header = { alg: 'Ed25519', typ: 'application/vnd.in-toto+json' }
 function substitute(v, fixtures) {
   if (Array.isArray(v)) return v.map((x) => substitute(x, fixtures))
@@ -76,7 +108,9 @@ function substitute(v, fixtures) {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, substitute(x, fixtures)]))
 }
 
-async function prepare({ policy, root, port, fixtures = {} }) {
+// A catalog review has no installed providers. The case locks belong to the
+// test host and are opaque in this mode. Only a full comparison recomputes them.
+async function prepare({ policy, root, port, fixtures = {}, releases }, catalogOnly = false) {
   inspect(root)
   id.parse(port)
   z.record(id, z.union([z.string().max(256), z.boolean(), z.number(), z.null()])).parse(
@@ -89,6 +123,9 @@ async function prepare({ policy, root, port, fixtures = {} }) {
   const spec = cap.metadata?.['orgkit.behavior']
   ensure(spec && Buffer.byteLength(JSON.stringify(spec)) <= 65536, 'Missing or oversized behavior suite')
   const suite = behaviorSchema.parse(spec)
+  let graph, bindings
+  if (releases !== undefined)
+    ensure(validateManifest(root).kind === 'Blueprint', 'Expected a test blueprint')
   const cases = [],
     subjects = new Map(),
     seen = new Set()
@@ -98,19 +135,42 @@ async function prepare({ policy, root, port, fixtures = {} }) {
     const inputs = substitute(item.inputs, fixtures)
     const expected = substitute(item.expected, fixtures)
     conform(cap.schema, expected, 'Expected port value')
-    const plan = await compose(catalog, root, inputs)
-    ensure(
-      !plan.workflows.length && !Object.keys(plan.moves).length && !plan.steps.some((s) => s.transfer),
-      'Use a dedicated test blueprint without workflows, moves or transfers',
-    )
-    const where = plan.outputs[port]
-    const node = plan.steps.find((s) => s.id === where.id)
-    const grant = catalog.policy.providers[node.provider]
+    let plan
+    if (releases !== undefined && (catalogOnly || !graph)) {
+      graph = harnessGraph(catalog, root, inputs)
+      ensure(!graph.workflows.length, 'Use a dedicated test blueprint without workflows')
+      // Package selection is independent of case inputs. Verify the signed
+      // inventories once and validate each case's forwarded inputs separately.
+      bindings ??= releaseBindings(
+        catalog,
+        graph.selections,
+        graph.resources,
+        inspect(releases),
+        !catalogOnly,
+      )
+    }
+    if (!catalogOnly) {
+      plan = await compose(catalog, root, inputs)
+      ensure(
+        !plan.workflows.length && !Object.keys(plan.moves).length && !plan.steps.some((s) => s.transfer),
+        'Use a dedicated test blueprint without workflows, moves or transfers',
+      )
+      if (graph)
+        ensure(
+          isDeepStrictEqual(graph.selections, plan.lock.selections),
+          'Installed releases differ from the harness',
+        )
+    }
+    const where = (plan || graph).outputs[port]
+    const node = (plan?.steps || graph.resources).find((s) => s.id === where.id)
     const reads = (item.reads || []).map((example) => {
       const op = cap.actions?.[example.action]
       const key = cap.name + '#' + example.action
       ensure(
-        op?.effect === 'read' && grant.actions?.includes(key) && grant.readOnly?.includes(key),
+        op?.effect === 'read' &&
+          (catalogOnly ||
+            (catalog.policy.providers[node.provider].actions?.includes(key) &&
+              catalog.policy.providers[node.provider].readOnly?.includes(key))),
         'Suite requires an explicitly read-only action in the contract and operator grant',
       )
       const input = substitute(example.input, fixtures)
@@ -132,9 +192,11 @@ async function prepare({ policy, root, port, fixtures = {} }) {
       conform(cap.events[event], expected, 'Vector event')
       return { event, data: expected }
     })
-    for (const [req, pin] of Object.entries(plan.lock.selections)) {
-      const name = req.split('@')[0] + '@' + pin.version
-      subjects.set(name, { name, digest: { sha256: pin.sha256 } })
+    if (!bindings) {
+      for (const [req, pin] of Object.entries(plan.lock.selections)) {
+        const name = req.split('@')[0] + '@' + pin.version
+        subjects.set(name, { name, digest: { sha256: pin.sha256 } })
+      }
     }
     const alias = node.aliases?.find((a) => a.target === where.port)
     cases.push({
@@ -147,11 +209,12 @@ async function prepare({ policy, root, port, fixtures = {} }) {
       subject: alias ? alias.id + '.' + alias.port : node.id + '.' + where.port,
     })
   }
-  function statement(completed) {
-    return statementSchema.parse({
+  function statement(completed, recorded) {
+    const schema = bindings ? releaseStatementSchema : statementSchema
+    const report = schema.parse({
       _type: kind,
-      predicateType,
-      subject: [...subjects.keys()].sort().map((k) => subjects.get(k)),
+      predicateType: bindings ? releaseType : predicateType,
+      subject: bindings?.subject ?? [...subjects.keys()].sort().map((k) => subjects.get(k)),
       predicate: {
         contract,
         port,
@@ -159,15 +222,19 @@ async function prepare({ policy, root, port, fixtures = {} }) {
         fixtures: digest(fixtures),
         blueprint: digest(root),
         completed,
-        cases: cases.map((c) => ({
+        cases: cases.map((c, i) => ({
           id: c.id,
-          lock: digest(c.plan.lock),
+          lock: catalogOnly ? recorded[i]?.lock : digest(c.plan.lock),
           reads: c.reads.length,
           events: c.events?.length ?? null,
         })),
+        ...(bindings && { publishers: bindings.publishers, adapters: bindings.adapters }),
       },
     })
+    if (bindings) checkSize(report)
+    return report
   }
+  if (bindings && !catalogOnly) statement(new Date().toISOString())
   return { catalog, cases, contract, statement }
 }
 
@@ -214,37 +281,154 @@ export async function exercise(options) {
   return statement(new Date().toISOString())
 }
 
-// A report is signed in a different invocation, so a workload machine never
-// needs access to a verifier's signing key.
-export async function endorse(report, keyFile) {
-  const payload = Buffer.from(JSON.stringify(statementSchema.parse(inspect(report))))
-  const key = createPrivateKey(await readFile(keyFile))
-  ensure(key.asymmetricKeyType === 'ed25519', 'Expected Ed25519 verifier key')
-  return new FlattenedSign(payload).setProtectedHeader(header).sign(key)
+function checkSize(report) {
+  ensure(Buffer.byteLength(JSON.stringify(report)) <= 384 * 1024, 'Release statement too large')
 }
 
-export async function evidence(envelope, keyFile, options) {
-  const publicKey = await readFile(keyFile, 'utf8')
-  ensure(publicKey.startsWith('-----BEGIN PUBLIC KEY-----'), 'Supply the verifier public key')
-  const key = createPublicKey(publicKey)
-  ensure(key.asymmetricKeyType === 'ed25519', 'Expected Ed25519 verifier key')
-  z.strictObject({
-    protected: z.string(),
-    payload: z.string().max(512 * 1024),
-    signature: z.string(),
-  }).parse(envelope)
-  const result = await flattenedVerify(envelope, key, { algorithms: [header.alg] })
-  ensure(isDeepStrictEqual(result.protectedHeader, header), 'Unexpected evidence header')
-  const report = statementSchema.parse(parse(Buffer.from(result.payload)))
-  const timestamp = Date.parse(report.predicate.completed)
+function fresh(completed) {
+  const timestamp = Date.parse(completed)
   ensure(
     timestamp <= Date.now() + 60000 && timestamp >= Date.now() - 30 * 86400000,
     'Evidence expired or dated in the future',
   )
-  const { statement } = await prepare(options)
+}
+
+function checkReleaseReport(report) {
+  releaseStatementSchema.parse(inspect(report))
+  checkSize(report)
+  const { completed, contract, publishers, adapters, cases } = report.predicate
+  fresh(completed)
+  ensure(new Date(completed).toISOString() === completed, 'Expected a UTC timestamp with milliseconds')
+  const names = report.subject.map(({ name }) => name)
+  const sorted = (value, i, values) => !i || value > values[i - 1]
   ensure(
-    isDeepStrictEqual(report, statement(report.predicate.completed)),
-    'Evidence does not match the selected releases, suite, inputs or execution pins',
+    names.every(sorted) &&
+      names.includes(contract) &&
+      publishers.length === names.length &&
+      publishers.every(({ name }, i) => name === names[i]),
+    'Expected one ordered publisher per release, including the contract',
   )
+  const runners = new Map()
+  ensure(adapters.map((a) => a.provider).every(sorted), 'Expected unique, ordered providers')
+  for (const { release, runner } of adapters) {
+    ensure(
+      release !== contract &&
+        names.includes(release) &&
+        (!runners.has(release) || runners.get(release) === runner),
+      'Invalid adapter subject or runner',
+    )
+    runners.set(release, runner)
+  }
+  ensure(names.length > runners.size + 1, 'Expected a component subject')
+  ensure(new Set(cases.map((item) => item.id)).size === cases.length, 'Duplicate case ID')
+}
+
+function checkReviewer(report, reviewer) {
+  ensure(
+    !report.predicate.publishers.some(({ signer }) => signer === reviewer),
+    'Use a reviewer key distinct from release publishers',
+  )
+}
+
+async function compare(report, options, catalogOnly) {
+  const { statement } = await prepare(options, catalogOnly)
+  ensure(
+    isDeepStrictEqual(report, statement(report.predicate.completed, report.predicate.cases)),
+    catalogOnly
+      ? 'Evidence differs from the reviewed releases, suite or inputs'
+      : 'Evidence does not match the selected releases, suite, inputs or execution pins',
+  )
+}
+
+// Before signing, match all public claims against the reviewer's own catalog.
+// The compact digest includes even the execution pins that require host review.
+export async function reviewStatement(report, options) {
+  ensure(options.releases !== undefined, 'Supply explicit adapter releases')
+  checkReleaseReport(report)
+  await compare(report, options, true)
+  return {
+    scope: 'catalog',
+    executed: false,
+    executionPinsChecked: false,
+    signed: false,
+    review: digest(report),
+    contract: report.predicate.contract,
+    subjects: report.subject.length,
+    adapters: report.predicate.adapters.length,
+    cases: report.predicate.cases.length,
+  }
+}
+
+// A report is signed in a different invocation, so a workload machine never
+// needs access to a verifier's signing key.
+export async function endorse(report, keyFile, review) {
+  const release = report?.predicateType === releaseType
+  if (release) {
+    report = structuredClone(report)
+    checkReleaseReport(report)
+    ensure(review === digest(report), 'Review the exact release statement before signing')
+  } else {
+    ensure(review === undefined, 'A release review requires a release statement')
+    report = statementSchema.parse(inspect(report))
+  }
+  const key = createPrivateKey(await readFile(keyFile))
+  ensure(key.asymmetricKeyType === 'ed25519', 'Expected Ed25519 verifier key')
+  if (release) checkReviewer(report, fingerprint(createPublicKey(key)))
+  return new FlattenedSign(Buffer.from(JSON.stringify(report))).setProtectedHeader(header).sign(key)
+}
+
+const envelopeSchema = z.strictObject({
+  protected: z.string().max(4096),
+  payload: z.string().max(512 * 1024),
+  signature: z.string().max(128),
+})
+
+export async function evidence(envelope, keyFile, options) {
+  const release = options.releases !== undefined
+  const catalogOnly = options.catalogOnly === true
+  ensure(release || (!catalogOnly && options.reviewer === undefined), 'Supply explicit adapter releases')
+  envelopeSchema.parse(envelope)
+  const publicKey = await readFile(keyFile)
+  const verifier = release ? publicFingerprint(publicKey) : undefined
+  const key = createPublicKey(publicKey)
+  if (release) {
+    ensure(verifier === options.reviewer, 'Reviewer fingerprint mismatch')
+    ensure(
+      publicKey.toString('utf8').replaceAll('\r\n', '\n') ===
+        key.export({ type: 'spki', format: 'pem' }),
+      'Expected canonical SPKI public key with final newline',
+    )
+    for (const field of Object.values(envelope))
+      ensure(
+        Buffer.from(field, 'base64url').toString('base64url') === field,
+        'Noncanonical JWS encoding',
+      )
+    ensure(
+      Buffer.from(envelope.protected, 'base64url').equals(Buffer.from(JSON.stringify(header))),
+      'Unexpected release evidence header',
+    )
+  }
+  const result = await flattenedVerify(envelope, key, { algorithms: [header.alg] })
+  ensure(isDeepStrictEqual(result.protectedHeader, header), 'Unexpected evidence header')
+  const bytes = Buffer.from(result.payload)
+  const report = parse(bytes)
+  if (release) {
+    checkReleaseReport(report)
+    checkReviewer(report, verifier)
+    ensure(bytes.equals(Buffer.from(JSON.stringify(report))), 'Expected compact UTF-8 release evidence')
+    await compare(report, options, catalogOnly)
+    return {
+      scope: catalogOnly ? 'catalog' : 'installation',
+      verified: true,
+      verifier,
+      executed: false,
+      executionPinsChecked: !catalogOnly,
+      review: digest(report),
+      ...report,
+    }
+  }
+  statementSchema.parse(report)
+  fresh(report.predicate.completed)
+  await compare(report, options, false)
   return { verified: true, verifier: fingerprint(key), ...report }
 }

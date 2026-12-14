@@ -252,6 +252,8 @@ For a pinned root, successful deployment plans and Hub proposals include `bluepr
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.
 
+From 1.17 the optional [Releases v1 profile](behavior.md#releases-v1) adds a separate [statement schema](../spec/release-statement.schema.json). It binds selected manifests to publisher fingerprints and maps each provider to one signed Adapter release. Require this predicate explicitly for catalog checks. The original [behavior v1 profile](behavior.md#v1) keeps its existing lock and installed verification rules.
+
 The [independent indexes profile](market.md#wire-contract-and-limits) adds signed discovery summaries and optional local snapshot policies. The [requirements profile](requirements.md#requirements-profile) accepts capability requests and returns ordinary v1 blueprints and locks. Neither feature changes how a standalone manifest is interpreted. Earlier readers may reject new operator policy fields. Keep the matching client and policy together during rollback.
 
 Action declarations can carry `effect` and `examples`. The [manifest schema](../spec/manifest.schema.json) defines the shapes of moves, transfers and workflow rules. Validate those features before accepting a graph. Earlier readers may reject them. The [operator walkthrough](preview.md) defines approval, scope, routing, behavior checks and storage semantics.

@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.17.0
+
+Run `node --test tests/behavior.test.js tests/release-bindings.test.js tests/release-evidence.test.js tests/release-evidence-cli.test.js`. The tests cover the original profile, identical bytes under a replacement key, signer retirement, changed entry points, shared inventories, forwarded inputs, read grants, reviewer separation, ambiguous encodings and unsupported profile changes. A different signed case lock can pass catalog review with `executionPinsChecked: false`. The same claim must fail the installation check.
+
+Run the [exchange with Python enabled](exchange.md#optional-python-check) and inspect `behaviorEvidence`. Each Git reader must pass two cases, a catalog check with no provider grants, an installed comparison and a Python signature comparison. Expect both wrong reviewer pins to fail. After adopting the new GitOps release the old proof must fail on that installation while the unchanged Chronicle proof still verifies. Repeat the [offline replay](exchange.md#replay-one-proof-offline) with the services stopped. Run `python -B -m unittest discover -s examples/interop` with the pinned Python dependencies and OpenSSL 3.
+
+This is a controlled exchange. A local reviewer key and a second implementation cannot establish third-party adoption. See [the profile and limitations](behavior.md#releases-v1).
+
 ## Runtime 1.16.0
 
 Run `node qualification/portable/design.mjs . --separate` with Git and Node.js 24. In `deployment.deliveryProtection` expect `destroyBlocked: true` and `retained: "source/web/notify"`. The operator can inspect the risk, the planner cannot see the counts, and the same waiting request completes after the upgrade. The rejected Mobile ticket remains rejected. A new approved commit produces a separate ticket and notice. Add `--compare-python` to repeat the offline comparison.

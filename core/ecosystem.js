@@ -395,6 +395,25 @@ export async function bundle(name, version, folder, registry, key, tokenEnv, pro
     tokenEnv,
   )
 }
+
+// Inspect the same inventory for a staged installation or a catalog-only review.
+export function inspectAdapterFiles(a) {
+  const b = a.metadata?.bundle
+  const entry = b?.entry || 'adapter.' + { node: 'mjs', python: 'py', wasm: 'wasm' }[a.runner]
+  const payload = { ...b?.payload, [entry]: a.content }
+  const files = Object.keys(payload)
+    .sort()
+    .map((k) => [k, sha(Buffer.from(payload[k], 'base64'))])
+  ensure(
+    files.length <= 128 &&
+      files.every(([path]) => path.split('/').every((part) => /^[\w@-][\w@.-]{0,100}$/.test(part))),
+    'Invalid bundle path',
+  )
+  if (b)
+    ensure(digest(files) === b.inventory && digest(b.files) === b.inventory, 'Bundle inventory mismatch')
+  return { entry, payload, files }
+}
+
 export async function install(policy, component, adapter, dir, approval, replace = false) {
   const cat = await openCatalog(policy)
   const m = cat.packages.get(component)?.manifest
@@ -412,18 +431,7 @@ export async function install(policy, component, adapter, dir, approval, replace
       'Replacement requires a single installed package with the same runner',
     )
   const b = a.metadata?.bundle
-  const entry = b?.entry || 'adapter.' + { node: 'mjs', python: 'py', wasm: 'wasm' }[a.runner]
-  const payload = { ...b?.payload, [entry]: a.content }
-  const files = Object.keys(payload)
-    .sort()
-    .map((k) => [k, sha(Buffer.from(payload[k], 'base64'))])
-  ensure(
-    files.length <= 128 &&
-      files.every(([path]) => path.split('/').every((part) => /^[\w@-][\w@.-]{0,100}$/.test(part))),
-    'Invalid bundle path',
-  )
-  if (b)
-    ensure(digest(files) === b.inventory && digest(b.files) === b.inventory, 'Bundle inventory mismatch')
+  const { entry, payload, files } = inspectAdapterFiles(a)
   const summary = {
     policyDigest: digest(cat.policy),
     ...(replace
