@@ -34,8 +34,9 @@ import '@fontsource-variable/inter'
 import './style.css'
 import './responsive.css'
 import './team.css'
+import './update-review.css'
 import { DirectoryExplorer } from './market'
-import { SignIn, BlueprintSettings, Operations } from './team'
+import { SignIn, BlueprintDigest, BlueprintSettings, Operations } from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
 import { TransferEditor, TransferReview } from './transfer'
@@ -296,17 +297,36 @@ function App({ data }) {
   const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
   const [canDesign, setCanDesign] = useState(data.canDesign === true)
   const [canReviewUpdate, setCanReviewUpdate] = useState(data.canReviewUpdate === true)
+  const [canPinUpdate, setCanPinUpdate] = useState(data.canPinUpdate === true)
   const [authoring, setAuthoring] = useState(data.authoring === true && data.canDesign === true)
   const [available, setAvailable] = useState(data.catalog)
   const [activeLock, setLock] = useState(data.lock)
   const [upgrade, setUpgrade] = useState(false)
-  const catalog = Object.assign(available.slice(), { pins: upgrade ? null : activeLock?.selections })
+  const [root, setRoot] = useState(draft || initial)
+  const designPins = root?.metadata?.['orgkit.dependencies']?.selections
+  const identities = React.useMemo(
+    () => new Map(records.map((record) => [record.manifest, record])),
+    [records],
+  )
+  const catalog = Object.assign(available.slice(), {
+    pins: designPins || (upgrade ? null : activeLock?.selections),
+    identities: designPins && identities,
+  })
+  const conflicts = Object.entries(designPins || {}).flatMap(([request, pin]) => {
+    const active = activeLock?.selections?.[request]
+    if (
+      !active ||
+      typeof pin?.version !== 'string' ||
+      (active.version === pin.version && active.sha256 === pin.sha256)
+    )
+      return []
+    return [{ request, active: active.version, pinned: pin.version }]
+  })
   const updates = Object.entries(activeLock?.selections || {}).flatMap(([request, pin]) => {
     const latest = lookup(available, request)
     if (!latest || !semver.gt(latest.version, pin.version)) return []
     return [{ request, active: pin.version, available: latest.version }]
   })
-  const [root, setRoot] = useState(draft || initial)
   const [inputs, setInputs] = useState(data.inputs || {})
   const can = (role) => !data.project || data.permissions.includes(role)
   const propose = data.dualControl || !can('deploy')
@@ -319,13 +339,13 @@ function App({ data }) {
     setCanDraftAdapter(active.canDraftAdapter)
     setCanDesign(active.canDesign === true)
     setCanReviewUpdate(active.canReviewUpdate === true)
+    setCanPinUpdate(active.canPinUpdate === true)
     setAuthoring(active.authoring === true && active.canDesign === true)
     setRecords(active.packages)
     setAvailable(
       active.packages.map((p) => p.manifest).sort((a, b) => semver.rcompare(a.version, b.version)),
     )
     setLock(active.lock)
-    setUpgrade(false)
     replace(active.root, true)
     setRecoveryOnly(!!active.recoveryOnly)
     setPaused(!!active.paused)
@@ -347,6 +367,7 @@ function App({ data }) {
     [message, notify] = useState('')
   const [plan, setPlan] = useState(null),
     [error, setError] = useState('')
+  const [planAttempt, recheckPlan] = React.useReducer((n) => n + 1, 0)
   const [results, setResults] = useState(null),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState('')
@@ -365,6 +386,7 @@ function App({ data }) {
   }
   function replace(next, refit = false) {
     setDeferPlan(false)
+    setUpgrade(false)
     setPast((p) => (recoveryOnly || !next ? [] : [...p.slice(-39), root]))
     setFuture([])
     setRoot(next)
@@ -380,12 +402,14 @@ function App({ data }) {
   }
   function undo() {
     if (!past.length) return
+    setUpgrade(false)
     setFuture([root, ...future])
     setRoot(past.at(-1))
     setPast(past.slice(0, -1))
   }
   function redo() {
     if (!future.length) return
+    setUpgrade(false)
     setPast([...past, root])
     setRoot(future[0])
     setFuture(future.slice(1))
@@ -426,7 +450,7 @@ function App({ data }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan, authoring])
+  }, [root, storage, inputs, upgrade, activeLock, recoveryOnly, deferPlan, authoring, planAttempt])
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(''), 3600)
@@ -531,13 +555,10 @@ function App({ data }) {
     } catch (e) {
       setFailure(e.message)
     } finally {
-      try {
-        setPlan(await api('plan', { root, inputs }))
-        setError('')
-      } catch (e) {
-        setPlan(null)
-        setError(e.message)
-      }
+      // Reuse the cancellable planning effect so a late reply cannot overwrite
+      // a replacement draft or restore its predecessor's upgrade preference.
+      setPlan(null)
+      recheckPlan()
       setBusy(false)
     }
   }
@@ -813,11 +834,9 @@ function App({ data }) {
             }
           >
             <UpdateReview
-              {...{ root, records, busy, setBusy, close }}
-              stage={(targets) => {
-                edit((draft) => {
-                  for (const [node, use] of targets) draft.nodes[node].use = use
-                })
+              {...{ root, records, canPinUpdate, busy, setBusy, close }}
+              stage={(draft) => {
+                replace(draft)
                 close()
                 notify('Updates staged in the draft. Undo restores the previous versions.')
               }}
@@ -869,7 +888,6 @@ function App({ data }) {
               hub={!!data.project}
               accept={(blueprint) => {
                 setInputs({})
-                setUpgrade(false)
                 replace(blueprint, true)
                 close()
               }}
@@ -964,28 +982,47 @@ function App({ data }) {
       {modal === 'review' && (
         <Modal title="Review deployment" close={close} busy={busy}>
           <div className="body">
-            {updates.length > 0 && (
+            {(designPins ? activeLock?.selections : updates.length > 0) && (
               <section className="upgrade-panel">
-                <h3>Release updates</h3>
-                {updates.map((u) => (
-                  <div key={u.request}>
-                    <strong>{u.request.split('@')[0]}</strong>
-                    <small>
-                      Active {u.active} · Draft {plan?.lock.selections[u.request]?.version || '—'} ·
-                      Available {u.available}
-                    </small>
-                  </div>
-                ))}
+                {designPins ? (
+                  <>
+                    <h3>Pinned dependencies</h3>
+                    {conflicts.map(({ request, active, pinned }) => (
+                      <div className="pin-conflict" key={request}>
+                        <strong>{request}</strong> · Active {active} → Pinned {pinned}
+                        {active === pinned && ' (digest changed)'}
+                      </div>
+                    ))}
+                    <p>
+                      Replan with the blueprint’s exact dependencies when they conflict with the active
+                      lock. Review all changes before proceeding.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h3>Release updates</h3>
+                    {updates.map((u) => (
+                      <div key={u.request}>
+                        <strong>{u.request.split('@')[0]}</strong>
+                        <small>
+                          Active {u.active} · Draft {plan?.lock.selections[u.request]?.version || '—'} ·
+                          Available {u.available}
+                        </small>
+                      </div>
+                    ))}
+                  </>
+                )}
                 <label>
                   <input
                     type="checkbox"
                     checked={upgrade}
+                    disabled={busy}
                     onChange={(e) => {
                       setPlan(null)
                       setUpgrade(e.target.checked)
                     }}
                   />{' '}
-                  Upgrade compatible releases
+                  {designPins ? 'Use pinned versions for this plan' : 'Upgrade compatible releases'}
                 </label>
               </section>
             )}
@@ -995,7 +1032,7 @@ function App({ data }) {
                   <AlertTriangle />
                   {error}
                 </p>
-                {canDesign && Object.keys(root.nodes).length > 0 && (
+                {canDesign && (!conflicts.length || upgrade) && Object.keys(root.nodes).length > 0 && (
                   <>
                     <p>To share this blueprint without provider grants, review its design separately.</p>
                     <button className="secondary" onClick={() => show('design')}>
@@ -1017,6 +1054,7 @@ function App({ data }) {
                       '.'}{' '}
                   Nested blueprints are expanded below.
                 </p>
+                <BlueprintDigest sha256={plan.blueprintSha256} />
                 <RecoveryReview plan={plan} />
                 {plan.changes.map((c, i) =>
                   c.operation === 'transfer' ? (

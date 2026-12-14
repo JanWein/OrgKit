@@ -14,6 +14,19 @@ python -B roundtrip.py
 
 The round trip generates temporary keys, runs the Python publisher from the exchange example and verifies two Git contracts. The reader also rejects a freshly signed listing with an expired date. Both sides are controlled fixtures. No OrgKit installation is required.
 
+## Compare a pinned blueprint with a plan
+
+With the same Python environment, use `handoff.py` to compare a pinned blueprint with a plan or one proposal from [OrgKit 1.15](https://github.com/JanWein/OrgKit/blob/v1.15.0/docs/updates.md#pin-resolution). Get the expected SHA-256 from the reviewer through a separate trusted channel. Save the original draft bytes, a trusted plan response and any explicit operator inputs privately. Replace `EXPECTED_SHA256` with the lowercase digest. With empty inputs omit `--inputs inputs.json`.
+
+```sh
+python -B handoff.py handoff.json EXPECTED_SHA256 plan.json --inputs inputs.json
+python -B test_handoff.py
+```
+
+Success prints the counts of direct nodes, dependency requests and ranges, plus `matched: true` and `executed: false`. A mismatch exits with status 1. Compare the originally reviewed file, including its UTF-8 encoding, property order, two-space indentation and final LF. Each document is limited to 1 MiB. The reader accepts safe integers and JavaScript property order. It rejects floating-point values, duplicate keys and unsupported encodings. It checks `blueprintSha256`, the selected versions and package digests, and the binding of the lock to the root and inputs. It also checks the proposal's root and inputs when supplied.
+
+This is an offline consistency check. It cannot authenticate the documents, recheck publisher signatures or prove that a deployment took place. Operators still need to verify the source, service connections, adapter grants and actual changes. With Node.js 24, Git, Python 3.12 as `python` and the dependencies installed, run `node qualification/portable/design.mjs . --separate --compare-python` from the matching OrgKit runtime. The exercise runs disposable Git, ticket and team adapters natively. The Python process checks both real Hub responses and refuses a modified lock before the operator phase proceeds.
+
 ## Verify your own copy
 
 Use a protected, stable directory containing `index.json` and each referenced `<sha256>.json` file. Supply one signed listing. Ask the publisher for its namespace and confirm its public key fingerprint over a separate channel you trust. Use lowercase SHA-256 of SPKI DER. An optional reviewed listing ID from `orgkit search` fixes the exact listing, including metadata and expiration.

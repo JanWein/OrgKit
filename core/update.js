@@ -1,7 +1,8 @@
 import { isDeepStrictEqual as equal } from 'node:util'
 import semver from 'semver'
 import { updateGraph } from './closure.js'
-import { digest, ensure, inspect, MAX_BYTES, pretty } from './io.js'
+import { digest, ensure, inspect, MAX_BYTES, pretty, sha } from './io.js'
+import { pinDraft } from './pins.js'
 import { validateManifest } from './schema.js'
 
 const exact = /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$/
@@ -20,11 +21,11 @@ function signed(catalog, ref) {
   return { ref, kind: record.manifest.kind, signer: record.signer, sha256: record.sha256 }
 }
 
-function resolveDesign(catalog, root, label) {
+function resolveDesign(catalog, root, label, preferred) {
   ensure(!catalog.packages.has(reference(root)), 'Use a local draft with an unpublished name or version')
   let graph
   try {
-    graph = updateGraph(catalog, root)
+    graph = updateGraph(catalog, root, preferred)
   } catch {
     // Schema diagnostics can include private literal values or field names.
     throw Error(
@@ -37,6 +38,8 @@ function resolveDesign(catalog, root, label) {
   }
   return {
     instances: graph.instances,
+    requests: graph.requests,
+    selections: graph.selections,
     packages,
     resources: new Map(graph.resources.map((item) => [item.id, item])),
     workflows: new Map(graph.workflows.map((item) => [item.name, item])),
@@ -179,13 +182,43 @@ function compare(left, right, updates) {
   return { releases, retained, resources, bindings, workflows, exports, warnings: [...warnings].sort() }
 }
 
+// A request can occur in more than one subtree, including in the branch being
+// upgraded. The original selection wins if any unselected branch still uses it.
+// The resolver rejects incompatible child pins. comparePackages also checks
+// the original signer, which an operator lock alone would not capture.
+function preserveSiblings(left, updates) {
+  const selections = {}
+  for (const [path, request] of left.requests)
+    if (!Object.hasOwn(updates, path.split('/')[0])) selections[request] = left.selections[request]
+  return { selections }
+}
+
+// Use only with a fresh review from this process. No catalog or credentials
+// are serialized alongside the selected dependency identities.
+export function stagedUpdate(root, { changes, pinned }) {
+  const candidate = structuredClone(root)
+  for (const { node, from, to } of changes) {
+    ensure(candidate.nodes[node]?.use === from, 'Update selection changed')
+    candidate.nodes[node].use = to
+  }
+  if (pinned) {
+    candidate.metadata = {
+      ...candidate.metadata,
+      'orgkit.dependencies': structuredClone(pinned.dependencies),
+    }
+    ensure(sha(pretty(candidate)) === pinned.sha256, 'Pinned blueprint changed')
+  }
+  return candidate
+}
+
 // Compare the caller's draft under approved catalogs. Never consult a worker,
 // local deployment, provider grant or installed adapter. A running lock may
 // differ from the versions selected by this authoring operation.
 export function reviewUpdate(catalog, data, prior = catalog) {
+  const pin = data?.pin === true
   ensure(
     object(data) &&
-      equal(Object.keys(data).sort(), ['root', 'updates']) &&
+      equal(Object.keys(data).sort(), pin ? ['pin', 'root', 'updates'] : ['root', 'updates']) &&
       object(data.updates) &&
       Object.keys(data.updates).length &&
       Object.keys(data.updates).length <= 100,
@@ -199,10 +232,9 @@ export function reviewUpdate(catalog, data, prior = catalog) {
     throw Error('Invalid blueprint draft')
   }
   ensure(
-    root.kind === 'Blueprint' && !Object.hasOwn(root.metadata || {}, 'orgkit.dependencies'),
+    root.kind === 'Blueprint' && (pin || !Object.hasOwn(root.metadata || {}, 'orgkit.dependencies')),
     'Use a local blueprint draft without release pins',
   )
-  const candidate = structuredClone(root)
   const changes = []
   for (const node of Object.keys(updates).sort()) {
     ensure(Object.hasOwn(root.nodes, node), 'Choose an existing top-level node')
@@ -224,11 +256,20 @@ export function reviewUpdate(catalog, data, prior = catalog) {
       'Expected the same package kind',
     )
     changes.push({ node, from, to, kind })
-    candidate.nodes[node].use = to
   }
+  const candidate = stagedUpdate(root, { changes })
   ensure(Buffer.byteLength(pretty(candidate)) <= MAX_BYTES, 'Updated draft exceeds 1 MiB')
   const left = resolveDesign(prior, root, 'Current')
-  const right = resolveDesign(catalog, candidate, 'Candidate')
+  // Verify a previously pinned draft in full before replacing its root pins.
+  // Pins inside a signed dependency are never removed or rewritten.
+  const next = { ...candidate, metadata: { ...candidate.metadata } }
+  delete next.metadata['orgkit.dependencies']
+  const right = resolveDesign(
+    catalog,
+    next,
+    'Candidate',
+    pin ? preserveSiblings(left, updates) : undefined,
+  )
   const report = {
     scope: 'update',
     executed: false,
@@ -238,9 +279,15 @@ export function reviewUpdate(catalog, data, prior = catalog) {
     after: right.count,
     ...compare(left, right, updates),
   }
+  let reviewed = candidate
+  if (pin) {
+    const { manifest, sha256 } = pinDraft(catalog, candidate, right.selections)
+    report.pinned = { sha256, dependencies: manifest.metadata['orgkit.dependencies'] }
+    reviewed = manifest
+  }
   ensure(Buffer.byteLength(JSON.stringify(report)) <= 2 * MAX_BYTES, 'Update report too large')
   // Include unchanged dependencies as well as both complete drafts. A stale
   // review must fail even when the visible structural differences look alike.
-  const review = digest([root, candidate, report])
+  const review = digest([root, reviewed, report])
   return { ...report, review }
 }

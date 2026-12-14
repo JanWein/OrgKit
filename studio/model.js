@@ -35,10 +35,15 @@ export async function api(route, body) {
 export function lookup(catalog, ref) {
   const [name, range] = ref.split('@')
   const pinned = catalog.pins?.[ref]
-  return catalog.find(
+  const manifest = catalog.find(
     (m) =>
       m.name === name && (!pinned || pinned.version === m.version) && semver.satisfies(m.version, range),
   )
+  if (pinned && catalog.identities) {
+    const record = catalog.identities.get(manifest)
+    if (!record || record.sha256 !== pinned.sha256 || record.signer !== pinned.signer) return
+  }
+  return manifest
 }
 export function optionsFor(catalog, root, key, ref) {
   const [name, range] = ref.split('@')
@@ -137,10 +142,11 @@ export function makeGraph(root, catalog, selected) {
   }
   return { nodes, edges }
 }
+export const formattedJson = (data) => JSON.stringify(data, null, 2) + '\n'
 export function download(data, filename) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2) + '\n'], {
+    new Blob([formattedJson(data)], {
       type: filename.endsWith('.jsonld') ? 'application/ld+json' : 'application/json',
     }),
   )

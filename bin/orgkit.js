@@ -76,7 +76,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit publish <manifest> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit prepare <blueprint> [--save <new-file>]    prepare a reusable release for publish --review
   orgkit design <blueprint> [--policy <file>] [--save <new-file>]    pin a release without execution grants
-  orgkit review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--save <new-draft.json> --review <digest>]
+  orgkit review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--pin] [--save <new-draft.json> --review <digest>]
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
   orgkit catalog [search]                  verified packages and capabilities
@@ -95,6 +95,7 @@ Options: --policy <file> (default .orgkit/policy.json)
          --state <dir>   (default deployment/ beside policy)
          --input <file>  root inputs for plan, lock, apply
          --locked <file> require a matching lock on plan or apply
+         --expect-blueprint <sha256> require an exact pinned blueprint for plan, lock or apply
          --review <hash> approve a specific plan including a move or transfer
 `
 async function updateDocument(file) {
@@ -125,6 +126,7 @@ async function main() {
           'previous-key',
           'policy',
           'before-policy',
+          'expect-blueprint',
           'state',
           'input',
           'locked',
@@ -145,6 +147,7 @@ async function main() {
         ].map((k) => [k, { type: 'string' }]),
       ),
       yes: { type: 'boolean' },
+      pin: { type: 'boolean' },
       adapter: { type: 'string', multiple: true },
       detailed: { type: 'boolean' },
       snapshot: { type: 'boolean' },
@@ -156,6 +159,14 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
     },
   })
+  const expected = v['expect-blueprint']
+  const uniqueOptions = tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length
+  ensure(
+    expected === undefined ||
+      (['plan', 'apply', 'lock'].includes(cmd) && /^[a-f0-9]{64}$/.test(expected) && uniqueOptions),
+    'Use --expect-blueprint once with a lowercase SHA-256 digest on plan, apply or lock',
+  )
+  ensure(v.pin === undefined || cmd === 'review-update', 'Use --pin with review-update')
   if (cmd === 'review-update') {
     const options = ['policy', 'before-policy', 'save', 'review']
     ensure(
@@ -163,21 +174,22 @@ async function main() {
         b &&
         c === undefined &&
         v.policy &&
-        Object.keys(v).every((key) => options.includes(key) && v[key] && !v[key].startsWith('-')) &&
-        tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length &&
+        Object.keys(v).every(
+          (key) => key === 'pin' || (options.includes(key) && v[key] && !v[key].startsWith('-')),
+        ) &&
+        uniqueOptions &&
         (v.save === undefined) === (v.review === undefined),
-      'Use review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--save <new-draft.json> --review <digest>]',
+      'Use review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--pin] [--save <new-draft.json> --review <digest>]',
     )
-    const { reviewUpdate } = await import('../core/update.js')
+    const { reviewUpdate, stagedUpdate } = await import('../core/update.js')
     const root = await updateDocument(a)
     const updates = await updateDocument(b)
     const catalog = await openCatalog(resolve(v.policy))
     const prior = v['before-policy'] ? await openCatalog(resolve(v['before-policy'])) : catalog
-    const report = reviewUpdate(catalog, { root, updates }, prior)
+    const report = reviewUpdate(catalog, { root, updates, ...(v.pin && { pin: true }) }, prior)
     if (!v.save) return report
     ensure(v.review === report.review, 'Update review changed')
-    const draft = structuredClone(root)
-    for (const { node, to } of report.changes) draft.nodes[node].use = to
+    const draft = stagedUpdate(root, report)
     const output = resolve(v.save)
     await writeFile(output, pretty(draft), { flag: 'wx', mode: 0o600 })
     return { ...report, output }
@@ -452,6 +464,16 @@ async function main() {
     ['catalog', 'plan', 'apply', 'lock', 'invoke', 'actions', 'model', 'prepare'].includes(cmd),
     'Unknown command. Run orgkit --help',
   )
+  let reviewedRoot
+  if (expected !== undefined) {
+    const { dependencies } = await import('../core/pins.js')
+    reviewedRoot = await updateDocument(a)
+    ensure(sha(pretty(reviewedRoot)) === expected, 'Blueprint digest differs from --expect-blueprint')
+    ensure(
+      reviewedRoot?.kind === 'Blueprint' && dependencies(reviewedRoot),
+      'Expected a blueprint with dependency pins',
+    )
+  }
   const locked = v.locked ? await read(v.locked) : undefined
   const cache = resolve(state, 'verified')
   const catalog = await openCatalog(policy, locked, cache)
@@ -462,7 +484,7 @@ async function main() {
   const engine = runtime(catalog, state)
   if (cmd === 'actions') return engine.actions()
   if (cmd === 'invoke') return engine.invoke(a, b, c, await read(d))
-  const root = await read(a)
+  const root = reviewedRoot ?? (await read(a))
   const plan = await compose(catalog, root, v.input ? await read(v.input) : {}, locked)
   if (cmd === 'prepare') {
     const { prepareRelease } = await import('../core/pins.js')

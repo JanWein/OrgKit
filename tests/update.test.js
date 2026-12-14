@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { designBlueprint, updateGraph } from '../core/closure.js'
 import { digest, pretty, read, sha } from '../core/io.js'
 import { openCatalog } from '../core/registry.js'
 import { validateManifest } from '../core/schema.js'
-import { reviewUpdate } from '../core/update.js'
+import { reviewUpdate, stagedUpdate } from '../core/update.js'
 import { scratch } from './support.js'
 import { updateFixture } from './update-fixture.js'
 
@@ -202,6 +203,100 @@ test('select two instances together and surface an unselected range changing acr
   assert.equal(deliberate.changes.length, 3)
   assert.ok(!deliberate.warnings.includes('indirect-change'))
   assert.doesNotMatch(JSON.stringify(deliberate), /new-default/)
+})
+
+test('a pinned handoff preserves sibling requests even below a shared blueprint', async (t) => {
+  const { catalog: prior, root, updates } = await setup(t)
+  const range = 'forge/git@^1.0.0'
+  const sibling = copy(prior, root.nodes.source.use, '1.2.0')
+  sibling.nodes.repo.use = range
+  root.nodes.unchanged = { ...structuredClone(root.nodes.source), use: add(prior, sibling) }
+  root.nodes.source.inputs.project = 'private-marker'
+  root.metadata = { 'owner.note': 'private-note' }
+  const original = structuredClone(root)
+  const catalog = structuredClone(prior)
+  const git = add(catalog, copy(catalog, 'forge/git@1.0.0', '1.1.0'))
+  const normal = reviewUpdate(catalog, { root, updates }, prior)
+  assert.ok(normal.warnings.includes('indirect-change'))
+  assert.equal(normal.pinned, undefined)
+  const { review, ...result } = reviewUpdate(catalog, { root, updates, pin: true }, prior)
+  const manifest = stagedUpdate(root, result)
+  assert.deepEqual(root, original)
+  assert.deepEqual(result.warnings, ['approval-removed', 'automatic-action'])
+  assert.equal(result.pinned.dependencies.selections[range].version, '1.0.0')
+  assert.equal(result.pinned.dependencies.selections['forge/git@1.0.0'].version, '1.0.0')
+  assert.equal(manifest.nodes.unchanged.use, root.nodes.unchanged.use)
+  assert.equal(manifest.metadata['owner.note'], 'private-note')
+  assert.equal(result.pinned.sha256, sha(pretty(manifest)))
+  assert.equal(review, digest([root, manifest, result]))
+  assert.notEqual(review, normal.review)
+  assert.doesNotMatch(JSON.stringify(result), /private-marker|private-note/)
+  const design = designBlueprint(catalog, { root: manifest })
+  assert.equal(design.review, result.pinned.sha256)
+  assert.deepEqual(design.manifest, manifest)
+  assert.ok(!updateGraph(catalog, manifest).refs.has(git))
+  assert.throws(() => stagedUpdate({ ...root, title: 'changed' }, result), /changed/)
+  assert.throws(() => stagedUpdate(manifest, result), /selection/)
+  // The target may not replace an unavailable release in an unchanged branch.
+  const other = copy(catalog, updates.source, '1.3.0')
+  other.nodes.repo.use = range
+  const incompatible = designBlueprint(catalog, { root: other }).manifest
+  assert.equal(incompatible.metadata['orgkit.dependencies'].selections[range].version, '1.1.0')
+  const conflicting = { source: add(catalog, incompatible) }
+  assert.throws(
+    () => reviewUpdate(catalog, { root, updates: conflicting, pin: true }, prior),
+    /Candidate design/,
+  )
+})
+
+test('a pinned local root without exports can undergo a second review but edited pins fail', async (t) => {
+  const { catalog, root } = await setup(t)
+  const from = 'forge/git@1.0.0'
+  const second = add(catalog, copy(catalog, from, '1.1.0'))
+  const third = add(catalog, copy(catalog, from, '1.2.0'))
+  root.nodes = { reader: { use: from }, fixed: { use: from } }
+  delete root.provides
+  delete root.exports
+  const v2 = reviewUpdate(catalog, { root, updates: { reader: second }, pin: true })
+  const staged = stagedUpdate(root, v2)
+  const updates = { reader: third }
+  assert.throws(() => reviewUpdate(catalog, { root: staged, updates }), /without release pins/)
+  const v3 = reviewUpdate(catalog, { root: staged, updates, pin: true })
+  const newer = stagedUpdate(staged, v3)
+  assert.equal(newer.nodes.reader.use, third)
+  assert.equal(newer.nodes.fixed.use, from)
+  assert.equal(v3.pinned.dependencies.selections[second], undefined)
+  assert.ok(v3.pinned.dependencies.selections[third])
+  assert.deepEqual(updateGraph(catalog, newer).selections[third], {
+    version: '1.2.0',
+    sha256: catalog.packages.get(third).sha256,
+  })
+  for (const change of [
+    (pins) => delete pins[second],
+    (pins) => (pins[second].signer = 'f'.repeat(64)),
+    (pins) => (pins[from].sha256 = 'e'.repeat(64)),
+    (pins) => (pins[third] = pins[from]),
+  ]) {
+    const invalid = structuredClone(staged)
+    change(invalid.metadata['orgkit.dependencies'].selections)
+    assert.throws(() => reviewUpdate(catalog, { root: invalid, updates, pin: true }), /Current design/)
+  }
+  for (const pin of [false, null, 0, 'true', {}])
+    assert.throws(() => reviewUpdate(catalog, { root, updates, pin }), /nonempty selection/)
+})
+
+test('a pinned update never substitutes a newer release for a missing retained range', async (t) => {
+  const { catalog: prior, root } = await setup(t)
+  const old = 'forge/git@1.0.0'
+  root.nodes = { source: { use: old }, reader: { use: 'forge/git@~1.0.0' } }
+  root.provides = {}
+  root.exports = {}
+  const catalog = structuredClone(prior)
+  const next = add(catalog, copy(prior, old, '1.0.1'))
+  catalog.packages.delete(old)
+  const updates = { source: next }
+  assert.ok(reviewUpdate(catalog, { root, updates }, prior).warnings.includes('indirect-change'))
+  assert.throws(() => reviewUpdate(catalog, { root, updates, pin: true }, prior), /Candidate design/)
 })
 
 test('a different identity for the same selected release fails and a changed dependency invalidates a review', async (t) => {

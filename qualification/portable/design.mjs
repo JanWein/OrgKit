@@ -15,14 +15,16 @@ const { values, positionals } = parseArgs({
   options: {
     operate: { type: 'boolean' },
     separate: { type: 'boolean' },
+    'compare-python': { type: 'boolean' },
     studio: { type: 'boolean' },
     'stdio-lifetime': { type: 'boolean' },
   },
 })
 assert(
   positionals.length <= 1 && !(values.operate && (values.separate || values.studio)),
-  'Usage: node qualification/portable/design.mjs [runtime] [--operate | --separate [--studio] | --studio]',
+  'Usage: node qualification/portable/design.mjs [runtime] [--operate | --separate [--studio] [--compare-python] | --studio]',
 )
+assert(!values['compare-python'] || values.separate, 'Use --compare-python with --separate')
 assert(!values['stdio-lifetime'] || values.studio, 'Use --stdio-lifetime with --studio')
 const runtime = resolve(positionals[0] ?? fileURLToPath(new URL('../..', import.meta.url)))
 const sample = (file) => join(runtime, 'examples/project-transfer/sample', file)
@@ -40,6 +42,7 @@ const env = {
   TEMP: base,
 }
 const read = async (file) => JSON.parse(await readFile(file, 'utf8'))
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const save = (file, value) => writeFile(file, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
 const clean = (path) => rm(path, { recursive: true, force: true, maxRetries: 5 })
 const project = 'lab/review@1.0.0'
@@ -85,7 +88,7 @@ async function design(cwd, input, policy, output, projects) {
   assert.equal(result.dependencies, Object.keys(pins).length)
   const bytes = await readFile(join(cwd, output))
   assert.deepEqual(JSON.parse(bytes), result.manifest)
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), result.review)
+  assert.equal(sha(bytes), result.review)
   assert.equal(result.resources.length, 4 * projects)
   assert.equal(result.workflows.length, 2 * projects)
   assert(result.workflows.every((w) => w.approval === true))
@@ -200,6 +203,36 @@ function checkUpdate(report, { first, update, fingerprint }) {
   assert(report.workflows.every((w) => w.operation === 'add' && w.after.approval === true))
 }
 
+// Request a separate approval for the versioned wrapper. Only the CLI writes
+// the operator copy. A design of the same version provides an independent check.
+async function handoff(args, releases, after) {
+  const command = ['review-update', 'edited.json', ...args, '--pin']
+  const report = receive(...command)
+  checkUpdate(report, releases)
+  const { sha256, dependencies } = report.pinned
+  assert.equal(sha256, after.review)
+  assert.deepEqual(dependencies, after.manifest.metadata['orgkit.dependencies'])
+  const selected = [...report.retained, ...report.releases.filter((r) => r.operation === 'add')]
+  const identities = new Map(selected.map((r) => [r.ref, r]))
+  const used = new Set()
+  for (const [request, { version, signer, sha256 }] of Object.entries(dependencies.selections)) {
+    const ref = request.split('@')[0] + '@' + version
+    const release = identities.get(ref)
+    assert.equal(release.signer, signer)
+    assert.equal(release.sha256, sha256)
+    used.add(ref)
+  }
+  assert.equal(used.size, selected.length)
+  const saved = receive(...command, '--save', 'handoff.json', '--review', report.review)
+  assert.equal(saved.review, report.review)
+  assert.deepEqual(saved.pinned, report.pinned)
+  assert.equal(saved.output, join(recipient, 'handoff.json'))
+  const bytes = await readFile(saved.output)
+  assert.equal(sha(bytes), sha256)
+  assert.deepEqual(JSON.parse(bytes), after.manifest)
+  return report.pinned
+}
+
 // Studio uses one catalog for both versions. Reference the unchanged vendor
 // snapshots and copy only the two verified portfolio releases into a new index.
 async function comparison(initial, updated, releases) {
@@ -278,7 +311,8 @@ async function adopt(releases) {
   const draft = join(recipient, 'reviewed.json')
   const approval = ['--save', draft, '--review', review.review]
   // An approval for the original draft must not authorize a later edit.
-  await save(join(recipient, 'edited.json'), { ...original, version: '1.0.1' })
+  const version = '1.1.0'
+  await save(join(recipient, 'edited.json'), { ...original, version })
   assert.throws(
     () => receive('review-update', 'edited.json', ...args, ...approval),
     denied(/Update review changed/),
@@ -297,17 +331,19 @@ async function adopt(releases) {
   assert.equal(pinned.review, before.review)
 
   // Version the recipient's wrapper separately from selecting a new dependency.
-  await save(join(recipient, 'adopt.json'), { ...company, version: '1.1.0' })
+  await save(join(recipient, 'adopt.json'), { ...company, version })
   const after = await design(recipient, 'adopt.json', updated, 'after.json', 3)
   assert.deepEqual(after.manifest.provides, before.manifest.provides)
   assert.notEqual(after.review, before.review)
-  assert.throws(() => receive('plan', 'adopt.json', '--policy', updated), denied(/Provider denied/))
+  const approved = await handoff(args, releases, after)
+  assert.throws(() => receive('plan', 'handoff.json', '--policy', updated), denied(/Provider denied/))
   if (values.studio && !values.separate) {
     await comparison(initial, updated, releases)
     const result = receive('review-update', manifest, 'updates.json', '--policy', 'comparison.json')
     checkUpdate(result, releases)
   }
   return {
+    approved,
     resources: [before.resources.length, after.resources.length],
     approvalRules: after.workflows.length,
     update: {
@@ -315,6 +351,7 @@ async function adopt(releases) {
       to: update.ref,
       addedResources: review.resources.length,
       addedApprovals: review.workflows.length,
+      pinnedRequests: Object.keys(approved.dependencies.selections).length,
       warnings: review.warnings,
       staleReviewBlocked: true,
     },
@@ -421,14 +458,18 @@ async function show() {
 try {
   await mkdir(author)
   await mkdir(recipient)
-  const evidence = await adopt(await contribute())
+  const { approved, ...evidence } = await adopt(await contribute())
   const report = { passed: true, scope: 'design', ...evidence, providers: 0 }
   if (values.operate || values.separate) {
     step = 'recipient deployment'
     const { operate } = await import('./operate.mjs')
     report.deployment = await operate(
-      { runtime, recipient, env, receive, adapters },
-      { separate: !!values.separate, openStudio: values.studio ? openStudio : undefined },
+      { runtime, recipient, env, receive, adapters, approved },
+      {
+        separate: !!values.separate,
+        openStudio: values.studio ? openStudio : undefined,
+        comparePython: !!values['compare-python'],
+      },
     )
   }
   console.log(JSON.stringify(report))

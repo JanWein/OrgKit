@@ -59,6 +59,24 @@ export function pinRelease(catalog, root, resolved) {
     root.kind === 'Blueprint' && Object.keys(root.exports || {}).length,
     'Export at least one port for reuse',
   )
+  const { manifest, sha256, dependencies: count } = pinDraft(catalog, root, resolved)
+  const inspect = []
+  for (const [name, schema] of Object.entries(root.inputs?.properties || {}))
+    if (Object.hasOwn(schema, 'default')) inspect.push('inputs.properties.' + name + '.default')
+  for (const [name, node] of Object.entries(root.nodes))
+    for (const [k, v] of Object.entries(node.inputs || {}))
+      if (!v || typeof v !== 'object' || !Object.hasOwn(v, '$input'))
+        inspect.push('nodes.' + name + '.inputs.' + k)
+  for (const [name, rule] of Object.entries(root.workflows || {}))
+    if (rule.when) inspect.push('workflows.' + name + '.when')
+  for (const name of Object.keys(root.metadata || {})) if (name !== key) inspect.push('metadata.' + name)
+  return { manifest, review: sha256, inspect, dependencies: count, published: false }
+}
+
+// A local deployment root can have no public exports. Its dependency document
+// uses the very same request keys, identities and byte limits as a release.
+export function pinDraft(catalog, root, resolved) {
+  ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
   ensure(
     !catalog.packages.has(root.name + '@' + root.version),
     'Choose a new release version or publisher name',
@@ -76,23 +94,7 @@ export function pinRelease(catalog, root, resolved) {
   dependencies(manifest)
   const bytes = Buffer.from(pretty(manifest))
   ensure(bytes.length <= MAX_BYTES, 'Prepared blueprint exceeds 1 MiB')
-  const inspect = []
-  for (const [name, schema] of Object.entries(root.inputs?.properties || {}))
-    if (Object.hasOwn(schema, 'default')) inspect.push('inputs.properties.' + name + '.default')
-  for (const [name, node] of Object.entries(root.nodes))
-    for (const [k, v] of Object.entries(node.inputs || {}))
-      if (!v || typeof v !== 'object' || !Object.hasOwn(v, '$input'))
-        inspect.push('nodes.' + name + '.inputs.' + k)
-  for (const [name, rule] of Object.entries(root.workflows || {}))
-    if (rule.when) inspect.push('workflows.' + name + '.when')
-  for (const name of Object.keys(root.metadata || {})) if (name !== key) inspect.push('metadata.' + name)
-  return {
-    manifest,
-    review: sha(bytes),
-    inspect,
-    dependencies: Object.keys(selections).length,
-    published: false,
-  }
+  return { manifest, sha256: sha(bytes), dependencies: Object.keys(selections).length }
 }
 
 export function checkReview(manifest, review) {

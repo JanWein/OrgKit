@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, GitCompareArrows, LoaderCircle } from 'lucide-react'
 import semver from 'semver'
-import { api } from './model'
-import './update-review.css'
+import { api, formattedJson } from './model'
 
 const warningText = {
   'approval-removed': 'A workflow no longer requires approval.',
@@ -17,6 +16,7 @@ const warningText = {
 }
 const hash = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 const ref = (m) => m.name + '@' + m.version
+const pinKey = 'orgkit.dependencies'
 
 function choices(root, records) {
   const signed = new Map()
@@ -81,6 +81,58 @@ function verify(report, targets, options, signed) {
     throw new Error('The review is missing a selected release. Nothing was staged.')
 }
 
+async function reviewedDraft(root, targets, report, pin, signed) {
+  const draft = structuredClone(root)
+  for (const [node, use] of targets) draft.nodes[node].use = use
+  const mismatch = new Error('The pinned blueprint does not match the review. Nothing was staged.')
+  if (Object.hasOwn(report, 'pinned') !== pin) throw mismatch
+  if (!pin) return draft
+
+  const { sha256, dependencies } = report.pinned || {}
+  const selections = dependencies?.selections
+  if (
+    !hash(sha256) ||
+    dependencies?.apiVersion !== 'orgkit/dependencies-v1' ||
+    Object.keys(dependencies).length !== 2 ||
+    !selections ||
+    typeof selections !== 'object' ||
+    Array.isArray(selections) ||
+    Object.values(draft.nodes).some(({ use }) => !Object.hasOwn(selections, use)) ||
+    Object.values(draft.provides || {}).some((request) => !Object.hasOwn(selections, request))
+  )
+    throw mismatch
+
+  // Several requests can resolve to the same signed release.
+  const expected = new Set(
+    [...report.retained, ...report.releases.filter((r) => r.operation === 'add')].map((r) => r.ref),
+  )
+  const resolved = new Set()
+  for (const [request, selection] of Object.entries(selections)) {
+    const [name, range] = request.split('@')
+    const exact = name + '@' + selection?.version
+    const record = signed.get(exact)
+    if (
+      !record ||
+      Object.keys(selection).length !== 3 ||
+      request !== name + '@' + range ||
+      !expected.has(exact) ||
+      !semver.satisfies(selection.version, range) ||
+      record.sha256 !== selection.sha256 ||
+      record.signer !== selection.signer
+    )
+      throw mismatch
+    resolved.add(exact)
+  }
+  if (resolved.size !== expected.size) throw mismatch
+  draft.metadata = { ...draft.metadata, [pinKey]: dependencies }
+  if (!crypto.subtle)
+    throw new Error('Open Studio on HTTPS or localhost to verify the blueprint digest.')
+  const bytes = new TextEncoder().encode(formattedJson(draft))
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  if (Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') !== sha256) throw mismatch
+  return draft
+}
+
 function Route({ flow }) {
   return (
     <>
@@ -126,13 +178,14 @@ function Changes({ title, items, render }) {
 }
 
 function Preview({ report }) {
-  const { before, after } = report
+  const { before, after, pinned } = report
   return (
     <>
       <h3>Design preview</h3>
       <p>
-        Staging changes only the selected versions in your draft. Deployment requires a separate plan and
-        review.
+        Staging changes{' '}
+        {pinned ? 'the selected versions and dependency pins' : 'only the selected versions'} in your
+        draft. Deployment requires a separate plan and review.
       </p>
       <div className="update-totals">
         <span>
@@ -153,6 +206,24 @@ function Preview({ report }) {
               <li key={code}>{warningText[code] || code}</li>
             ))}
           </ul>
+        </section>
+      )}
+      {pinned && (
+        <section className="update-pinned">
+          <h4>Pinned blueprint</h4>
+          <p>
+            After staging, use Download blueprint. Ask the operator to match this SHA-256 with the
+            deployment plan before approval.
+          </p>
+          <code>{pinned.sha256}</code>
+          <details>
+            <summary>Frozen requests</summary>
+            {Object.entries(pinned.dependencies.selections).map(([request, selection]) => (
+              <div key={request} className="update-delta">
+                <b>{request}</b> → {selection.version}
+              </div>
+            ))}
+          </details>
         </section>
       )}
       <section>
@@ -209,8 +280,10 @@ function Preview({ report }) {
   )
 }
 
-export default function UpdateReview({ root, records, busy, setBusy, close, stage }) {
+export default function UpdateReview({ root, records, canPinUpdate, busy, setBusy, close, stage }) {
   const { options, signed } = useMemo(() => choices(root, records), [root, records])
+  const pinnedRoot = Object.hasOwn(root.metadata || {}, pinKey)
+  const [pin, setPin] = useState(pinnedRoot)
   const [targets, setTargets] = useState(new Map())
   const [report, setReport] = useState(null)
   const [error, setError] = useState('')
@@ -218,10 +291,10 @@ export default function UpdateReview({ root, records, busy, setBusy, close, stag
   useEffect(() => {
     if (report || error) result.current?.focus()
   }, [report, error])
-  const blocked = Object.hasOwn(root.metadata || {}, 'orgkit.dependencies')
-    ? 'This release already pins its dependencies. Use the original editable blueprint to review updates.'
-    : signed.has(ref(root))
-      ? 'This version is already published. Use an unpublished draft to review updates.'
+  const blocked = signed.has(ref(root))
+    ? 'This version is already published. Use an unpublished draft to review updates.'
+    : pinnedRoot && !canPinUpdate
+      ? 'This Studio cannot update pinned drafts. Use the original editable blueprint to review updates.'
       : Object.keys(root.moves || {}).length || Object.values(root.nodes).some((n) => n.transfer)
         ? 'Finish one-time moves and transfers and remove their markers before reviewing updates.'
         : !options.length
@@ -241,12 +314,17 @@ export default function UpdateReview({ root, records, busy, setBusy, close, stag
     setBusy(true)
     setError('')
     try {
-      const current = await api('reviewupdate', { root, updates: Object.fromEntries(targets) })
+      const current = await api('reviewupdate', {
+        root,
+        updates: Object.fromEntries(targets),
+        ...(pin ? { pin: true } : {}),
+      })
       // Compare both the visible changes and the review digest covering unchanged dependencies.
       if (report && JSON.stringify(current) !== JSON.stringify(report))
         throw new Error('The update review changed. Preview the changes again.')
       verify(current, targets, options, signed)
-      if (report) stage(targets)
+      const draft = await reviewedDraft(root, targets, current, pin, signed)
+      if (report) stage(draft)
       else setReport(current)
     } catch (e) {
       setReport(null)
@@ -287,6 +365,29 @@ export default function UpdateReview({ root, records, busy, setBusy, close, stag
                 </select>
               </label>
             ))}
+            {canPinUpdate && (
+              <div className="upgrade-panel update-pin">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={pin}
+                    disabled={busy || pinnedRoot}
+                    aria-describedby="pin-explanation"
+                    onChange={(e) => {
+                      setPin(e.target.checked)
+                      setReport(null)
+                      if (targets.size <= 100) setError('')
+                    }}
+                  />
+                  Pin dependencies
+                </label>
+                <small id="pin-explanation">
+                  {pinnedRoot && 'This draft already requires pins. '}
+                  Freeze versions, digests and signers for every dependency, including nested packages.
+                  This does not grant permission to deploy.
+                </small>
+              </div>
+            )}
             {error && (
               <div role="alert" className="error" ref={result} tabIndex={-1}>
                 {error}

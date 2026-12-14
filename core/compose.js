@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { resolve, sep } from 'node:path'
 import { treeDigest } from './artifacts.js'
 import { readFile, open } from 'node:fs/promises'
-import { digest, ensure, inspect, sha } from './io.js'
+import { digest, ensure, inspect, pretty, sha } from './io.js'
 import { validateManifest, configure } from './schema.js'
 import { resolver, executionPin, publisherKeys, fingerprint, checkPublisher } from './registry.js'
 import { serviceURL, secret } from './http.js'
@@ -148,6 +148,9 @@ export function validateWorkflowMapping(rule, source, target) {
 export async function compose(catalog, root, inputs = {}, locked, preferred) {
   validateManifest(root)
   ensure(root.kind === 'Blueprint', 'Root must be a Blueprint')
+  // Match the exact prepared manifest bytes, independently of inputs and deployment state.
+  const rootPins = dependencies(root)
+  const blueprintSha256 = rootPins && sha(pretty(root))
   inspect(inputs)
   ensure(inputs && typeof inputs === 'object' && !Array.isArray(inputs), 'Expected object inputs')
   const { select: resolvePackage, selections } = resolver(catalog, locked, preferred)
@@ -168,7 +171,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
     ensure(++count <= 256 && ancestors.length <= 24, 'Composition exceeds limits')
     const ref = m.name + '@' + m.version
     ensure(!ancestors.includes(ref), 'Recursive package cycle at ' + id + ' (' + ref + ')')
-    const pins = dependencies(m)
+    const pins = id === '/' ? rootPins : dependencies(m)
     const scopes = pins ? [...inherited, pins] : inherited
     const select = (request) => resolvePackage(request, scopedSelection(scopes, request))
     const config = configure(m, values, id)
@@ -332,5 +335,5 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
   }
   if (locked)
     ensure(isDeepStrictEqual(lock, locked), 'Lock does not match resolved packages or providers')
-  return { steps, outputs, lock, moves, workflows }
+  return { steps, outputs, lock, moves, workflows, ...(blueprintSha256 ? { blueprintSha256 } : {}) }
 }

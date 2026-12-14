@@ -220,6 +220,10 @@ The read-only MCP tool `orgkit_design` takes the same request and omits `manifes
 
 Starting in 1.14, the [update review contract](updates.md#client-contract) covers `review-update`, Studio, Hub and MCP. A client submits an unpublished blueprint and an explicit set of exact upgrades. The server resolves both graphs under current trust, including release pins. Only the local CLI supports separate before and after catalogs. The result is a structural comparison. Changing a draft does not affect a lock or deployment. No v1 manifest changes are required.
 
+From 1.15, [pinned update review](updates.md#pin-resolution) is opt-in. Check `canPinUpdate` and request `pin: true`. The server verifies any existing local dependency pins, preserves unselected branches and includes the new `orgkit/dependencies-v1` document and draft digest in `pinned`. CLI `review-update --pin` uses the same mode. No provider, deployment input or lock enters the dependency document.
+
+For a pinned root, successful deployment plans and Hub proposals include `blueprintSha256`, the lowercase SHA-256 of UTF-8 `JSON.stringify(root, null, 2) + "\n"`. This value is separate from `lock.root`, the digest of compact `JSON.stringify({root, inputs})`. The deployed lock still uses `orgkit/lock-v1`. Pinned requests supply their own verified signer checks at composition, including the locked composition before apply. `plan`, `lock` and `apply` accept `--expect-blueprint <digest>` for a local pinned file, rejecting duplicate JSON keys or a digest mismatch. A deployment review from an earlier runtime should be repeated after upgrade.
+
 ### Other extensions
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.

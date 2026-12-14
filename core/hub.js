@@ -252,6 +252,7 @@ function projectService(project, options, base, storage, log, principal) {
       desired,
       proposed: data.propose === true,
       changes: preview.changes,
+      blueprintSha256: preview.blueprintSha256,
       policy: digest(catalog.policy),
       context,
     }
@@ -455,6 +456,7 @@ function projectService(project, options, base, storage, log, principal) {
           canPrepare: allowed(scope, 'plan'),
           canDesign: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           canReviewUpdate: allowed(scope, 'plan') && allowed(scope, 'catalog'),
+          canPinUpdate: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           authoring:
             !paused &&
             !previous &&
@@ -513,6 +515,7 @@ function projectService(project, options, base, storage, log, principal) {
             revision: t.revision,
             expires: t.expires,
             changes: t.changes,
+            blueprintSha256: t.blueprintSha256,
             ...visibleContext(scope, t.context),
             ...t.desired,
           }))
@@ -737,6 +740,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
           deliveryPages: true,
           canDesign: true,
           canReviewUpdate: true,
+          canPinUpdate: true,
           projects: Object.keys(account.projects),
           searchable: Object.keys(account.projects).filter(
             (id) => config.projects[id].indexes && allowed(account.projects[id], 'catalog'),

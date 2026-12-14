@@ -143,19 +143,21 @@ export function designBlueprint(catalog, data) {
 
 // Extra comparison fields are internal. In particular, never put digests of
 // literal inputs or workflow filters in the public design or update report.
-export function updateGraph(catalog, root) {
+export function updateGraph(catalog, root, preferred) {
   const instances = new Map()
-  const result = graph(catalog, root, true, instances)
+  const requests = new Map()
+  const result = graph(catalog, root, true, { instances, requests, preferred })
   result.parameters.review()
-  return { ...result, instances }
+  return { ...result, instances, requests }
 }
 
 // A draft may select new dependencies. A received release always starts
 // with signed pins and must account for every selection in every scope.
-function graph(catalog, root, report = false, instances) {
+function graph(catalog, root, report = false, trace) {
+  const instances = trace?.instances
   if (!instances) ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
   const refs = new Set([refOf(root)])
-  const { select: resolve, selections } = resolver(catalog)
+  const { select: resolve, selections } = resolver(catalog, undefined, trace?.preferred)
   const selected = new Map()
   const resources = [],
     workflows = []
@@ -245,6 +247,7 @@ function graph(catalog, root, report = false, instances) {
       visited.set(key, null)
       const node = m.nodes[key]
       ensure(!node.transfer, 'Remove one-time transfers before sharing')
+      trace?.requests.set(prefix + key, node.use)
       const child = select(node.use)
       const config = checkInputs(m, child, node.inputs, inputs, parameters)
       const links = {}

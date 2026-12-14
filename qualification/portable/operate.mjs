@@ -2,6 +2,7 @@
 // Optional, controlled execution after design-only publication. The author is already offline.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -14,6 +15,7 @@ import {
 
 const groups = ['web', 'mobile', 'support']
 const path = (group) => 'source/' + group
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 // Bound to leaf identities within one company, independently of blueprint aliases.
 function connections(recipient, teams) {
@@ -31,7 +33,7 @@ function connections(recipient, teams) {
 
 // This fixture can reuse the four prior grants only for the same signed components and code.
 // Keep the original policy and both grant-free snapshots intact.
-async function updatePolicy({ recipient, receive }, active, separate) {
+async function updatePolicy({ recipient, receive, approved }, active, separate) {
   const prior = await read(active)
   const file = join(recipient, 'update/policy.json')
   const next = await read(file)
@@ -40,6 +42,14 @@ async function updatePolicy({ recipient, receive }, active, separate) {
   assert.equal(next.sources.studio.fingerprint, prior.sources.studio.fingerprint)
   assert.deepEqual(Object.keys(next.sources.studio.snapshot), ['studio/portfolio@1.1.0'])
   const catalog = receive('catalog', '--policy', file)
+  // Check each request against the operator's own verified catalog. A runtime
+  // lock records version and digest, while the review also binds the signer.
+  for (const [request, pin] of Object.entries(approved.dependencies.selections)) {
+    const name = request.split('@')[0]
+    const release = catalog.find((r) => r.manifest.name === name && r.manifest.version === pin.version)
+    assert.equal(release.signer, pin.signer)
+    assert.equal(release.sha256, pin.sha256)
+  }
   const before = separate && connections(recipient, groups.slice(0, 2))
   const after = separate && connections(recipient, groups)
   assert.equal(Object.keys(prior.providers).length, 4)
@@ -51,12 +61,7 @@ async function updatePolicy({ recipient, receive }, active, separate) {
     assert.equal(adapter.manifest.kind, 'Adapter')
     assert.equal(grant.origin.signer, adapter.signer)
     assert.equal(grant.sha256, adapter.manifest.sha256)
-    assert.equal(
-      createHash('sha256')
-        .update(await readFile(grant.file))
-        .digest('hex'),
-      grant.sha256,
-    )
+    assert.equal(sha(await readFile(grant.file)), grant.sha256)
     if (separate) {
       assert.equal(grant.secretFiles, undefined)
       assert.deepEqual(grant.connections, before[name])
@@ -106,8 +111,69 @@ function config(policy, root, teams, interactive = false) {
   }
 }
 
-async function deploy({ call, planner }, root, upgrade) {
+async function current({ call, planner }) {
+  const { root, lock, revision } = await call('workspace', {}, planner)
+  return { root, lock, revision }
+}
+
+async function rejectOldPin(task, root, previous) {
+  const changed = structuredClone(root)
+  const active = previous.deployment.root
+  const old = active.metadata['orgkit.dependencies'].selections[active.nodes.source.use]
+  changed.metadata['orgkit.dependencies'].selections[changed.nodes.source.use].sha256 = old.sha256
+  const result = await task.call(
+    'plan',
+    { root: changed, upgrade: true, propose: true },
+    task.planner,
+    400,
+  )
+  assert.match(result.error, /Blueprint dependency differs/)
+  assert.deepEqual(await task.call('proposals'), [])
+  assert.deepEqual(await current(task), previous.deployment)
+  assert.deepEqual(await task.jobs(), previous.jobs)
+}
+
+// A recipient can compare the approved file and the two responses offline.
+// Drop proposal tokens, credentials and unrelated response fields.
+async function compareHandoff(context, plan, proposal) {
+  const { runtime, recipient, env, approved } = context
+  const tool = join(runtime, 'examples/interop/handoff.py')
+  const count = Object.keys(approved.dependencies.selections).length
+  async function check(name, { blueprintSha256, root, inputs, lock }, valid) {
+    const file = join(recipient, name)
+    await save(file, { blueprintSha256, root, inputs, lock })
+    const result = spawnSync(
+      'python',
+      ['-B', '-E', '-s', tool, join(recipient, 'handoff.json'), approved.sha256, file],
+      { cwd: recipient, windowsHide: true, env, timeout: 30000, encoding: 'utf8' },
+    )
+    if (result.error) throw result.error
+    assert.equal(result.status, valid ? 0 : 1)
+    if (valid) {
+      const report = JSON.parse(result.stdout)
+      assert.equal(report.matched, true)
+      assert.equal(report.executed, false)
+      assert.equal(report.selections, count)
+    } else assert.equal(result.stdout, '')
+  }
+  await check('plan-comparison.json', plan, true)
+  await check('proposal-comparison.json', proposal, true)
+  const altered = structuredClone(proposal)
+  const [first] = Object.values(altered.lock.selections)
+  first.sha256 = (first.sha256[0] === '0' ? '1' : '0') + first.sha256.slice(1)
+  await check('altered-comparison.json', altered, false)
+}
+
+async function deploy(task, root, upgrade, comparison) {
+  const { call, planner } = task
+  const expected = sha(JSON.stringify(root, null, 2) + '\n')
   const plan = await call('plan', { root, upgrade, propose: true }, planner)
+  assert.equal(plan.blueprintSha256, expected)
+  const entries = Object.entries(root.metadata['orgkit.dependencies'].selections)
+  const selections = Object.fromEntries(
+    entries.map(([ref, { version, sha256 }]) => [ref, { version, sha256 }]),
+  )
+  assert.deepEqual(plan.lock.selections, selections)
   assert(plan.dualControl)
   assert.equal(plan.revision, upgrade ? 1 : 0)
   assert.equal(plan.changes.length, upgrade ? 12 : 8)
@@ -121,10 +187,17 @@ async function deploy({ call, planner }, root, upgrade) {
   assert.equal(proposals.length, 1)
   assert.equal(proposals[0].actor, 'planner')
   assert.deepEqual(proposals[0].root, root)
-  const result = await call('apply', { review })
+  assert.equal(proposals[0].review, review)
+  assert.equal(proposals[0].blueprintSha256, expected)
+  assert.deepEqual(proposals[0].lock, plan.lock)
+  if (comparison) await compareHandoff(comparison, plan, proposals[0])
+  const result = await call('apply', { review, root })
   assert.equal(result.revision, upgrade ? 2 : 1)
   assert.equal(result.resources.length, plan.changes.length)
   assert(result.resources.every((r) => r.status === 'ready'))
+  const deployment = await current(task)
+  assert.deepEqual(deployment, { root, lock: plan.lock, revision: result.revision })
+  return deployment
 }
 
 function work(session, commits) {
@@ -188,7 +261,7 @@ async function status(call, count) {
     .sort()
 }
 
-export async function operate(context, { separate = false, openStudio } = {}) {
+export async function operate(context, { separate = false, openStudio, comparePython = false } = {}) {
   const file = (name) => join(context.recipient, name)
   const initial = groups.slice(0, 2)
   const bindings = separate && connections(context.recipient, initial)
@@ -209,7 +282,7 @@ export async function operate(context, { separate = false, openStudio } = {}) {
   await save(file('initial.json'), config(first, 'before.json', initial))
   const previous = await withHub(context, 'initial.json', async (session) => {
     const task = work(session, commits)
-    await deploy(task, await read(file('before.json')), false)
+    const deployment = await deploy(task, await read(file('before.json')), false)
     assert.deepEqual(await status(task.call, 8), [])
     await task.check('web')
     await task.check('mobile')
@@ -219,19 +292,32 @@ export async function operate(context, { separate = false, openStudio } = {}) {
     const jobs = await task.jobs()
     assert.equal(jobs.length, 3)
     assert.equal(jobs.find((j) => j.name === 'source/mobile/review').status, 'rejected')
-    return { web, jobs }
+    return { web, jobs, deployment }
   })
 
   // Restart against the same storage. New credentials and policy, no sender or prior Hub process.
+  const bytes = await readFile(file('handoff.json'))
+  assert.equal(sha(bytes), context.approved.sha256)
+  const root = JSON.parse(bytes)
+  assert.deepEqual(root.metadata['orgkit.dependencies'], context.approved.dependencies)
   if (separate) await create('support')
   const next = await updatePolicy(context, first, separate)
-  await save(file('upgrade.json'), config(next, 'after.json', groups, Boolean(openStudio)))
+  await save(file('upgrade.json'), config(next, 'handoff.json', groups, Boolean(openStudio)))
   return withHub(context, 'upgrade.json', async (session) => {
     const task = work(session, commits)
     const { call, planner } = task
-    await deploy(task, await read(file('after.json')), true)
+    await rejectOldPin(task, root, previous)
+    const active = await deploy(task, root, true, comparePython ? context : undefined)
+    const handoff = {
+      pinnedRequests: Object.keys(active.lock.selections).length,
+      badPinBlocked: true,
+      activeLockMatched: true,
+      ...(comparePython
+        ? { python: { planMatched: true, proposalMatched: true, alteredLockRejected: true } }
+        : {}),
+    }
     await task.check('support')
-    if (openStudio) return openStudio(session, { ...commits })
+    if (openStudio) return { ...(await openStudio(session, { ...commits })), handoff }
     const support = await task.deliver('support')
     assert.notEqual(support.notices[0].reference, previous.web.notices[0].reference)
 
@@ -288,6 +374,7 @@ export async function operate(context, { separate = false, openStudio } = {}) {
     assert.equal(removed.length, 12)
     return {
       deployments: [8, 12],
+      handoff,
       grants: 4,
       ...(separate && { repositories: 3, commits: 4, staleReportBlocked: true, followup: 'mobile' }),
       approvals,

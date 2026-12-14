@@ -17,6 +17,7 @@ import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
 import { browserDesign } from './browser-design.js'
 import { browserUpdates } from './browser-updates.js'
+import { browserPinnedUpdate } from './browser-pinned-update.js'
 import { browserDestinations } from './browser-destinations.js'
 import { portfolioPage } from './browser-portfolio.js'
 import { profile } from '../core/ecosystem.js'
@@ -667,11 +668,13 @@ try {
   await browserDestinations(resolve(base, 'destinations'), page, click, shots)
   await browserDesign(resolve(base, 'design'), page, click, shots)
   await browserUpdates(resolve(base, 'updates'), page, click, shots)
+  await browserPinnedUpdate(resolve(base, 'pinned'), page, click, shots)
   await portfolioPage(browser)
   assert.deepEqual(errors, [])
   assert.deepEqual(rejected.slice(2), [
     ['/api/plan', 400],
     ['/api/prepare', 400],
+    ['/v1/projects/sales/plan', 400],
   ])
   await page.close()
 } finally {

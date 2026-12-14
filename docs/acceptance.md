@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.15.0
+
+Run `node qualification/portable/design.mjs . --separate` with Node.js 24 and Git. The [recipient](../qualification/portable/operate.mjs) compares the design, operator plan, approval proposal and actual deployment. Expect eleven pinned requests, a rejected incorrect pin with no change to the revision or pending work, and a matching active lock. Add `--compare-python` with the [Python dependencies](../examples/interop/README.md#compare-a-pinned-blueprint-with-a-plan) installed. A second implementation checks both responses before approval and rejects a changed digest. This trial uses disposable credentials, native local adapters and synthetic data.
+
+Run `node --test tests/pinned*.test.js tests/update.test.js tests/mcp-pinned-update.test.js`. Check conflicting resolutions of an unchanged range, a changed signing key after proposal, multiple successive reviews and rejections before writes. The [browser checks](../tests/browser-pinned-update.js) follow two downloads, undo and a separate operator approval. See [the walkthrough](updates.md#hand-a-pinned-blueprint-to-an-operator) and [the v1 contract](spec.md#update-review).
+
 ## Runtime 1.14.0
 
 Run `node qualification/portable/design.mjs .` with Node.js 24. [Review the portfolio update](updates.md) with no execution grants. Expect four new resources, two new approval rules, unchanged exports and rejection of an edited draft under an earlier review. Use `--studio` to inspect both signed versions in **comparison**. The separate `--separate` exercise uses Git and runs local adapters. Check the existing Web records, retained Mobile rejection, isolated Git outage and recovery, three tickets and three team notices.

@@ -24,6 +24,17 @@ import { ActionResult } from './action-result'
 import { TransferReview } from './transfer'
 import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
 
+export function BlueprintDigest({ sha256 }) {
+  if (!sha256) return null
+  return (
+    <section className="blueprint-digest">
+      <h4>Blueprint SHA-256</h4>
+      <code>{sha256}</code>
+      <small>Compare this with the pinned blueprint from the designer before approval.</small>
+    </section>
+  )
+}
+
 export function SignIn({ load }) {
   const [account, setAccount] = useState(null),
     [error, setError] = useState(''),
@@ -484,6 +495,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     Submitted by {detail.actor}. Expires {when(detail.expires)}.
                   </p>
                 )}
+                <BlueprintDigest sha256={detail.blueprintSha256} />
                 <RecoveryReview plan={detail} />
                 {recovering && needsProposal && (
                   <p>

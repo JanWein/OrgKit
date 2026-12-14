@@ -2,6 +2,8 @@
 
 Dein Team übernimmt einen signierten Ablauf für Git, Tickets und Teamnachrichten. Web und Mobile nutzen ihn schon. Jetzt kommt Support hinzu. In Studio kannst du prüfen, was sich ändert, bevor jemand einen Adapter ausführen darf.
 
+Für den direkten Vergleich, die Übergabe der geprüften Versionen und die Freigabe im Betrieb gibt es ab OrgKit 1.15 eine [Anleitung zur Aktualisierung](../../docs/aktualisierungen.md).
+
 ## Studio öffnen
 
 Du brauchst Node.js 24 und die [entpackte OrgKit-Laufzeit](../../START.md). Öffne dort ein Terminal. Für den Entwurf brauchst du weder Git noch ein eigenes Konto.

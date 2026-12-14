@@ -182,9 +182,13 @@ Two signed test releases produced identical file lists in the install preview wh
 
 Two signed test portfolios had three resources and two workflows each. Upgrading one reference made a team notification automatic. Counting resources missed the change. The new [review](updates.md) follows resolved routes, forwarded inputs, approval rules and release identities. Recipients can compare two verified catalogs before saving a separate draft. The local Git trial preserves an earlier refusal and Web records while adding Support. The comparison covers design dependencies only. A deployment lock, service credentials and the actual adapter installed by another operator may differ.
 
-## Next evidence after runtime 1.14
+## Iteration 27 · Match an update to an operator plan
 
-Ask a recipient to review a partial upgrade alongside unchanged projects using different policies. Compare the chosen releases and approval changes with the operator's locked plan. Check whether an independently produced migration can preserve pending work and owned data. Keep evidence of human review separate from a machine-generated comparison.
+With the same `^1.0.0` request, design review selected 1.1.0 and the previous deployment retained 1.0.0. A [pinned handoff](updates.md#pin-resolution) now keeps the initial catalog's selections in unchanged branches. An incompatible deployment preference blocks planning until the operator explicitly replans. A second trusted signer for the same package bytes fails at apply. The three-repository exercise checks eleven requests, the active lock and prior workflow decisions. An offline Python client also compares the proposal with the reviewed file. [Acceptance steps](acceptance.md#runtime-1150).
+
+## Next evidence after runtime 1.15
+
+Collect a handoff from a separate administrator. Compare its deployment receipts with the actual retained data, pending decisions and external service identities after a release or migration. A matching blueprint alone cannot establish that the operator installed the intended adapter, used the intended credentials or received independent approval.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.

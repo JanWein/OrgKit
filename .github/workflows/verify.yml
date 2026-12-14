@@ -232,6 +232,9 @@ jobs:
       - run: python -B examples/interop/test_verify.py
       - run: python -B examples/interop/test_transfer.py
       - run: python -B examples/interop/test_connections.py
+      - run: python -B examples/interop/test_handoff.py
+      - name: Compare the Git portfolio plan and proposal in Python before approval
+        run: node qualification/portable/design.mjs . --separate --compare-python
       - name: Verify the shipped project and a freshly signed transfer in Python
         run: |
           node examples/project-transfer/build.mjs "$RUNNER_TEMP/new-project"
