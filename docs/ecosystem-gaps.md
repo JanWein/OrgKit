@@ -190,6 +190,8 @@ With the same `^1.0.0` request, design review selected 1.1.0 and the previous de
 
 The previous service trial looked up recent issues and messages under the same accounts that created them. The recent actions also stop at twenty receipts. The [separate auditor](../examples/portfolio-audit/README.md) follows one approved revision through the full local receipt tables, event sequence and operator decisions. It checks the reference worker files, Git check rules and destinations. Review and receipt digests travel separately from the evidence. A reader uses locally approved endpoints to look up each exact issue and event, including after decommissioning. [Decision and limits](decisions/0017-portfolio-audit.md) · [reproduction](acceptance.md#portfolio-audit-100-with-runtime-1150).
 
+The [controlled service job](https://github.com/JanWein/OrgKit/actions/runs/49204571234/job/151369736934) matched both tickets and both notices with separate observer accounts after restart and teardown. It refused a live capture, changed adapter, edited receipt and incorrect review digest. The first workflow audit flagged missing descriptions for the tag signing permissions. The descriptions were added and the same audit passed locally. This trial uses one administrator and disposable data.
+
 ## Next evidence after Portfolio Audit 1.0
 
 Collect a handoff from a separate administrator. Compare the original deployment and subsequent revisions while decisions are still pending. The current auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Preserve decisions across migration and check both the old and new service identities.
