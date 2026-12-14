@@ -302,9 +302,15 @@ The [optional source profile](spec.md#source-checkpoints) holds a confirmed obse
 
 The [paired restore tests](../tests/checkpoint-retry.test.js) also check disagreements between the controller and event store. Resolving a job during a failed apply must not let the source overtake a replaying consumer. The [negative case](../tests/checkpoint-backpressure.test.js) exercises that transition. The legacy head sample remains available.
 
-## Next evidence after 1.29 and Portfolio Audit 1.2
+## Iteration 46 · Distinguish Git read failures and verify a full backlog
 
-Test a sustained backlog near the 1,024-commit limit, simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
+A local 1.29.0 reader stopped after at least 384 verified commits in a 1,024-commit backlog. The [second Windows trial](https://github.com/JanWein/OrgKit/releases/tag/v1.29.0) took 22 minutes 49 seconds and needed nine external retries. The old message did not distinguish a child timeout from an inaccessible checkout or SQLite failure.
+
+The [reader now shares one retry across its Git commands](decisions/0034-git-read-timeouts.md) and records recoveries with the original operation. A [stalled command test](../tests/git-cursor-timeouts.test.js) moves the tip before retrying the walk. A [storage test](../tests/git-cursor-diagnostics.test.js) checks retained state and rejects damaged statistics. The [portable trial](../qualification/portable/git-cursor.mjs) compares Git's first-parent list to the adapter's output and events without retrying rejected calls. The original, unspecific failures cannot be classified retrospectively.
+
+## Next evidence after 1.29.1 and Portfolio Audit 1.2
+
+Measure a sustained backlog with live ticket approvals and notifications. Exercise simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
 
 Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.
 

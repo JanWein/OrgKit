@@ -31,7 +31,7 @@ Nach der Installation kannst du [Ziele, Zugangsdaten und Aktionsrechte prüfen](
 
 ## Lokale Installation ohne Verhaltensnachweise
 
-Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.29.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
+Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.29.1 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
 
 ### 1. Dateien zur Prüfung ablegen
 

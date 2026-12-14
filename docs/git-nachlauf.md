@@ -47,3 +47,35 @@ Prüfe unter **Actions** die vier Tickets mit `tracker · queue.recent` und die 
 - Git folgt bei einem Merge dem jeweils ersten Eltern-Commit. Ein Merge zählt einmal. Der Leser fordert eine vollständige lokale Arbeitskopie und verarbeitet höchstens 1.024 ausstehende Commits. Bei einer geänderten oder unvollständigen Historie, einer ersetzten Arbeitskopie oder einem größeren Rückstand hält er an. Prüfe den Verlauf und die Zuordnung der Arbeitskopie, bevor du fortfährst.
 - Sichere Hub, Ereignisdatenbank, Leser und Ticketdienst [gemeinsam](operations.md#consistent-backups). Bei widersprüchlichen Bestätigungen müssen die zusammengehörigen Sicherungsstände wiederhergestellt werden. Das Löschen einzelner Einträge kann zu ungeprüften Wiederholungen führen.
 - Während des Kopierens müssen die Ticketdatenbanken vor parallelen Schreibzugriffen geschützt sein. Der Versuch demonstriert neue Git-Commits während einer Pause. Für konkurrierende Änderungen an Tickets sowie den Betrieb durch voneinander unabhängige Organisationen fehlen noch Nachweise.
+
+## Git-Leser einzeln testen
+
+Starte im entpackten Laufzeitordner mit Git und Node.js 24 einen kurzen Test oder den vollständigen Durchlauf. Beide Aufrufe erzeugen ein eigenes lokales Git-Projekt. Der native Adapter läuft mit deinen Benutzerrechten. Du brauchst weder einen Hub noch Python oder Zugangsdaten.
+
+```powershell
+node qualification/portable/git-cursor.mjs . --commits 16
+node qualification/portable/git-cursor.mjs . --commits 1024
+```
+
+Der [Test](../qualification/portable/git-cursor.mjs) vergleicht jeden gelesenen Stand und jedes Ereignis mit dem Git-Verlauf. Er wiederholt gezielt erfolgreiche Anfragen und prüft zwischendurch den Status. Bei einem zweiten Rückstand von 1.025 Commits muss der Leser anhalten. Der letzte bestätigte Stand muss abrufbar bleiben. Plane für den vollständigen Lauf Zeit für über tausend Prozessstarts ein.
+
+`passed` zeigt das Ergebnis, `total` die Zahl nachgeholter Commits und `lastConfirmed` die Prüfung des gespeicherten Stands. Das Testprogramm startet keinen fehlgeschlagenen Vorgang neu. Deshalb steht `callerRetries` auf null. Gezielte Wiederholungen erfolgreicher Anfragen werden separat gezählt. `elapsedMs` misst das Nachholen mit den Statusprüfungen und Wiederholungen innerhalb der Schleife. Die Einzelzeiten beziehen sich auf neue Lesevorgänge in dieser Schleife.
+
+## Störungen einordnen
+
+| Anzeige | Nächster Schritt |
+| --- | --- |
+| `N commits pending` | Prüfe offene Ticketfreigaben, fehlgeschlagene Zustellungen und unterbrochene Aufträge. |
+| `recovered Git timeouts N` | Der Leser konnte einen Git-Befehl nach einer Zeitüberschreitung erfolgreich wiederholen. Prüfe bei steigendem Zähler die Dauer von Prozessstarts und Datenträgerzugriffen. |
+| `Git … timed out` | Prüfe die Reaktionszeit von Git. Setze den offenen Vorgang über die regulären Bedienelemente mit derselben Vorgangs-ID fort. |
+| `Git executable unavailable` oder `Git checkout is unavailable` | Prüfe die Git-Installation und den Zugriff auf die ursprüngliche Arbeitskopie auf dem ausführenden Rechner. |
+| `Git cursor database busy` | Prüfe, ob ein weiterer Prozess schreibt. Warte, bis die Datenbank frei ist. |
+| `Git cursor database damaged` oder widersprüchliche Bestätigungen | Halte den Abgleich an. Prüfe die Sicherungen und stelle zusammengehörige Datenstände gemeinsam wieder her. |
+
+Pro Anfrage darf der Leser höchstens einen Git-Befehl nach einer Zeitüberschreitung wiederholen. Bei einem Fehler im Verlauf, einem regulären Git-Fehler oder einem Datenbankfehler bricht der Leser ab. `recoveredTimeouts` zählt bestätigte Lesevorgänge mit erfolgreicher Wiederholung im gesamten Versuch, auch beim Start und bei unverändertem Stand. Ein erneuter Abruf derselben Vorgangs-ID erhöht den Zähler nicht. Bei geschützten Verbindungen können Details ausgeblendet bleiben.
+
+## Bestehenden Leser aktualisieren
+
+Die Übung in 1.29.1 signiert `forge/cursor-adapter@1.0.1` für die unveränderte Komponente `forge/git-cursor@1.0.0`. Ein Update der Laufzeit belässt laufende Leser bei ihrem geprüften Adapter. Ein Austausch der Datei oder der Freigabe unter einem aktiven Leser scheitert an der Identitätsprüfung.
+
+Schließe vor einem Wechsel offene Vorgänge ab, arbeite die Warteschlange ab und pausiere neue Änderungen. Vergleiche den letzten freigegebenen Commit mit der Arbeitskopie. Sichere alle Datenstände gemeinsam. Prüfe den neuen Adapter und die Berechtigungen. Starte einen neuen Leser mit eigener Identität in einem getrennten Projekt. Er meldet den aktuellen Stand einmal. Prüfe diesen ersten Auftrag ausdrücklich, damit kein zweites Ticket für denselben Stand entsteht. Kontrolliere vor der Fortsetzung mögliche Lücken. Eine direkte Übernahme des gespeicherten Lesestands ist nicht verfügbar. Kopiere oder ändere `cursor.sqlite` dafür nicht.

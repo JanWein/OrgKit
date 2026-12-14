@@ -4,17 +4,17 @@
 
 Upgrading an existing deployment? Read the [1.7 recovery notes](docs/revocation.md#upgrading-to-17) before starting services. New local demos require no additional policy settings.
 
-Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.29.0/orgkit-runtime-1.29.0.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
+Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.29.1/orgkit-runtime-1.29.1.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
 
 ## Verify and open
 
 Check the archive against the tag and release workflow before using it. This optional verification command requires the GitHub CLI and network access. Add `--source-digest <commit>` when you have obtained the expected full commit independently.
 
 ```sh
-gh attestation verify orgkit-runtime-1.29.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.29.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-runtime-1.29.1.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.29.1 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
-Extract the ZIP into a new directory. From inside `orgkit-runtime-1.29.0` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
+Extract the ZIP into a new directory. From inside `orgkit-runtime-1.29.1` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
 
 ```sh
 node bin/orgkit.js --version
@@ -26,6 +26,8 @@ Use the local access details printed by the launcher. Open [Studio](http://127.0
 ## Catch up on Git changes after an interruption
 
 Run `node qualification/portable/recovery.mjs . --ordered` in the extracted runtime with Git, Node.js 24 and Python 3.12 with SQLite. The program simulates two interruptions and checks four tickets and four notices. Append `--studio` to take over the paused migration yourself. See the [walkthrough](docs/git-cursor.md) or [deutsche Anleitung](docs/git-nachlauf.md). Each run uses local test data and takes several minutes.
+
+To exercise the reader alone, run `node qualification/portable/git-cursor.mjs . --commits 16` with Git and Node.js 24. This creates a temporary repository. Use `--commits 1024` for the [full test](docs/git-cursor.md#test-the-reader-separately). The [operator notes](docs/git-cursor.md#upgrade-an-existing-reader) explain existing installations.
 
 ## Test and run a signed project
 
@@ -128,11 +130,11 @@ To test an edited project before publishing, get the separate [Adapter Checks ZI
 Start in an empty private folder beside the extracted runtime. Run these commands on either system.
 
 ```sh
-node ../orgkit-runtime-1.29.0/bin/orgkit.js starter capability contracts/summary summary
-node ../orgkit-runtime-1.29.0/bin/orgkit.js check summary/capability.json
+node ../orgkit-runtime-1.29.1/bin/orgkit.js starter capability contracts/summary summary
+node ../orgkit-runtime-1.29.1/bin/orgkit.js check summary/capability.json
 ```
 
-You can also invoke `..\orgkit-runtime-1.29.0\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.29.0/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
+You can also invoke `..\orgkit-runtime-1.29.1\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.29.1/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
 
 - [Start a complete signed example](CONTRIBUTING.md) with `create`, or [generate a read adapter](docs/openapi.md) from an OpenAPI document.
 - [Choose publisher keys and review permissions](docs/market.md) before granting any adapter access. The ZIP includes executable code. A provenance check identifies its origin, and native adapters run with your account's permissions.

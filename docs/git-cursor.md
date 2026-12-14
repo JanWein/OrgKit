@@ -71,3 +71,36 @@ Use a new reader resource for initial deployment. The first read observes the ch
 - If the previous position is missing, the checkout was replaced, ancestry diverged, history is shallow or more than 1,024 unseen first-parent commits have accumulated, stop and investigate. The adapter checks the root, Git directory and common directory using real paths and filesystem identities. A recreated directory can require a new deployment even at the same path. Status reports outstanding commits until caught up.
 - Keep the project journal, event database, reader and consumer stores together in [consistent backups](operations.md#consistent-backups). A mismatched receipt or predecessor needs investigation. Do not remove individual checkpoints or alter Git history to force a retry. Restoring every store to an older consistent position can still repeat externally visible work.
 - The [ticket history](ticket-history.md) has its own bounds of 1,024 observed revisions and 1,024 tickets for transfer. Check capacity before migrating. Pause writers to both ticket stores. The exercise covers a moving Git tip during a ticket migration. It does not cover simultaneous changes to a ticket store during copying.
+
+## Test the reader separately
+
+From the extracted runtime with Git and Node.js 24, run the short check or a full backlog. Both use a temporary Git repository and invoke the native adapter with your account's permissions. No Hub, Python service or credentials are required.
+
+```sh
+node qualification/portable/git-cursor.mjs . --commits 16
+node qualification/portable/git-cursor.mjs . --commits 1024
+```
+
+The [standalone trial](../qualification/portable/git-cursor.mjs) speaks `orgkit/provider-v1` on standard input and output. It directly compares every output and event with the expected Git history, samples status, replays requests, then checks a second backlog of 1,025 commits. Refusal must leave the last confirmed value readable. Allow time for more than a thousand separate processes in a full run.
+
+Check `passed`, `total`, `callerRetries` (zero), `recoveredTimeouts` and `lastConfirmed`. Deliberate replay checks are counted separately. `elapsedMs` covers catching up, sampled status and replay during the loop. Per-request timings cover new reads during catch-up. The recovery count spans committed observations in the whole trial, including initial and unchanged reads. A healthy status can still report a previous recovery.
+
+## Diagnose a stopped reader
+
+| Observation | Operator action |
+| --- | --- |
+| `N commits pending` | Review the oldest outstanding ticket approval or failed delivery. Check the unfinished plan before advancing. |
+| `recovered Git timeouts N` | A new observation committed after one timed-out Git command succeeded on a second attempt. This figure accumulates per cursor. Check local process and disk latency if it grows. |
+| `Git … timed out` | Check local Git responsiveness. Resume the pending request through the normal controls, preserving its ID. |
+| `Git executable unavailable` or `Git checkout is unavailable` | Check Git on the executing host and its access to the original working copy. |
+| `Git cursor database busy` | Check for another writer. Resume only once the store is available. |
+| `Git cursor database damaged` or a receipt mismatch | Stop advancing. Investigate and restore consistent stores together. |
+| History or replacement check failed | Check repository identity, completeness, ancestry and backlog. Investigate divergence before resuming. |
+
+The reader shares one retry across its read-only Git commands. The [decision](decisions/0034-git-read-timeouts.md) describes the time limits. History checks, SQLite errors and nonzero Git exits receive no automatic retry. Connection-bound calls may show only a generic failure. Inspect the approved environment on the executing host. Never post credentials or raw command output.
+
+## Upgrade an existing reader
+
+The exercise in 1.29.1 signs `forge/cursor-adapter@1.0.1` for the same `forge/git-cursor@1.0.0` component. Existing deployments keep the reviewed adapter. A runtime upgrade alone does not change it. Replacing the binary, grant or source pin under a live cursor will fail the identity check.
+
+For a separate reader, first finish interrupted work, drain the review queue, pause changes and check the last approved commit against the checkout. Back up the entire deployment. Review the new release and its grants, then deploy a fresh resource with a new identity in an isolated project. Its first observation is the current tip. Resolve that first review explicitly to avoid opening a duplicate ticket. Check for gaps before resuming writes. Do not copy or edit `cursor.sqlite` to force a handoff. This release has no in-place transfer of a live cursor.

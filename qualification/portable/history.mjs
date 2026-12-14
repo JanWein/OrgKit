@@ -191,7 +191,7 @@ async function publish() {
     for (const name of manifests) await release(ns, 'publish', join(repo(ns), name + '.json'))
     if (ns === 'forge') await bundle(ns, 'project-adapter', '1.0.0', 'project', head, 'provider.mjs')
     if (ns === 'forge' && values.ordered)
-      await bundle(ns, 'cursor-adapter', '1.0.0', 'cursor', head, 'provider.mjs')
+      await bundle(ns, 'cursor-adapter', '1.0.1', 'cursor', head, 'provider.mjs')
   }
   const policy = join(author, 'contracts.json')
   await save(policy, { sources: { forge: sources.forge, records: sources.records }, providers: {} })
@@ -279,20 +279,20 @@ async function install({ sources, bundles }, approved) {
     [node, 'forge/ticket-adapter'],
     [python, 'partner/ticket-adapter'],
   ]) {
-    const { version, files, provenance, review } = bundles[adapter]
-    const args = [
-      'install',
-      name + '@' + version,
-      adapter + '@' + version,
-      path('s' + ++index),
-      '--policy',
-      policy,
-    ]
+    const { version: adapterVersion, files, provenance, review } = bundles[adapter]
+    const componentVersion = name === node || name === python ? version : '1.0.0'
+    const componentRef = name + '@' + componentVersion
+    const adapterRef = adapter + '@' + adapterVersion
+    const args = ['install', componentRef, adapterRef, path('s' + ++index), '--policy', policy]
     const plan = await receive(...args)
-    const signer = sources[name.split('/')[0]].fingerprint
+    const publisher = sources[name.split('/')[0]]
     assert.equal(plan.provider, name)
-    assert.equal(plan.adapterSigner, signer)
-    assert.equal(plan.componentSigner, signer)
+    assert.equal(plan.component, componentRef)
+    assert.equal(plan.adapter, adapterRef)
+    assert.equal(plan.componentDigest, publisher.snapshot[componentRef])
+    assert.equal(plan.release, publisher.snapshot[adapterRef])
+    assert.equal(plan.adapterSigner, publisher.fingerprint)
+    assert.equal(plan.componentSigner, publisher.fingerprint)
     assert.deepEqual(plan.provenance, provenance)
     assert.deepEqual(plan.files, files)
     assert.deepEqual(plan.actions, [])
@@ -415,6 +415,20 @@ async function start(config = 'hub.json', credentials = {}) {
       signal: AbortSignal.timeout(60000),
     })
     const result = await response.json()
+    if (values.ordered && response.status !== status && typeof result?.error === 'string') {
+      // Only a fixed classification can reach the operator. Never print the reply.
+      const error = result.error
+      if (/^repo (apply|invoke): Git /.test(error)) {
+        const cause = error.includes('timed out')
+          ? 'command timeout'
+          : error.includes('cursor database')
+            ? 'cursor storage'
+            : error.includes('executable unavailable')
+              ? 'Git installation'
+              : 'checkout or history'
+        step += ' (Git reader, ' + cause + ')'
+      }
+    }
     assert.equal(response.status, status)
     return result
   }

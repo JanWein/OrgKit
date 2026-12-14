@@ -1,5 +1,13 @@
 # Verification and release scope
 
+## Runtime 1.29.1
+
+1. Run the [reader trial](git-cursor.md#test-the-reader-separately) from the runtime ZIP. The Linux workflow requests 1,024 unseen commits. The Windows workflow requests 16 from the same package. Both then check refusal of 1,025 commits, an unchanged prior observation and an untouched checkout. There are no caller retries. A pass at 16 covers a short backlog only.
+2. Run `node --test tests/git-cursor-timeouts.test.js tests/git-cursor-diagnostics.test.js tests/git-qualification.test.js` with Node.js 24 and Git. The tests use a local checkout, terminate a deliberately stalled child, inject additional failures, exercise a real SQLite writer lock and check that local data stays out of diagnostic messages.
+3. Repeat the ordered exercise below. Check the separate pins on `forge/cursor-adapter@1.0.1` and `forge/git-cursor@1.0.0` in the [installer](../qualification/portable/history.mjs). No change to a previously installed adapter is implied.
+
+The backlog trial covers the native reader directly. It does not measure Hub throughput, queue latency or the capacity of an external ticket system. [Review the scope of timeouts and counters](decisions/0034-git-read-timeouts.md) before comparing runs.
+
 ## Runtime 1.29.0
 
 Follow [ordered recovery](git-cursor.md) or the [German walkthrough](git-nachlauf.md) using the released ZIP with Node.js 24, Git and Python 3.12.

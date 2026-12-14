@@ -26,37 +26,77 @@ function check(condition, message = 'Invalid Git cursor request') {
 }
 
 function directory(path) {
-  const resolved = realpathSync.native(path)
-  const stat = statSync(resolved, { bigint: true })
-  check(stat.isDirectory(), 'Expected a Git directory')
-  return [resolved, String(stat.dev), String(stat.ino)]
+  try {
+    const resolved = realpathSync.native(path)
+    const stat = statSync(resolved, { bigint: true })
+    if (stat.isDirectory()) return [resolved, String(stat.dev), String(stat.ino)]
+  } catch {
+    // Filesystem errors can contain private paths.
+  }
+  throw new CursorError('Git checkout is unavailable. Check the directory and access rights.')
 }
 
 function checkout(observe) {
   const path = process.env.ORGKIT_SECRET_REPOSITORY
   check(path && isAbsolute(path), 'An absolute Git checkout path is required')
   const root = directory(path)
-  const git = (...args) =>
-    execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.commitGraph=false', ...args], {
-      cwd: root[0],
-      env: {
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-        GIT_NO_REPLACE_OBJECTS: '1',
-        GIT_GRAFT_FILE: '/dev/null',
-        GIT_NO_LAZY_FETCH: '1',
-        GIT_ALLOW_PROTOCOL: '',
-        GIT_TERMINAL_PROMPT: '0',
-        GIT_OPTIONAL_LOCKS: '0',
-      },
-      windowsHide: true,
-      encoding: 'utf8',
-      timeout: 3500,
-      maxBuffer: 128 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).replace(/\r?\n$/, '')
+  // One retry shared by all read-only Git commands. The parent enforces 15 s.
+  // Never repeat a store operation or include argv, paths or stderr in a reply.
+  let recovered = false
+  function git(...args) {
+    const stage = {
+      'rev-parse': 'metadata',
+      'for-each-ref': 'replacement check',
+      'rev-list': 'history',
+    }[args[0]]
+    let retry = false
+    for (;;) {
+      const remaining = Math.floor(12000 - performance.now())
+      const timeout = Math.min(remaining, retry ? 4500 : 3500)
+      check(timeout > 0, 'Git ' + stage + ' timed out. Retry the pending request.')
+      try {
+        return execFileSync(
+          'git',
+          ['-c', 'core.hooksPath=/dev/null', '-c', 'core.commitGraph=false', ...args],
+          {
+            cwd: root[0],
+            env: {
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              GIT_CONFIG_NOSYSTEM: '1',
+              GIT_CONFIG_GLOBAL: '/dev/null',
+              GIT_NO_REPLACE_OBJECTS: '1',
+              GIT_GRAFT_FILE: '/dev/null',
+              GIT_NO_LAZY_FETCH: '1',
+              GIT_ALLOW_PROTOCOL: '',
+              GIT_TERMINAL_PROMPT: '0',
+              GIT_OPTIONAL_LOCKS: '0',
+            },
+            windowsHide: true,
+            encoding: 'utf8',
+            killSignal: 'SIGKILL',
+            timeout,
+            maxBuffer: 128 * 1024,
+            stdio: ['ignore', 'pipe', 'ignore'],
+          },
+        ).replace(/\r?\n$/, '')
+      } catch (error) {
+        if (error.code === 'ETIMEDOUT') {
+          check(!recovered, 'Git ' + stage + ' timed out. Retry the pending request.')
+          recovered = true
+          retry = true
+          continue
+        }
+        if (error.code === 'ENOENT' || error.code === 'EACCES') {
+          directory(root[0])
+          throw new CursorError('Git executable unavailable. Check PATH and execute permission.')
+        }
+        if (error.code === 'ENOBUFS')
+          throw new CursorError('Git ' + stage + ' output exceeds the read limit.')
+        throw new CursorError('Git ' + stage + ' failed. Check the local checkout and history.')
+      }
+    }
+  }
   // Capture the tip once. Replaying a held observation never resolves a newer tip.
   const rows = git(
     'rev-parse',
@@ -69,7 +109,7 @@ function checkout(observe) {
   ).split(/\r?\n/)
   const [worktree, gitDir, common, shallow, tip] = rows
   check(
-    rows.length === (observe ? 5 : 4) && realpathSync.native(worktree) === root[0],
+    rows.length === (observe ? 5 : 4) && directory(worktree)[0] === root[0],
     'Select the root of a local Git checkout',
   )
   check(shallow === 'false', 'A complete, non-shallow Git history is required')
@@ -94,7 +134,20 @@ function checkout(observe) {
     )
     return { commit: chain[pending - 1], pending }
   }
-  return { identity, next }
+  return { identity, next, recovered: () => recovered }
+}
+
+function recoveryCount(db) {
+  // A reader that has never recovered a timeout has no statistics table.
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='read_stats'").get()) return 0
+  // Check storage type and bounds before SQLite can coerce text on increment.
+  const row = db
+    .prepare(
+      "SELECT recoveries FROM read_stats WHERE slot=1 AND typeof(recoveries)='integer' AND recoveries BETWEEN 1 AND ?",
+    )
+    .get(Number.MAX_SAFE_INTEGER)
+  check(row, 'Git cursor database damaged. Restore paired stores.')
+  return row.recoveries
 }
 
 function apply(db, req, prior, repo) {
@@ -115,6 +168,7 @@ function apply(db, req, prior, repo) {
   )
   const old = prior && JSON.parse(prior.result).outputs.head
   check(!prior || (old.project === project && oid(old.commit)), 'Git cursor project or state changed')
+  const recoveries = recoveryCount(db)
   const { commit } = repo.next(old?.commit)
   const head = { project, commit }
   const result = {
@@ -128,6 +182,15 @@ function apply(db, req, prior, repo) {
     request,
     JSON.stringify(result),
   )
+  // Count only completed new observations. A replay returns above. The
+  // counter shares the transaction, but is never part of a replayed event.
+  if (repo.recovered()) {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS read_stats(slot INTEGER PRIMARY KEY CHECK(slot=1), recoveries INTEGER NOT NULL)',
+    )
+    check(recoveries < Number.MAX_SAFE_INTEGER, 'Git cursor timeout counter exhausted.')
+    db.prepare('INSERT OR REPLACE INTO read_stats VALUES(1,?)').run(recoveries + 1)
+  }
   return result
 }
 
@@ -211,21 +274,33 @@ function main(req) {
     const head = JSON.parse(prior.result).outputs.head
     if (op === 'invoke') return { output: head }
     const { pending } = repo.next(head.commit)
+    const recoveries = recoveryCount(db)
+    const backlog = pending === 1 ? '1 commit pending' : pending + ' commits pending'
     return {
       healthy: !pending,
-      summary: pending === 1 ? '1 commit pending' : pending + ' commits pending',
+      summary: recoveries ? backlog + ' · recovered Git timeouts ' + recoveries : backlog,
     }
   } finally {
     db.close()
   }
 }
 
+function diagnosis(error) {
+  if (error instanceof CursorError) return error.message
+  if (error.code === 'ERR_SQLITE_ERROR') {
+    // The low byte is SQLite's primary result code.
+    const code = error.errcode & 255
+    if (code === 5 || code === 6) return 'Git cursor database busy. Check for another writer.'
+    if (code === 11 || code === 26) return 'Git cursor database damaged. Restore paired stores.'
+    return 'Git cursor database failed. Check access, free space and the paired backup.'
+  }
+  if (error instanceof SyntaxError)
+    return 'Invalid Git cursor JSON. Check the request and stored observation.'
+  return 'Git cursor failed. Check local storage and the provider request.'
+}
+
 try {
   console.log(JSON.stringify({ ok: true, ...main(JSON.parse(readFileSync(0, 'utf8'))) }))
 } catch (error) {
-  const message =
-    error instanceof CursorError
-      ? error.message
-      : 'Check Git checkout, local history and cursor database'
-  console.log(JSON.stringify({ ok: false, error: message }))
+  console.log(JSON.stringify({ ok: false, error: diagnosis(error) }))
 }
