@@ -248,7 +248,9 @@ Verification also exposed a role conflict. A valid endorsement for one output co
 
 [Two signed checkpoints](../examples/portfolio-audit/STAGES.md) now cover the first deployment and a planned expansion. The [local exercise](acceptance.md#portfolio-audit-110) preserved a rejected request with zero attempts and an approved ticket whose notice was waiting. After restart the notice completed and the new team obtained its own ticket and notice. The original single-revision mode still requires completed pairs. A second operator can use the standalone examiner with separate reader accounts after teardown.
 
-The first version of the check let a reserved team's credential reference change if the operator also updated its connection pin. The examiner now commits to every provisioned reference and checks the full second lock before recommending approval. The regression exercise refuses this change and thirteen other inconsistent cases. The commitment does not detect a change to the token behind a fixed reference. [Decision 0026](decisions/0026-portfolio-checkpoints.md) describes the custody boundary.
+The first version of the check let a reserved team's credential reference change if the operator also updated its connection pin. The examiner now commits to every provisioned reference and checks the full second lock before recommending approval. The [planning test](../tests/stage-continuity.test.js) rejects a changed reserved connection pin. The separate end-to-end exercise refuses fourteen inconsistencies. The commitment does not detect a change to the token behind a fixed reference. [Decision 0026](decisions/0026-portfolio-checkpoints.md) describes the custody boundary.
+
+The first connected run exhausted the trial Synapse server's login budget while setting up the extra observer accounts. The [connected exercises](../qualification/projects.py) now use separate, freshly provisioned Gitea and Synapse instances with their default limits. This also keeps preexisting tickets and rooms out of the expansion test.
 
 ## Next evidence after Portfolio Audit 1.1
 

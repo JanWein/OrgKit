@@ -367,9 +367,10 @@ def project_stages(root, git, gp, matrix, mp):
                       "readbackAfterTeardown": True, "separateObserverAccounts": True}))
 
 
-def run():
-    with tempfile.TemporaryDirectory(prefix="orgkit-projects-") as directory, contextlib.ExitStack() as stack:
-        root = Path(directory)
+@contextlib.contextmanager
+def project_servers():
+    """Give each exercise its own stores, accounts and normal server rate limits."""
+    with contextlib.ExitStack() as stack:
         volume = docker("volume", "create")
         stack.callback(docker, "volume", "rm", volume)
         mount = volume + ":/data"
@@ -379,6 +380,13 @@ def run():
         git, gp = stack.enter_context(service(GITEA, 3000, "/api/v1/version",
             "-e", "GITEA__security__INSTALL_LOCK=true", "-e", "GITEA__database__DB_TYPE=sqlite3",
             "-e", "GITEA__service__DISABLE_REGISTRATION=true", "-e", "GITEA__server__DISABLE_SSH=true"))
+        yield git, gp, matrix, mp
+
+
+def run():
+    with tempfile.TemporaryDirectory(prefix="orgkit-projects-") as directory, project_servers() as services:
+        git, gp, matrix, mp = services
+        root = Path(directory)
         basic = gitea_account(git, USER)
         request(gp, "/api/v1/user/repos", {"name": "trial", "private": True, "auto_init": True}, basic)
         token = request(gp, f"/api/v1/users/{USER}/tokens", {
@@ -406,7 +414,10 @@ def run():
                           "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
         project_destinations(root, git, gp, matrix, mp)
-        project_stages(root / "stages", git, gp, matrix, mp)
+    # Do not share earlier messages or exhaust the first Synapse login budget
+    # when setting up a second group of service and observer accounts.
+    with tempfile.TemporaryDirectory(prefix="orgkit-stages-") as directory, project_servers() as services:
+        project_stages(Path(directory) / "stages", *services)
 
 
 if __name__ == "__main__":
