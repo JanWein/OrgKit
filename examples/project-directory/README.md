@@ -6,7 +6,7 @@ Choose a project for an existing Git checkout or Gitea repository. You can reuse
 
 ## Inspect before connecting anything
 
-Use Node.js 24 from the extracted [OrgKit 1.32.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
+Use Node.js 24 from the extracted [OrgKit 1.33.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
 
 ```sh
 node bin/orgkit.js search examples/project-directory/sample/indexes.json engineering-gitea-ci-matrix
@@ -72,6 +72,10 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
 After review, use `node bin/orgkit.js team ../private/stack` and open **portfolio**. The planner requests a deployment and the operator reviews the resources and destinations. For team `web`, the tracker is `projects/web/imported/imported/desk/tracker`. A check regression after approval stops the first write. Recovery retries the same delivery. Sending the message needs a separate decision. Read [the dispatch limits](../../docs/commit-status.md#before-the-first-issue-write). Use disposable destinations first. Native code runs with your OS permissions and approved writes can be visible to others.
 
 This is a fresh installation. The local selection records team IDs. Project codes stay in the private company root and the worker's local rules. The setup does not migrate state, support staged expansion or use the standalone Portfolio Audit 1.2 path format. An import or later change to an upstream policy does not update an existing worker automatically.
+
+## Prepare updates before you install
+
+Follow the [three-edition guide](../../docs/organisation-updates.md) to expose ticket and message counts in stages. The new installer option requires a separately approved catalog that already contains all three editions. The original signed example supports the initial edition only.
 
 ## Host a separate example
 

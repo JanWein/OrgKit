@@ -4,7 +4,7 @@
 
 ## Eine Vorlage auswählen
 
-Entpacke die [geprüfte Laufzeit 1.32.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
+Entpacke die [geprüfte Laufzeit 1.33.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
 
 ```sh
 node qualification/project-directory.mjs
@@ -65,3 +65,7 @@ Prüfe `company.json`, `policy.json`, `worker/policy.json`, `worker/check/rule.j
 Starte nach der Prüfung mit `node bin/orgkit.js team ../private/stack` und öffne **portfolio**. Planner und Operator entscheiden getrennt über den Vorschlag. Das Ticket und die Nachricht haben eigene Freigaben. Kurz vor dem ersten Schreibversuch prüft der Worker den Git-Stand und die CI erneut. Zwischen Prüfung und Ticketerstellung kann sich das Repository noch ändern. Verwende zuerst Testziele. Freigegebene Vorgänge können für andere sichtbar sein. Native Adapter laufen mit deinen Benutzerrechten.
 
 Die Einrichtung übernimmt keine bestehenden Daten. Die schrittweise Erweiterung des alten Portfolios und der eigenständige Portfolio Audit 1.2 setzen andere Pfade voraus. Eine zurückgezogene Veröffentlichung ändert einen bereits installierten Worker nicht automatisch.
+
+## Updates bei offener Freigabe
+
+Mit der [Anleitung für den Versionswechsel](../../docs/organisationswechsel.md) kannst du vor der Ersteinrichtung drei geprüfte Stände vorbereiten und später zusätzliche Ticket- und Nachrichtenzähler aktivieren. Der ursprüngliche Beispielkatalog enthält nur den ersten Stand.

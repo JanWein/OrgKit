@@ -68,6 +68,43 @@ export async function browserOrganisation(base, browser) {
     await page.click('#addTeam')
     assert(await button.isDisabled())
     await complete(api)
+    const updates = page.locator('#updates')
+    const command = 'node examples/project-directory/activate.mjs ../private/stack ../private/teams.json'
+    assert.equal(await updates.isChecked(), false)
+    assert(await page.isHidden('#updateSetup'))
+    assert.equal(await page.textContent('#activate'), command + ' --port 4360')
+    const original = await page.textContent('#preview')
+    await fill('id', 'a'.repeat(48))
+    assert(await button.isEnabled())
+    await page.getByRole('checkbox', { name: 'Prepare updates' }).check()
+    assert(await button.isDisabled())
+    assert.match(await page.textContent('#status'), /40/)
+    assert(await page.isVisible('#updateSetup'))
+    assert(await page.isHidden('#standardSetup'))
+    assert.equal(
+      await page.textContent('#activate'),
+      command + ' --updates --policy ../rehearsal/policy.json --sha256 POLICY_SHA256 --port 4360',
+    )
+    assert.equal(await page.getAttribute('#updateGuide', 'href'), '../../docs/organisation-updates.md')
+    await fill('id', 'a'.repeat(41))
+    assert(await button.isDisabled())
+    await fill('id', 'a'.repeat(40))
+    assert(await button.isEnabled())
+    await fill('id', 'tickets-web')
+    assert(await button.isDisabled())
+    await updates.uncheck()
+    assert(await button.isEnabled())
+    assert.equal(await page.textContent('#activate'), command + ' --port 4360')
+    await updates.check()
+    assert(await button.isDisabled())
+    await fill('id', api.id)
+    const firstId = rows.first().locator('input[name=id]')
+    await firstId.fill('notices-api')
+    assert(await button.isDisabled())
+    await firstId.fill('notices-other')
+    assert(await button.isEnabled())
+    await firstId.fill(web.id)
+    assert.equal(await page.textContent('#preview'), original)
     for (const [field, invalid, valid] of [
       ['id', web.id, api.id],
       ['id', 'constructor', api.id],
@@ -84,6 +121,9 @@ export async function browserOrganisation(base, browser) {
       assert(await button.isEnabled(), field)
     }
     await page.selectOption('#language', 'de')
+    assert(await page.getByRole('checkbox', { name: 'Updates vorbereiten' }).isChecked())
+    assert.equal(await page.getAttribute('#updateGuide', 'href'), '../../docs/organisationswechsel.md')
+    assert.match(await page.textContent('#updateSetup'), /bestätigte Prüfsumme/)
     await fits(320)
     await fits(1440)
     for (let i = 2; i < 12; i++) await page.click('#addTeam')

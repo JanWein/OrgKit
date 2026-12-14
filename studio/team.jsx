@@ -23,6 +23,7 @@ import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
 import { ResourceChanges } from './transfer'
+import { ProposalDiff } from './proposal-diff.jsx'
 import { reviewBlocked } from './migration'
 import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
 import './activation.css'
@@ -637,6 +638,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                   </p>
                 )}
                 <BlueprintDigest sha256={detail.blueprintSha256} />
+                {tab === 'proposals' && <ProposalDiff workspace={data} proposal={detail} />}
                 <RecoveryReview plan={detail} />
                 <DeliveryImpact plan={detail} proposal={tab === 'proposals'} />
                 <ActivationReview review={detail.activationReview} />

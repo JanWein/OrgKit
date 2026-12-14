@@ -381,6 +381,7 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
     assert readback("billing", True) == billing
     stock = readback("stock", True)
     assert all(a != b for a, b in zip(billing, stock, strict=True))
+    evidence = {}
     if nested:
         # Match the restarted worker's receipts to retained service objects using
         # accounts distinct from both the controller and delivery credentials.
@@ -389,12 +390,18 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
         for key, actual in [("billing", billing), ("stock", stock)]:
             assert readback(key, True, observer=True) == actual
             assert records[key] == {"id": actual[1], "reference": actual[2]}
+        updates = json.loads((root / "organisation-updates.json").read_text(encoding="utf-8"))
+        preserved = updates["preserved"]
+        assert updates["blockedRetarget"] is True and updates["nestedUpdates"] == 2
+        assert len(preserved) == len(set(preserved)) == 2 and preserved[0] == billing[1]
+        assert all(re.fullmatch("[a-f0-9]{64}", job) for job in preserved)
+        evidence = {"nestedOrganisation": True, "verifiedAfterRestart": True,
+                    "matchedObserverReceipts": 2, "nestedUpdates": updates["nestedUpdates"],
+                    "preservedReviews": len(preserved), "blockedRetarget": updates["blockedRetarget"]}
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,
-                      "separateObserverAccounts": True,
-                      **({"nestedOrganisation": True, "verifiedAfterRestart": True,
-                          "matchedObserverReceipts": 2} if nested else {})}))
+                      "separateObserverAccounts": True, **evidence}))
 
 
 def project_stages(root, git, gp, matrix, mp):

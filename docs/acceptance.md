@@ -1,5 +1,12 @@
 # Verification and release scope
 
+## Runtime 1.33.0
+
+1. Run `node --test tests/project-editions.test.js tests/organisation-updates.test.js tests/adopt-edition.test.js tests/proposal-diff.test.js`. Require separate drafts, signed prerequisite checks, 20 verified records, unchanged grants for two and twelve teams, rejected retargeting and stale approval, and an unavailable comparison for stale locks.
+2. Run `node --test --test-name-pattern="two nested projects" tests/project-destinations.test.js`. The [live Hub trial](../qualification/edition-review.mjs) uses loopback HTTP fixtures. Require one blocked project-code change and two approved updates with the original pending delivery IDs. Verify every version, worker connection, action route and both counters. The first update uses the command line, the second the same client functions directly.
+3. Run `npm run test:ui` after building Studio. Check [the proposal dialog](../tests/browser-pinned-update.js) at phone width, including a nested dependency, exact release names and hashes. The editor must leave the active revision intact until the operator approves it.
+4. In the isolated [Gitea and Matrix workflow](../qualification/projects.py), require `nestedUpdates: 2`, `preservedReviews: 2`, `blockedRetarget: true`, the negative CI check, two retained issues and two notifications read back independently after restart and teardown. Check the [release limits](organisation-updates.md#limits). These are controlled services and identities.
+
 ## Runtime 1.32.0
 
 1. Run `node --test tests/part-transfer.test.js tests/part-transfer-cli.test.js tests/bind-part.test.js tests/transfer.test.js`. Require all four desks to forward unchanged, mode separation, rejected conflicting bindings and unsuccessful writes after policy, destination or parent changes. Exercise higher compatible versions and extra signed records.

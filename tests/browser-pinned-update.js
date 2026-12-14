@@ -7,21 +7,22 @@ import { demo, examples } from '../core/setup.js'
 import { serve } from '../core/studio.js'
 import { launch } from './team.js'
 
-// Keep one exact request and one range for the same component. After the first
-// deployment a new release makes the reviewed range differ from the active lock.
+// The signed sales hub requests the same component by range as its parent
+// requests exactly. A later publication changes only the nested resolution.
 export async function browserPinnedUpdate(base, page, click, shots) {
   const dir = resolve(base, 'demo')
   const { policy } = await demo(dir)
   const root = resolve(base, 'contacts.json')
   const crm = 'atlas/sqlite-crm@'
   const range = crm + '^1.0.0'
+  const hub = 'north/sales-hub@1.0.0'
   const draft = {
     apiVersion: 'orgkit/v1',
     kind: 'Blueprint',
     name: 'workspace/contacts',
     title: 'Contact directories',
     version: '1.0.0',
-    nodes: { crm: { use: crm + '1.0.0' }, backup: { use: range } },
+    nodes: { crm: { use: crm + '1.0.0' }, backup: { use: hub } },
     provides: { contacts: 'atlas/contacts@1.0.0' },
     exports: { contacts: 'crm.contacts' },
     metadata: { note: 'Keep both directories' },
@@ -90,7 +91,7 @@ export async function browserPinnedUpdate(base, page, click, shots) {
     assert.equal(sha(pretty(after)), sha256)
     assert.equal(dependencies.apiVersion, 'orgkit/dependencies-v1')
     const catalog = await openCatalog(policy)
-    const requests = [draft.provides.contacts, updates.crm, range]
+    const requests = [draft.provides.contacts, updates.crm, hub, range]
     assert.deepEqual(Object.keys(dependencies.selections).sort(), requests.sort())
     for (const request of requests) {
       const ref = request === range ? crm + '1.2.0' : request
@@ -184,10 +185,28 @@ export async function browserPinnedUpdate(base, page, click, shots) {
     await click('Workspace operations')
     await click('Proposals')
     await dialog.getByRole('button', { name: /^planner · / }).click()
+    await wait('Review proposal')
     await wait('Blueprint SHA-256')
     await wait(digest)
+    const comparison = dialog.getByRole('region', { name: 'Release comparison' })
+    await comparison.getByText('Show changes', { exact: true }).click()
+    const releases = comparison.locator('ul.release-changes > li')
+    // The nested 1.1.0 becomes the direct dependency. Its bytes remain in
+    // use, while the new 1.2.0 appears only through the unchanged sales hub.
+    assert.equal(await releases.count(), 2)
+    for (const [change, version, selection] of [
+      ['removed', '1.0.0', first.lock.selections[crm + '1.0.0']],
+      ['added', '1.2.0', plan.lock.selections[range]],
+    ]) {
+      const row = comparison.locator('ul.release-changes > li[data-change="' + change + '"]')
+      assert.equal(await row.count(), 1)
+      assert.ok((await row.innerText()).includes(crm + version))
+      assert.ok((await row.locator('code').allTextContents()).includes(selection.sha256))
+    }
+    assert.equal(await comparison.locator('ul.output-changes > li').count(), 0)
     await fits()
     await shots('pin-approval-mobile')
+    assert.equal((await team.owner('workspace')).revision, 1)
     await click('Approve deployment')
     await wait('Request completed')
     const active = await team.owner('workspace')

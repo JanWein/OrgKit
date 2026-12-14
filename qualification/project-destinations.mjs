@@ -9,6 +9,7 @@ import { read, sha, write } from '../core/io.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
 import { launchOffice } from '../tests/office-stack.js'
+import { editionReview } from './edition-review.mjs'
 
 let phase = 'fixture'
 // Run the standalone reader without any Hub, worker or registry credentials.
@@ -74,7 +75,9 @@ async function trial() {
     if (nested) {
       phase = 'activate the signed organisation'
       const { activate } = await import('../examples/project-directory/activate.mjs')
-      return activate(base, settings, 4344)
+      const { buildEditions } = await import('../examples/project-directory/editions.mjs')
+      const authority = await buildEditions(resolve(dir, 'editions'))
+      return activate(base, settings, 4344, authority, { updates: true })
     }
     phase = 'issuer'
     const { archive, sha256, publisher, source } = await portfolioRelease(
@@ -87,7 +90,7 @@ async function trial() {
     assert.deepEqual(await readFile(resolve(base, 'Outbox/blueprint.json')), await readFile(archive))
     return stack
   }
-  const { api, close, apply, whileStopped } = await launchOffice(installation, file, install)
+  const { api, url, close, apply, whileStopped } = await launchOffice(installation, file, install)
   const policyFile = resolve(installation, 'policy.json')
   // Only the external controller changes Gitea. Each signal follows a committed status.
   const controller = createInterface({ input: process.stdin, terminal: false })
@@ -157,6 +160,8 @@ async function trial() {
       for (const port of ['queue', 'channel']) assert.deepEqual(await get(team, port), [])
     }
     assert.notEqual(commits.billing, commits.stock)
+    const editions =
+      nested && (await editionReview(installation, planner, owner, whileStopped, proposal, url))
     async function deliver(team) {
       const prefix = path(team),
         commit = commits[team.id]
@@ -184,6 +189,10 @@ async function trial() {
         assert.deepEqual(await owner('dispatch', {}), [])
         const approved = { id: job.id, decision: 'approve' }
         await assert.rejects(agent('decide', approved))
+        if (editions && team === first) {
+          phase = 'update organisation during ' + name + ' review'
+          await editions.advance(job)
+        }
         // The plan must identify the original repository or room, even though
         // destroy has no desired graph. Only the operator can see queue data.
         let retirement
@@ -282,6 +291,10 @@ async function trial() {
     await owner('reconcile', {})
     assert.equal((await get(second, 'result', 'current')).state, 'success')
     await deliver(second)
+    if (editions) {
+      phase = 'confirm final organisation counters'
+      await write(resolve(dir, 'organisation-updates.json'), await editions.finish())
+    }
     phase = 'readback and teardown'
     const jobs = await owner('deliveries')
     assert.equal(jobs.length, 4)
@@ -369,7 +382,9 @@ try {
   await trial()
 } catch (error) {
   // Avoid logging service responses, tokens, private paths or commit IDs.
-  const line = error.stack?.match(/project-destinations\.mjs:(\d+):/)?.[1]
-  console.error('Project destination trial failed at ' + phase + (line ? ' (line ' + line + ')' : ''))
+  const line = error.stack?.match(/(?:project-destinations|edition-review)\.mjs:\d+:/)?.[0]
+  console.error(
+    'Project destination trial failed at ' + phase + (line ? ' (' + line.slice(0, -1) + ')' : ''),
+  )
   process.exitCode = 1
 }

@@ -326,9 +326,15 @@ The [twelve-team check](../tests/organisation-rule.test.js) covers configuration
 
 The first offline handoff carried 48 complete designs. The four desks lacked their required revision input. The [new profile](part-transfer.md) carries the exact parent contracts separately from the desk's own pins. The receiver can use a different approved Git reader via `bind-part`. The [Python reader](../examples/interop/transfer.py) checks the selected contracts independently of the Node implementation. The [operating trial](../qualification/part-transfer.mjs) adds Git, signs the resulting project under a second key, moves it to a clean operator and exercises approvals, restart and refusal. All identities are controlled. Running migrations and third-party operation remain open.
 
-## Next evidence after 1.32.0 and Portfolio Audit 1.2
+## Pre-approved updates in 1.33.0
 
-Have independent publishers maintain and rotate keys for these roles. Rehearse adoption of a pinned update across all three layers with pending work. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
+The first installer discarded its local signing key after preparing one selection. The [optional profile](organisation-updates.md) verifies three editions before setup and signs all three local selections in one session. The source definitions, worker programs and role assignments remain under separate control. Changes to exported aliases can alter a resource revision even when its executable and delivery route stay fixed.
+
+[Two controlled transitions](../qualification/edition-review.mjs) exercise real planner and operator calls, an outstanding ticket and notice, protected routing, a restart and separate readback. The [Studio comparison](../studio/proposal-diff.js) uses the concrete locked releases because changes between exact requests may leave the range-upgrade list empty. This evidence concerns a prearranged sequence under common administration. It does not cover changed implementations or independently timed releases.
+
+## Next evidence after 1.33.0 and Portfolio Audit 1.2
+
+Maintain a recipient-owned signing identity outside the installation. Verify a later publication that was unavailable at setup, restore a previous private selection after a failure, and rehearse independently authorized key rotation. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
 
 
 The ordered reader follows a local checkout. Exercise it with an independently operated Matrix room and moderate interruptions over a sustained backlog. Rehearse a project handover while reviews are pending. Keep the approved ticket destination and retained history verifiable through the transition.

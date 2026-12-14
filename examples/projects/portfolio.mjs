@@ -223,11 +223,12 @@ async function configure(stack, sources, teams, root, nested) {
 
 // The recipient verifies the signed selection before any adapter is provisioned.
 // Only its private connections choose accounts and destinations.
-export async function organisationStack(dir, file, port, receive) {
+export async function organisationStack(dir, file, port, receive, preflight) {
   const { teams } = await portfolioConfig(file)
+  const prepared = await preflight?.(teams)
   const stack = await stackDirectory(dir, port)
   await writeFile(resolve(stack.base, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 })
-  const { sources, root } = await receive(stack.base, teams)
+  const { sources, root } = await receive(stack.base, teams, prepared)
   validateManifest(root)
   validatePolicy({ sources, providers: {} })
   ensure(

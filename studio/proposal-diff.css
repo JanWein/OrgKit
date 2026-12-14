@@ -1,0 +1,59 @@
+.proposal-diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid #dfe1ea;
+  border-radius: 10px;
+  background: #f8f9fd;
+  color: #303344;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.proposal-diff h4 svg,
+.proposal-diff summary {
+  color: #5138b2;
+}
+.proposal-diff summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.proposal-diff small,
+.proposal-diff li div {
+  color: #525669;
+  font-size: 12px;
+}
+.proposal-diff ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.proposal-diff li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.proposal-diff li span {
+  display: inline-block;
+  color: #155d4c;
+  background: #def7ee;
+  border-radius: 5px;
+  padding: 2px 6px;
+  margin: 0 6px 3px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.proposal-diff [data-change='removed'] span {
+  background: #e7e8ef;
+  color: #454759;
+}
+.proposal-diff [data-change='changed'] span {
+  background: #fff0d9;
+  color: #76440f;
+}
+.proposal-diff code {
+  color: #303344;
+  white-space: normal;
+  user-select: all;
+  font-size: 12px;
+}

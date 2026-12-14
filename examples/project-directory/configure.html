@@ -152,6 +152,18 @@
       input::placeholder {
         color: #637b79;
       }
+      .option {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        cursor: pointer;
+      }
+      #updates {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: #006652;
+      }
       label {
         font-weight: 650;
         font-size: 14px;
@@ -316,6 +328,18 @@
         <aside>
           <div class="cap" data-de="Privater Entwurf">Private draft</div>
           <h2 id="count"></h2>
+          <div>
+            <label class="option">
+              <input type="checkbox" id="updates" aria-describedby="updatesHint" autocomplete="off" />
+              <span data-de="Updates vorbereiten">Prepare updates</span>
+            </label>
+            <small
+              id="updatesHint"
+              data-de="Für eine neue Installation mit zwei späteren Updates für Ticket- und Nachrichtenzähler. Die Teamdatei bleibt gleich."
+              >Set up a new installation for two later updates that add issue and message counts. The
+              team file stays the same.</small
+            >
+          </div>
           <p id="status" role="status"></p>
           <details>
             <summary data-de="Verbindungsdatei prüfen">Review connection file</summary>
@@ -353,12 +377,28 @@
           </li>
           <li>
             <span
+              id="standardSetup"
               data-de="Öffne im Laufzeitordner ein Terminal mit Node.js 24. Der Befehl verwendet die signierte Beispielvorlage und einen neuen Ordner stack. Er startet keine Dienste."
               >Open a terminal with Node.js 24 in the runtime directory. This uses the bundled signed
               template and a new stack folder. It starts no services.</span
             >
-            <pre>
-node examples/project-directory/activate.mjs ../private/stack ../private/teams.json --port 4360</pre>
+            <div id="updateSetup" hidden>
+              <a id="updateGuide" data-de="Anleitung für die beiden Updates">Guide to both updates</a>
+              <p
+                data-de="Öffne im Laufzeitordner ein Terminal mit Node.js 24. Erzeuge für die Probe einen neuen Ordner rehearsal mit den signierten Vorlagen."
+              >
+                Open a terminal with Node.js 24 in the runtime directory. Generate the signed templates
+                in a new rehearsal folder.
+              </p>
+              <pre>node examples/project-directory/editions.mjs ../rehearsal</pre>
+              <p
+                data-de="Prüfe die Richtlinie. Ersetze POLICY_SHA256 durch die bestätigte Prüfsumme in Kleinbuchstaben. Der Befehl erstellt einen neuen Ordner stack und startet keine Dienste."
+              >
+                Review the policy. Replace POLICY_SHA256 with its approved lowercase digest. This creates
+                a new stack folder and starts no services.
+              </p>
+            </div>
+            <pre id="activate"></pre>
           </li>
           <li>
             <span
@@ -388,10 +428,9 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         <div class="fields">
           <label
             ><span data-de="Team-ID">Team ID</span><input name="id" placeholder="web" required /><small
-              data-de="Beginne mit a–z. Danach a–z, 0–9 und Bindestrich, insgesamt bis zu 48 Zeichen."
-              >Start with a–z. Use a–z, 0–9 and hyphens, up to 48 characters.</small
-            ></label
-          >
+              class="idHint"
+            ></small
+          ></label>
           <label
             ><span data-de="Projektcode">Project code</span
             ><input name="project" placeholder="Web-01" required /><small
@@ -444,6 +483,7 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         document.documentElement.lang = el('language').value
         document.title = t('IT organisation', 'IT-Organisation') + ' · OrgKit'
         el('guide').href = t('README.md', 'START-DE.md')
+        el('updateGuide').href = '../../docs/' + t('organisation-updates.md', 'organisationswechsel.md')
         el('single').href = '../projects/configure.html' + t('', '#de')
         for (const item of document.querySelectorAll('[data-de]')) {
           item.dataset.en ??= item.textContent
@@ -489,8 +529,9 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         )
       }
 
-      function configuration(groups) {
+      function configuration(groups, updates) {
         const ids = new Set(['constructor', 'prototype'])
+        const counters = new Set()
         const projects = new Set()
         const destinations = new Set()
         const teams = groups.map((group, index) => {
@@ -520,6 +561,22 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
             'Choose a valid, unique team ID.',
             'Wähle eine gültige, eindeutige Team-ID.',
           )
+          if (updates) {
+            requireField(
+              'id',
+              id.length <= 40,
+              'Use at most 40 characters for team IDs with updates.',
+              'Verwende für Updates Team-IDs mit höchstens 40 Zeichen.',
+            )
+            const names = ['tickets-' + id, 'notices-' + id]
+            requireField(
+              'id',
+              !counters.has(id) && names.every((name) => !ids.has(name)),
+              'Another team needs this name. Keep tickets- and notices- followed by a team ID free.',
+              'Namenskonflikt. Halte tickets- und notices- jeweils gefolgt von einer Team-ID frei.',
+            )
+            for (const name of names) counters.add(name)
+          }
           unique(
             'project',
             projects,
@@ -567,6 +624,15 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
       function refresh() {
         const groups = rows()
         const size = groups.length
+        const updates = el('updates').checked
+        el('standardSetup').hidden = updates
+        el('updateSetup').hidden = !updates
+        text(
+          'activate',
+          'node examples/project-directory/activate.mjs ../private/stack ../private/teams.json' +
+            (updates ? ' --updates --policy ../rehearsal/policy.json --sha256 POLICY_SHA256' : '') +
+            ' --port 4360',
+        )
         text(
           'count',
           size + (size === 1 ? ' Team' : ' Teams') + ' · ' + 4 * size + t(' resources', ' Ressourcen'),
@@ -575,6 +641,11 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         groups.forEach((group, i) => {
           const title = 'Team ' + (i + 1)
           group.querySelector('h2').textContent = title
+          const limit = updates ? 40 : 48
+          group.querySelector('.idHint').textContent = t(
+            'Start with a–z. Use a–z, 0–9 and hyphens, up to ' + limit + ' characters.',
+            'Beginne mit a–z. Danach a–z, 0–9 und Bindestrich, insgesamt bis zu ' + limit + ' Zeichen.',
+          )
           group.setAttribute('aria-label', title)
           const remove = group.querySelector('.remove')
           remove.hidden = size === 1
@@ -599,7 +670,7 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         )
         let config
         try {
-          config = configuration(groups)
+          config = configuration(groups, updates)
         } catch (error) {
           text('status', error.message)
           return
@@ -642,6 +713,7 @@ node examples/project-directory/activate.mjs ../private/stack ../private/teams.j
         if (focus) group.querySelector('input').focus()
       }
       el('language').addEventListener('change', translate)
+      el('updates').addEventListener('change', refresh)
       el('teams').addEventListener('input', refresh)
       document.querySelector('form').addEventListener('submit', (e) => e.preventDefault())
       el('addTeam').addEventListener('click', () => addTeam(true))
