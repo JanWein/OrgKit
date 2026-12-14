@@ -13,7 +13,7 @@ import { loadPolicy, separateBaseline } from './baseline.js'
 import { compose } from './compose.js'
 import { recommend } from './recommend.js'
 import { runtime } from './runtime.js'
-import { asset } from './studio.js'
+import { asset, reviewDraftUpdate } from './studio.js'
 import { jobs, allowRoutes, activateRoutes, checkTransferRoutes } from './workflows.js'
 import { routeBindings } from './delivery.js'
 import { inspectDirectory, publicCatalog } from './ecosystem.js'
@@ -29,6 +29,7 @@ const permissions = {
   model: 'plan',
   prepare: 'plan',
   design: 'plan',
+  reviewupdate: 'plan',
   draftadapter: 'plan',
   apply: 'deploy',
   proposals: 'deploy',
@@ -453,6 +454,7 @@ function projectService(project, options, base, storage, log, principal) {
           canModel: allowed(scope, 'plan'),
           canPrepare: allowed(scope, 'plan'),
           canDesign: allowed(scope, 'plan') && allowed(scope, 'catalog'),
+          canReviewUpdate: allowed(scope, 'plan') && allowed(scope, 'catalog'),
           authoring:
             !paused &&
             !previous &&
@@ -523,6 +525,8 @@ function projectService(project, options, base, storage, log, principal) {
       }
       case 'plan':
         return review(actor, scope, data)
+      case 'reviewupdate':
+        return audit(actor, route, digest(data), () => reviewDraftUpdate(policy, data))
       case 'design': {
         ensure(allowed(scope, 'catalog'), 'Catalog permission required')
         return audit(actor, route, digest(data), async () => {
@@ -732,6 +736,7 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
           actor: account.id,
           deliveryPages: true,
           canDesign: true,
+          canReviewUpdate: true,
           projects: Object.keys(account.projects),
           searchable: Object.keys(account.projects).filter(
             (id) => config.projects[id].indexes && allowed(account.projects[id], 'catalog'),
@@ -742,7 +747,11 @@ export async function hub(file, { standby = false, signal, onWaiting } = {}) {
       if (!match || !Object.hasOwn(permissions, match[2])) return send(404, { error: 'Unknown route' })
       const [, id, route] = match
       const scope = account.projects[id]
-      if (!scope || !allowed(scope, permissions[route])) {
+      if (
+        !scope ||
+        !allowed(scope, permissions[route]) ||
+        (route === 'reviewupdate' && !allowed(scope, 'catalog'))
+      ) {
         if (projects.has(id)) log.audit(id, account.id, route, 'denied')
         return send(403, { error: 'Insufficient permission' })
       }

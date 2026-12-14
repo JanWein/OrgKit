@@ -140,7 +140,7 @@ async function publish(policy, exporter, version, projects) {
   assert.equal(preview.releases.length, 13)
   assert.deepEqual(preview.adapters, adapters)
   const { sha256 } = send(...args, '--review', preview.review)
-  return { ref, archive, sha256 }
+  return { ref, archive, sha256, digest: published.sha256 }
 }
 
 async function contribute() {
@@ -166,10 +166,86 @@ async function contribute() {
   const first = await publish(policy, exporter, '1.0.0', ['web', 'mobile'])
   const update = await publish(policy, exporter, '1.1.0', ['web', 'mobile', 'support'])
   await clean(author)
-  return { first, update }
+  return { first, update, fingerprint }
 }
 
-async function adopt({ first, update }) {
+function checkUpdate(report, { first, update, fingerprint }) {
+  assert.equal(report.scope, 'update')
+  assert.equal(report.executed, false)
+  assert.equal(report.published, false)
+  assert.match(report.review, /^[a-f0-9]{64}$/)
+  assert.deepEqual(report.changes, [
+    { node: 'source', from: first.ref, to: update.ref, kind: 'Blueprint' },
+  ])
+  assert.deepEqual(report.before, { resources: 8, workflows: 4 })
+  assert.deepEqual(report.after, { resources: 12, workflows: 6 })
+  assert.deepEqual(report.warnings, [])
+  assert.deepEqual(report.exports, [])
+  assert.equal(report.releases.length, 2)
+  for (const [expected, operation] of [
+    [first, 'remove'],
+    [update, 'add'],
+  ]) {
+    const release = report.releases.find((r) => r.ref === expected.ref)
+    assert.equal(release.operation, operation)
+    assert.equal(release.signer, fingerprint)
+    assert.equal(release.sha256, expected.digest)
+  }
+  assert.equal(report.resources.length, 4)
+  assert(report.resources.every((r) => r.operation === 'add' && r.id.startsWith('source/support/')))
+  assert.deepEqual(report.workflows.map((w) => w.name).sort(), [
+    'source/support/notify',
+    'source/support/review',
+  ])
+  assert(report.workflows.every((w) => w.operation === 'add' && w.after.approval === true))
+}
+
+// Studio uses one catalog for both versions. Reference the unchanged vendor
+// snapshots and copy only the two verified portfolio releases into a new index.
+async function comparison(initial, updated, releases) {
+  const { first, update, fingerprint } = releases
+  const left = await read(initial)
+  const right = await read(updated)
+  assert.deepEqual(left.providers, {})
+  assert.deepEqual(right.providers, {})
+  const studio = { location: 'registry-studio', publicKey: 'studio.pub', fingerprint, snapshot: {} }
+  const sources = { studio }
+  for (const ns of ['forge', 'lab']) {
+    const source = left.sources[ns]
+    assert.deepEqual(source, right.sources[ns])
+    sources[ns] = {
+      ...source,
+      location: join('initial', source.location),
+      publicKey: join('initial', source.publicKey),
+    }
+  }
+  const registry = join(recipient, studio.location)
+  await mkdir(registry, { mode: 0o700 })
+  const packages = []
+  for (const [file, policy, release] of [
+    [initial, left, first],
+    [updated, right, update],
+  ]) {
+    const source = policy.sources.studio
+    assert.equal(source.fingerprint, fingerprint)
+    assert.deepEqual(source.snapshot, { [release.ref]: release.digest })
+    const folder = join(dirname(file), source.location)
+    const index = await read(join(folder, 'index.json'))
+    assert.equal(index.packages.length, 1)
+    const [entry] = index.packages
+    assert.equal(entry.name + '@' + entry.version, release.ref)
+    assert.equal(entry.sha256, release.digest)
+    const name = release.digest + '.json'
+    await copyFile(join(folder, name), join(registry, name), 1)
+    packages.push(entry)
+    studio.snapshot[release.ref] = release.digest
+  }
+  await save(join(registry, 'index.json'), { apiVersion: 'orgkit/v1', packages })
+  await save(join(recipient, 'comparison.json'), { sources, providers: {} })
+}
+
+async function adopt(releases) {
+  const { first, update } = releases
   await assert.rejects(
     unpack(recipient, first, 'initial', sample('trust.json')),
     denied(/Unknown publisher studio/),
@@ -193,20 +269,55 @@ async function adopt({ first, update }) {
     denied(/Transfer digest mismatch/),
   )
   const updated = await unpack(recipient, update, 'update')
+  const original = await read(manifest)
+  assert.equal(original.nodes.source.use, first.ref)
+  await save(join(recipient, 'updates.json'), { source: update.ref })
+  const args = ['updates.json', '--policy', updated, '--before-policy', initial]
+  const review = receive('review-update', manifest, ...args)
+  checkUpdate(review, releases)
+  const draft = join(recipient, 'reviewed.json')
+  const approval = ['--save', draft, '--review', review.review]
+  // An approval for the original draft must not authorize a later edit.
+  await save(join(recipient, 'edited.json'), { ...original, version: '1.0.1' })
+  assert.throws(
+    () => receive('review-update', 'edited.json', ...args, ...approval),
+    denied(/Update review changed/),
+  )
+  await assert.rejects(readFile(draft), { code: 'ENOENT' })
+  const saved = receive('review-update', manifest, ...args, ...approval)
+  assert.equal(saved.output, draft)
+  assert.equal(saved.review, review.review)
+  const company = await read(draft)
+  assert.deepEqual(company, {
+    ...original,
+    nodes: { source: { ...original.nodes.source, use: update.ref } },
+  })
+  assert.deepEqual(await read(manifest), original)
   const pinned = await design(recipient, manifest, initial, 'pinned.json', 2)
   assert.equal(pinned.review, before.review)
-  const company = await read(manifest)
-  assert.equal(company.nodes.source.use, first.ref)
-  company.nodes.source.use = update.ref
-  company.version = '1.1.0'
-  await save(join(recipient, 'adopt.json'), company)
+
+  // Version the recipient's wrapper separately from selecting a new dependency.
+  await save(join(recipient, 'adopt.json'), { ...company, version: '1.1.0' })
   const after = await design(recipient, 'adopt.json', updated, 'after.json', 3)
   assert.deepEqual(after.manifest.provides, before.manifest.provides)
   assert.notEqual(after.review, before.review)
   assert.throws(() => receive('plan', 'adopt.json', '--policy', updated), denied(/Provider denied/))
+  if (values.studio && !values.separate) {
+    await comparison(initial, updated, releases)
+    const result = receive('review-update', manifest, 'updates.json', '--policy', 'comparison.json')
+    checkUpdate(result, releases)
+  }
   return {
     resources: [before.resources.length, after.resources.length],
     approvalRules: after.workflows.length,
+    update: {
+      from: first.ref,
+      to: update.ref,
+      addedResources: review.resources.length,
+      addedApprovals: review.workflows.length,
+      warnings: review.warnings,
+      staleReviewBlocked: true,
+    },
   }
 }
 
@@ -252,7 +363,7 @@ async function openStudio({ url, operator, planner, exited }, commits) {
   return { interactive: true, repositories: 3 }
 }
 
-// With --studio alone both drafts have no deployment identity or provider.
+// With --studio alone none of the designs has a deployment identity or provider.
 async function show() {
   step = 'open design workspace'
   const grant = { permissions: ['catalog', 'plan'] }
@@ -264,8 +375,11 @@ async function show() {
     projects: {
       initial: { policy: 'initial/policy.json', root: 'team/blueprint.json' },
       update: { policy: 'update/policy.json', root: 'adopt.json' },
+      comparison: { policy: 'comparison.json', root: 'team/blueprint.json' },
     },
-    identities: { designer: { tokenEnv: 'DESIGNER', projects: { initial: grant, update: grant } } },
+    identities: {
+      designer: { tokenEnv: 'DESIGNER', projects: { initial: grant, update: grant, comparison: grant } },
+    },
   })
   if (stopped.signal.aborted) return
   const token = randomBytes(32).toString('hex')
@@ -287,7 +401,13 @@ async function show() {
     await interactive(
       url,
       ['Designer', token],
-      ['initial · 8 resources', 'update · 12 resources', 'Prepare design → Review design'],
+      [
+        'initial · 8 resources',
+        'update · 12 resources',
+        'Use Prepare design → Review design in either project.',
+        '',
+        'In comparison, open the project menu → Review updates. Under Update source, select studio/portfolio@1.1.0 → Preview changes',
+      ],
       exit,
     )
   } finally {

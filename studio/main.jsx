@@ -26,6 +26,7 @@ import {
   LogOut,
   Network,
   PackageCheck,
+  GitCompareArrows,
   FileCode2,
 } from 'lucide-react'
 import '@xyflow/react/dist/style.css'
@@ -44,6 +45,7 @@ import { api, lookup, optionsFor, layout, remove, download } from './model'
 const Requirements = React.lazy(() => import('./recommend'))
 const OperatingModel = React.lazy(() => import('./semantics'))
 const Prepare = React.lazy(() => import('./prepare'))
+const UpdateReview = React.lazy(() => import('./update-review'))
 const AdapterStarter = React.lazy(() => import('./adapter-starter'))
 function Modal({ title, children, close, busy }) {
   const dialog = useRef()
@@ -293,6 +295,7 @@ function App({ data }) {
   const [records, setRecords] = useState(data.packages)
   const [canDraftAdapter, setCanDraftAdapter] = useState(data.canDraftAdapter)
   const [canDesign, setCanDesign] = useState(data.canDesign === true)
+  const [canReviewUpdate, setCanReviewUpdate] = useState(data.canReviewUpdate === true)
   const [authoring, setAuthoring] = useState(data.authoring === true && data.canDesign === true)
   const [available, setAvailable] = useState(data.catalog)
   const [activeLock, setLock] = useState(data.lock)
@@ -315,6 +318,7 @@ function App({ data }) {
     const active = await api('workspace')
     setCanDraftAdapter(active.canDraftAdapter)
     setCanDesign(active.canDesign === true)
+    setCanReviewUpdate(active.canReviewUpdate === true)
     setAuthoring(active.authoring === true && active.canDesign === true)
     setRecords(active.packages)
     setAvailable(
@@ -613,6 +617,12 @@ function App({ data }) {
                   <Download />
                   Download blueprint
                 </button>
+                {canReviewUpdate && can('plan') && (
+                  <button onClick={() => openMenu(() => show('updates'))}>
+                    <GitCompareArrows />
+                    Review updates
+                  </button>
+                )}
                 {data.canPrepare && can('plan') && (
                   <button onClick={() => openMenu(() => show('prepare'))}>
                     <PackageCheck />
@@ -793,6 +803,28 @@ function App({ data }) {
         </Modal>
       )}
       {operations}
+      {modal === 'updates' && (
+        <Modal title="Review updates" close={close} busy={busy}>
+          <React.Suspense
+            fallback={
+              <p className="body" role="status">
+                Loading update review…
+              </p>
+            }
+          >
+            <UpdateReview
+              {...{ root, records, busy, setBusy, close }}
+              stage={(targets) => {
+                edit((draft) => {
+                  for (const [node, use] of targets) draft.nodes[node].use = use
+                })
+                close()
+                notify('Updates staged in the draft. Undo restores the previous versions.')
+              }}
+            />
+          </React.Suspense>
+        </Modal>
+      )}
       {['prepare', 'design'].includes(modal) && (
         <Modal title="Prepare release" close={close}>
           <React.Suspense

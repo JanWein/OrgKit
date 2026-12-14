@@ -1,0 +1,113 @@
+dialog:has(.update-review) {
+  width: min(660px, 94vw);
+}
+.update-review {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: min(67dvh, 92dvh - 144px);
+}
+.update-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 31%);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.update-choice b {
+  color: #252634;
+  font-size: 14px;
+}
+.update-choice small,
+.update-delta small {
+  display: block;
+  color: #595f73;
+  font-weight: 400;
+}
+.update-review [role='alert'] {
+  margin-top: 8px;
+}
+.update-result {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.update-result:focus,
+.update-review [role='alert']:focus {
+  outline: none;
+}
+.update-result section,
+.update-result details {
+  margin-top: 18px;
+}
+.update-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.update-totals span {
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: #f3f1ff;
+  color: #5138b2;
+  font-weight: 550;
+  font-size: 12px;
+}
+.update-warnings {
+  padding: 12px;
+  border-radius: 9px;
+  color: #73470f;
+  background: #fff7e9;
+}
+.update-warnings h4,
+.update-warnings svg {
+  color: inherit;
+}
+.update-warnings ul {
+  padding-left: 20px;
+  margin: 6px 0 0;
+}
+.update-delta {
+  padding: 8px 0;
+  color: #454a60;
+}
+.update-delta + .update-delta {
+  border-top: 1px solid var(--line);
+}
+.update-delta dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  background: #f7f7fb;
+  border-radius: 8px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+}
+.update-delta dd {
+  margin: 0;
+  color: #222638;
+}
+.update-result code {
+  font-size: 12px;
+  user-select: all;
+}
+@media (max-width: 480px) {
+  .update-review {
+    padding: 14px;
+  }
+  .update-choice {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .update-delta dl {
+    gap: 8px;
+    padding: 8px;
+  }
+  .update-review + footer {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+  .update-review + footer button {
+    padding: 0 10px;
+  }
+}

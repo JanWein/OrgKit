@@ -43,6 +43,16 @@ async function body(req) {
   return parse(Buffer.concat(chunks))
 }
 
+// Authoring uses current signed releases only. Never resolve a deployment lock
+// or include local policy paths and registry errors in the browser response.
+export async function reviewDraftUpdate(policy, data) {
+  const { reviewUpdate } = await import('./update.js')
+  const catalog = await openCatalog(policy).catch(() => {
+    throw new Error('Cannot verify the current catalog for update review')
+  })
+  return reviewUpdate(catalog, data)
+}
+
 export async function serve({ policy, state, root, port = 0, indexes }) {
   const initial = validateManifest(await read(root))
   ensure(initial.kind === 'Blueprint', 'Choose a Blueprint')
@@ -82,6 +92,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           canModel: true,
           canPrepare: true,
           canDesign: true,
+          canReviewUpdate: true,
           canDraftAdapter: true,
         })
       }
@@ -98,6 +109,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           '/api/model',
           '/api/prepare',
           '/api/design',
+          '/api/reviewupdate',
           '/api/draftadapter',
         ].includes(url)
       ) {
@@ -113,6 +125,7 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
           ensure(data.root?.kind === 'Blueprint', 'Choose a Blueprint')
           return send(200, validateManifest(data.root))
         }
+        if (url === '/api/reviewupdate') return send(200, await reviewDraftUpdate(policy, data))
         const catalog = await openCatalog(policy)
         if (url === '/api/design') {
           const { designBlueprint } = await import('./closure.js')

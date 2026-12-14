@@ -8,6 +8,7 @@ To compare two ready-made designs in Studio or test a separate deployment, [try 
 | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | The shape of one manifest                                                                     | `check`                                   |
 | Nested packages, ports and workflows, with release pins for sharing                           | `design`                                  |
+| Changes to an existing draft when consuming new component or blueprint versions | [`review-update`](updates.md) |
 | A release based on a configured installation, with actual inputs and optional deployment lock | [`prepare`](sharing.md)                   |
 | The changes a deployment would make under operator policy                                     | [`plan`](operations.md#review-and-deploy) |
 
@@ -101,7 +102,7 @@ The [portfolio exercise](../qualification/portable/design.mjs) uses temporary lo
 
 All three runs start with `studio/portfolio@1.0.0` for Web and Mobile. Version `1.1.0` adds Support. After the author directories are removed, the recipient rejects an unknown publisher and a mismatched archive digest, then deliberately upgrades `team/company` while keeping its original exports. Expect `resources: [8, 12]`, `approvalRules: 6` and `providers: 0` for the design phase. The six rules describe approval requirements.
 
-**In Studio**, open the printed address in two tabs. Use the private login file to sign in as **Designer** and select `initial` in one tab and `update` in the other. Choose **Prepare design → Review design** in each. Compare the eight and twelve resources. In `update`, expand **Ports and bindings** on `source/support/check` and trace its `head` to `source/support/repo`. The account has only `catalog` and `plan`. Press Ctrl+C in the terminal to stop the Hub and discard the temporary projects.
+**In Studio**, use the private login file to sign in as **Designer**. Open **comparison** and [review the update](updates.md) to compare eight and twelve resources in one view. The separate **initial** and **update** projects still open their individual catalogs. In **update**, choose **Prepare design → Review design** and expand **Ports and bindings** on `source/support/check` to trace its `head` to `source/support/repo`. The account has only `catalog` and `plan`. Press Ctrl+C in the terminal to stop the Hub and discard the temporary projects.
 
 **In the [operating exercise](../qualification/portable/operate.mjs)**, the recipient checks two adapters against the trusted runtime and creates four provider grants. The local Hub deploys eight resources, restarts on the same storage and adds four for Support. The script simulates separate planner and operator identities. It approves a ticket and team notice for Web, rejects Mobile's ticket request, then approves a ticket and notice for Support. Check `deployment` for four delivery approvals, one rejection, two tickets and two notices. Web's records survive the update.
 

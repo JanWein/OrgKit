@@ -1,5 +1,5 @@
 import { compatible, validateWorkflowMapping } from './compose.js'
-import { ensure, MAX_BYTES } from './io.js'
+import { digest, ensure, MAX_BYTES } from './io.js'
 import { dependencies, scopedSelection, pinRelease } from './pins.js'
 import { resolver } from './registry.js'
 import { configure, conform, validateManifest } from './schema.js'
@@ -12,9 +12,13 @@ const refOf = (manifest) => manifest.name + '@' + manifest.version
 function variables(root) {
   const fields = root.inputs?.properties || {}
   const used = new Map()
+  const origins = new Map()
   function use(name) {
     ensure(Object.hasOwn(fields, name), 'Undeclared blueprint input ' + name)
-    if (!used.has(name)) used.set(name, new Set([fields[name]]))
+    if (!used.has(name)) {
+      used.set(name, new Set([fields[name]]))
+      origins.set(used.get(name), name)
+    }
     return used.get(name)
   }
   for (const key of root.inputs?.required || []) use(key)
@@ -65,7 +69,10 @@ function variables(root) {
     }
     return required.sort()
   }
-  return { use, review }
+  // The same constraint set follows a root input through any number of
+  // renamings. An update can change that origin without changing the last hop.
+  const origin = (constraints) => origins.get(constraints)
+  return { use, review, origin }
 }
 
 // Forward known literals and nested defaults in a design. A root variable
@@ -134,10 +141,19 @@ export function designBlueprint(catalog, data) {
   }
 }
 
+// Extra comparison fields are internal. In particular, never put digests of
+// literal inputs or workflow filters in the public design or update report.
+export function updateGraph(catalog, root) {
+  const instances = new Map()
+  const result = graph(catalog, root, true, instances)
+  result.parameters.review()
+  return { ...result, instances }
+}
+
 // A draft may select new dependencies. A received release always starts
 // with signed pins and must account for every selection in every scope.
-function graph(catalog, root, report = false) {
-  ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
+function graph(catalog, root, report = false, instances) {
+  if (!instances) ensure(Object.keys(root.exports || {}).length, 'Export at least one port for reuse')
   const refs = new Set([refOf(root)])
   const { select: resolve, selections } = resolver(catalog)
   const selected = new Map()
@@ -155,6 +171,7 @@ function graph(catalog, root, report = false) {
 
   function expand(m, id, bindings, ancestors, inherited, inputs) {
     const ref = refOf(m)
+    if (id) instances?.set(id, ref)
     ensure(ancestors.length <= 24, 'Composition exceeds limits')
     ensure(!ancestors.includes(ref), 'Recursive package cycle at ' + ref)
     const pins = dependencies(m)
@@ -186,6 +203,12 @@ function graph(catalog, root, report = false) {
     for (const offer of Object.values(provides))
       ensure(select(offer).kind === 'Capability', offer + ' is not a Capability')
     if (m.kind === 'Component') {
+      const details = {}
+      if (instances) {
+        const origins = [...inputs.pending].map(([key, set]) => [key, parameters.origin(set)])
+        details.inputs = digest([inputs.known, origins])
+        details.requires = m.requires || {}
+      }
       append(resources, {
         id,
         package: m.name,
@@ -193,6 +216,7 @@ function graph(catalog, root, report = false) {
         provider: m.provider,
         bindings,
         provides,
+        ...details,
       })
       return Object.fromEntries(
         Object.entries(provides).map(([port, contract]) => [port, { id, port, contract }]),
@@ -231,10 +255,20 @@ function graph(catalog, root, report = false) {
     }
     for (const key of nodes.sort()) visit(key)
     for (const [name, rule] of Object.entries(m.workflows || {})) {
+      const details = {}
       function operation(route, kind) {
         const [node, port, op] = route.split('.')
-        const cap = select(lookup(node + '.' + port).contract)
+        const bound = lookup(node + '.' + port)
+        const cap = select(bound.contract)
         ensure(Object.hasOwn(cap[kind] || {}, op), 'Unknown workflow port operation ' + route)
+        if (instances) {
+          const endpoint = bound.id + '.' + bound.port + '.' + op
+          if (kind === 'events') details.source = endpoint
+          else {
+            details.target = endpoint
+            details.effect = cap.actions[op].effect || 'unclassified'
+          }
+        }
         return cap[kind][op]
       }
       validateWorkflowMapping(
@@ -242,11 +276,16 @@ function graph(catalog, root, report = false) {
         operation(rule.on, 'events'),
         operation(rule.invoke, 'actions').input,
       )
+      if (instances) {
+        details.attempts = rule.attempts ?? 3
+        details.mapping = digest([rule.map, rule.when])
+      }
       append(workflows, {
         name: prefix + name,
         on: prefix + rule.on,
         invoke: prefix + rule.invoke,
         approval: !!rule.approval,
+        ...details,
       })
     }
     const outputs = {}
@@ -261,6 +300,6 @@ function graph(catalog, root, report = false) {
       )
     return outputs
   }
-  expand(root, '', {}, [], [])
-  return { refs, selections, resources, workflows, parameters }
+  const outputs = expand(root, '', {}, [], [])
+  return { refs, selections, resources, workflows, parameters, outputs }
 }

@@ -216,6 +216,10 @@ Limit the prepared manifest to 1 MiB. Serialize each resource and workflow with 
 
 The read-only MCP tool `orgkit_design` takes the same request and omits `manifest`, `review` and `inspect`. It requires the Hub's `canDesign` flag and both project permissions. Treat a missing flag as unsupported. Design takes no runtime inputs or lock, reads no installed provider files and requires no execution grant. It creates no proposal or lock. Recipients still need a separate plan under their own execution and routing policies.
 
+### Update review
+
+Starting in 1.14, the [update review contract](updates.md#client-contract) covers `review-update`, Studio, Hub and MCP. A client submits an unpublished blueprint and an explicit set of exact upgrades. The server resolves both graphs under current trust, including release pins. Only the local CLI supports separate before and after catalogs. The result is a structural comparison. Changing a draft does not affect a lock or deployment. No v1 manifest changes are required.
+
 ### Other extensions
 
 Capabilities can carry [behavior vectors](behavior.md) in `metadata["orgkit.behavior"]`. They are data for an explicit test invocation. Neither installation nor ordinary deployment evaluates the suite.

@@ -178,7 +178,13 @@ The starter could detect a changed handler but could not tell whether it reopene
 
 Two signed test releases produced identical file lists in the install preview while selecting different entry points. A recipient can now check the selected signed bytes, runner and entry point against a reviewed project before granting access. The [acceptance procedure](acceptance.md#adapter-checks-100-with-runtime-1130) follows the selected release into a nested Git project. The Python verifier accepts a locally supplied plan. It cannot establish the catalog state or origin of the test run. Signing and verification remain separate from deployment authority.
 
-## Next evidence after runtime 1.13
+## Iteration 26 · Review component and blueprint updates in an existing design
+
+Two signed test portfolios had three resources and two workflows each. Upgrading one reference made a team notification automatic. Counting resources missed the change. The new [review](updates.md) follows resolved routes, forwarded inputs, approval rules and release identities. Recipients can compare two verified catalogs before saving a separate draft. The local Git trial preserves an earlier refusal and Web records while adding Support. The comparison covers design dependencies only. A deployment lock, service credentials and the actual adapter installed by another operator may differ.
+
+## Next evidence after runtime 1.14
+
+Ask a recipient to review a partial upgrade alongside unchanged projects using different policies. Compare the chosen releases and approval changes with the operator's locked plan. Check whether an independently produced migration can preserve pending work and owned data. Keep evidence of human review separate from a machine-generated comparison.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.

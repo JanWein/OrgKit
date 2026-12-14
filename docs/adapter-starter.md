@@ -70,6 +70,8 @@ The consumer checks the [installation preview](preview.md#review-a-bundle) again
 
 ## Check the behavior of your own project
 
+Use the [stand-alone Adapter Checks 1.0.0 ZIP](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0) with its included 1.13.0 runtime. When running those checks directly from a newer source checkout, set `ORGKIT_RUNTIME` to the absolute path of an extracted [1.13.0 runtime](https://github.com/JanWein/OrgKit/releases/tag/v1.13.0). The signed test format records this version.
+
 [Adapter Checks](../examples/adapter-checks/README.md) works outside the core repository. From its extracted directory run `node checks.mjs plan PROJECT queue.json --policy POLICY` with your own paths for a ticket queue starter and approved catalog. The [example suite](../examples/adapter-checks/queue.json) pins the example publishers. For another contract, provide your own reviewed pins, synthetic inputs and expected responses. Read all steps and code before approving execution.
 
 After publication, a recipient can add `--adapter publisher/driver@1.0.0` to the tool's `verify` command and compare the reported component, release, signers and inventory with a fresh installation preview. This also checks which file the registry names as the entry point. Reject any mismatch. Each operator still makes a separate installation and permissions decision.

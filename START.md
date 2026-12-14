@@ -4,17 +4,17 @@
 
 Upgrading an existing deployment? Read the [1.7 recovery notes](docs/revocation.md#upgrading-to-17) before starting services. New local demos require no additional policy settings.
 
-Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.13.0/orgkit-runtime-1.13.0.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
+Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.14.0/orgkit-runtime-1.14.0.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
 
 ## Verify and open
 
 Check the archive against the tag and release workflow before using it. This optional verification command requires the GitHub CLI and network access. Add `--source-digest <commit>` when you have obtained the expected full commit independently.
 
 ```sh
-gh attestation verify orgkit-runtime-1.13.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.13.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-runtime-1.14.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.14.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
-Extract the ZIP into a new directory. From inside `orgkit-runtime-1.13.0` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
+Extract the ZIP into a new directory. From inside `orgkit-runtime-1.14.0` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
 
 ```sh
 node bin/orgkit.js --version
@@ -44,7 +44,7 @@ Run `node examples/project-transfer/try.mjs` for an [interactive Git project](ex
 
 ## Reuse a project without running its code
 
-Run `node qualification/portable/design.mjs . --studio` with just Node.js 24. Use the printed local URL and the token in the private file. Open **initial** for Web and Mobile, then compare **update** with Support added. Choose **Prepare design → Review design** to inspect the resources, interfaces and approval rules. [Export a reusable manifest](docs/design.md) before stopping the temporary Hub with Ctrl+C. [Anleitung auf Deutsch](examples/project-transfer/ENTWURF.md).
+Run `node qualification/portable/design.mjs . --studio` with just Node.js 24. Use the printed local URL and the token in the private file. Choose **comparison** as **Designer**. Under **company → Review updates**, select **Use 1.1.0 → Preview changes**. Check the four resources and two approval rules for Support before staging the update. [Review the changes in Studio or the CLI](docs/updates.md) · [Deutsch](docs/aktualisierungen.md). You can also inspect **initial** and **update** separately. Choose **Prepare design → Review design** to inspect the resources, interfaces and approval rules. [Export a reusable manifest](docs/design.md) before stopping the temporary Hub with Ctrl+C. [Anleitung auf Deutsch](examples/project-transfer/ENTWURF.md).
 
 Run `node qualification/portable/design.mjs . --operate` separately with Git installed to exercise deployment, approvals, upgrade, failure and recovery using the bundled adapters and disposable data. This run creates fresh fixtures. It does not deploy your Studio edits.
 
@@ -73,11 +73,11 @@ To test an edited project before publishing, get the separate [Adapter Checks ZI
 Start in an empty private folder beside the extracted runtime. Run these commands on either system.
 
 ```sh
-node ../orgkit-runtime-1.13.0/bin/orgkit.js starter capability contracts/summary summary
-node ../orgkit-runtime-1.13.0/bin/orgkit.js check summary/capability.json
+node ../orgkit-runtime-1.14.0/bin/orgkit.js starter capability contracts/summary summary
+node ../orgkit-runtime-1.14.0/bin/orgkit.js check summary/capability.json
 ```
 
-You can also invoke `..\orgkit-runtime-1.13.0\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.13.0/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
+You can also invoke `..\orgkit-runtime-1.14.0\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.14.0/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
 
 - [Start a complete signed example](CONTRIBUTING.md) with `create`, or [generate a read adapter](docs/openapi.md) from an OpenAPI document.
 - [Choose publisher keys and review permissions](docs/market.md) before granting any adapter access. The ZIP includes executable code. A provenance check identifies its origin, and native adapters run with your account's permissions.

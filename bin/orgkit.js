@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
-import { ensure, pretty, read, write, sha } from '../core/io.js'
+import { createReadStream } from 'node:fs'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { ensure, parse, pretty, read, write, sha } from '../core/io.js'
+import { bounded } from '../core/http.js'
 import { validateManifest } from '../core/schema.js'
 import { checkRevocations, loadPolicy, recordRevocations } from '../core/baseline.js'
 import {
@@ -74,6 +76,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit publish <manifest> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit prepare <blueprint> [--save <new-file>]    prepare a reusable release for publish --review
   orgkit design <blueprint> [--policy <file>] [--save <new-file>]    pin a release without execution grants
+  orgkit review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--save <new-draft.json> --review <digest>]
   orgkit adapter <name> <version> <file> <dir-or-url> --key <private.key> [--token-env <var>]
   orgkit fetch-adapter <name@version> <new-file>     stage verified code for review
   orgkit catalog [search]                  verified packages and capabilities
@@ -94,12 +97,25 @@ Options: --policy <file> (default .orgkit/policy.json)
          --locked <file> require a matching lock on plan or apply
          --review <hash> approve a specific plan including a move or transfer
 `
+async function updateDocument(file) {
+  const bytes = await bounded(createReadStream(file))
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  const data = parse(text, 'Update document')
+  // JSON.parse drops earlier duplicate keys, including escaped spellings.
+  // Compare the number of member separators outside strings before and after.
+  const count = (json) => json.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length
+  ensure(count(text) === count(JSON.stringify(data)), 'Duplicate key in update document')
+  return data
+}
+
 async function main() {
   const {
     values: v,
     positionals: [cmd, a, b, c, d],
+    tokens,
   } = parseArgs({
     allowPositionals: true,
+    tokens: true,
     options: {
       ...Object.fromEntries(
         [
@@ -108,6 +124,7 @@ async function main() {
           'public-key',
           'previous-key',
           'policy',
+          'before-policy',
           'state',
           'input',
           'locked',
@@ -139,6 +156,33 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
     },
   })
+  if (cmd === 'review-update') {
+    const options = ['policy', 'before-policy', 'save', 'review']
+    ensure(
+      a &&
+        b &&
+        c === undefined &&
+        v.policy &&
+        Object.keys(v).every((key) => options.includes(key) && v[key] && !v[key].startsWith('-')) &&
+        tokens.filter((t) => t.kind === 'option').length === Object.keys(v).length &&
+        (v.save === undefined) === (v.review === undefined),
+      'Use review-update <draft.json> <updates.json> --policy <candidate> [--before-policy <initial>] [--save <new-draft.json> --review <digest>]',
+    )
+    const { reviewUpdate } = await import('../core/update.js')
+    const root = await updateDocument(a)
+    const updates = await updateDocument(b)
+    const catalog = await openCatalog(resolve(v.policy))
+    const prior = v['before-policy'] ? await openCatalog(resolve(v['before-policy'])) : catalog
+    const report = reviewUpdate(catalog, { root, updates }, prior)
+    if (!v.save) return report
+    ensure(v.review === report.review, 'Update review changed')
+    const draft = structuredClone(root)
+    for (const { node, to } of report.changes) draft.nodes[node].use = to
+    const output = resolve(v.save)
+    await writeFile(output, pretty(draft), { flag: 'wx', mode: 0o600 })
+    return { ...report, output }
+  }
+  ensure(v['before-policy'] === undefined, 'Use --before-policy with review-update')
   if (v.version) {
     ensure(!cmd, 'Use --version on its own')
     console.log(JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version)

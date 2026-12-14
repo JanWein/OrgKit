@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.14.0
+
+Run `node qualification/portable/design.mjs .` with Node.js 24. [Review the portfolio update](updates.md) with no execution grants. Expect four new resources, two new approval rules, unchanged exports and rejection of an edited draft under an earlier review. Use `--studio` to inspect both signed versions in **comparison**. The separate `--separate` exercise uses Git and runs local adapters. Check the existing Web records, retained Mobile rejection, isolated Git outage and recovery, three tickets and three team notices.
+
+Run `node --test tests/update*.test.js tests/mcp-update.test.js` for catalog identity conflicts, redirected bindings, removed approvals with unchanged counts, input forwarding, stale reviews, API permissions and restricted agent responses. The [browser test](../tests/browser-updates.js) previews, cancels, stages and undoes an update and checks a changed publisher identity. These are controlled examples. Release review cannot establish migration safety or independent interoperability.
+
 ## Adapter Checks 1.0.0 with runtime 1.13.0
 
 From the [separate ZIP](../examples/adapter-checks/README.md) with Node.js 24, Git, Python 3.12 and the listed Python dependency, run `node --test *.test.mjs` and `python -B -m unittest test_verify`. The integration test executes reviewed examples natively and needs loopback. The [ticket suite](../examples/adapter-checks/queue.json) has 27 successful responses and five expected refusals per implementation. The [CLI test](../examples/adapter-checks/checks.test.mjs) also checks a stale approval, incorrect ordering, a plausible wrong count, a second signed entry point with identical files, a withdrawal and the [Git workflow](../examples/adapter-checks/workflow.mjs) with the accepted release.
