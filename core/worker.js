@@ -1,7 +1,7 @@
 import { resolve, dirname } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { storageLease } from './artifacts.js'
-import { authorize, checkComponent, compatible } from './compose.js'
+import { authorize, checkCheckpointSource, checkComponent, compatible } from './compose.js'
 import { digest, ensure, exclusive, optional, read, write, MAX_BYTES } from './io.js'
 import { listen, bearer, secret, matches, jsonBody } from './http.js'
 import { workerCatalog, executionPin } from './registry.js'
@@ -12,6 +12,10 @@ import { workerSchema } from './config.js'
 import { accessTokens } from './access.js'
 import { workerMigration } from './migration-routes.js'
 import { workerBinding } from './connections.js'
+import { checkpointed, sourceGrant, validSourceOperation } from './checkpoints.js'
+
+const empty = (obj) =>
+  obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).length === 0
 
 async function checkRequest(base, policy, grant, message) {
   const { request: r, provider, packageDigest, contracts } = message
@@ -36,6 +40,15 @@ async function checkRequest(base, policy, grant, message) {
       'Worker contract mismatch',
     )
     return cap.manifest
+  }
+  if (checkpointed(grant, r.package)) {
+    for (const ref of Object.values(m.provides || {})) contract(ref)
+    checkCheckpointSource(catalog, grant, {
+      id: r.id,
+      package: r.package,
+      bindings: m.requires || {},
+      provides: m.provides,
+    })
   }
   if (r.op === 'snapshot' || r.op === 'check-migration' || Object.hasOwn(r, 'migration')) {
     const data = r.migration || r
@@ -159,7 +172,15 @@ export async function worker(file) {
         'Invalid worker request',
       )
       const fields = {
-        apply: ['previousVersion', 'inputs', 'dependencies', 'migration', 'operationId', 'migrationPin'],
+        apply: [
+          'previousVersion',
+          'inputs',
+          'dependencies',
+          'migration',
+          'operationId',
+          'priorOperationId',
+          'migrationPin',
+        ],
         snapshot: ['port', 'contract', 'migrationPin'],
         'check-migration': ['port', 'contract', 'migrationPin'],
         invoke: ['port', 'action', 'input', 'delivery'],
@@ -176,6 +197,17 @@ export async function worker(file) {
       )
       const policy = await loadPolicy(client.policy)
       const grant = await authorize({ base: dirname(client.policy), policy }, provider, r.package, r.id)
+      const checkpoint = checkpointed(grant, r.package)
+      if (r.op === 'apply') {
+        ensure(checkpoint === Object.hasOwn(r, 'priorOperationId'), 'Worker checkpoint grant mismatch')
+        if (checkpoint)
+          ensure(
+            validSourceOperation(r) &&
+              empty(r.dependencies) &&
+              (message.bindings === undefined || empty(message.bindings)),
+            'Invalid worker checkpoint request',
+          )
+      }
       if (r.operationId !== undefined)
         ensure(
           typeof r.operationId === 'string' &&
@@ -186,7 +218,7 @@ export async function worker(file) {
       ensure(grant.runner !== 'remote' && grant.sha256 === sha256, 'Worker provider mismatch')
       ensure(message.destination === grant.destination, 'Worker destination mismatch')
       ensure(message.connection === grant.connection, 'Worker connection mismatch')
-      if (grant.inventory || message.workerPin || grant.connection)
+      if (grant.inventory || message.workerPin || grant.connection || checkpoint)
         ensure(
           message.workerPin ===
             workerBinding(executionPin(policy.providers[provider]), grant.connection),
@@ -194,6 +226,7 @@ export async function worker(file) {
         )
       const migrating =
         r.op === 'check-migration' || r.op === 'snapshot' || Object.hasOwn(r, 'migration')
+      ensure(!checkpoint || !migrating, 'Worker checkpoint source cannot migrate')
       ensure(
         migrating || (!Object.hasOwn(message, 'migrationRoute') && !Object.hasOwn(r, 'migrationPin')),
         'Unexpected migration route',
@@ -210,9 +243,21 @@ export async function worker(file) {
         return send(200, { ok: true, checked: 'migration', route: digest(message.migrationRoute) })
       }
       const result = await exclusive(resolve(dir, '.operation.lock'), async () => {
-        await bindComponent(file, dirname(client.policy), policy, message, side)
+        const pending = await bindComponent(
+          file,
+          dirname(client.policy),
+          policy,
+          message,
+          side,
+          checkpoint && sourceGrant(grant),
+        )
         if (r.op === 'check-destroy') return { ok: true, checked: 'destroy' }
-        return executeLocal(grant, r, dir)
+        const result = await executeLocal(grant, r, dir)
+        if (pending) {
+          pending.checkpoint.pending = false
+          await write(file, pending)
+        }
+        return result
       })
       if (r.op === 'snapshot') {
         conformSnapshot(snapshotContract, result.snapshot)
@@ -235,10 +280,19 @@ async function bindComponent(
   policy,
   { request: r, provider, packageDigest, connection },
   side,
+  checkpointPin,
 ) {
   const prior = await optional(file).catch(() => {
     throw new Error('Unreadable worker component binding')
   })
+  if (prior !== undefined && (checkpointPin || prior?.checkpoint !== undefined))
+    ensure(
+      checkpointPin &&
+        prior?.checkpoint?.pin === checkpointPin &&
+        prior.version === r.version &&
+        prior.packageDigest === packageDigest,
+      'Worker checkpoint binding mismatch',
+    )
   if (side) {
     // Preflight is read-only. Repeat the check under the operation lock on use.
     const fresh = side === 'target' && r.op !== 'snapshot' && prior === undefined
@@ -256,7 +310,25 @@ async function bindComponent(
   if (r.op === 'apply') {
     // Record the verified target before the first effect, including partial applies.
     ensure(typeof r.version === 'string', 'Invalid worker component version')
-    return write(file, { version: r.version, packageDigest, ...(connection ? { connection } : {}) })
+    const binding = { version: r.version, packageDigest, ...(connection ? { connection } : {}) }
+    if (!checkpointPin) return write(file, binding)
+    // Keep only the latest request fingerprint. A failed operation may be
+    // retried verbatim but cannot become the predecessor of a new operation.
+    const last = prior?.checkpoint
+    const request = digest(r)
+    if (last?.operationId === r.operationId) {
+      ensure(last.request === request, 'Changed worker checkpoint retry')
+      return last.pending ? prior : undefined
+    }
+    ensure(
+      last
+        ? last.pending === false && last.operationId === r.priorOperationId
+        : r.priorOperationId === null,
+      'Worker checkpoint predecessor mismatch',
+    )
+    binding.checkpoint = { pin: checkpointPin, operationId: r.operationId, request, pending: true }
+    await write(file, binding)
+    return binding
   }
   if (prior !== undefined) {
     ensure(

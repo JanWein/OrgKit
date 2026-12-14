@@ -1,10 +1,10 @@
 # Hand off a signed portfolio for a two-stage rollout
 
-[Deutsch](portfolio-uebergabe.md) · OrgKit 1.28.1
+[Deutsch](portfolio-uebergabe.md) · OrgKit 1.29.0
 
 A publisher signs a design for Billing, then a second version that also includes Stock. The receiving operator chooses the repositories, CI rules and Matrix rooms. The publisher needs only team IDs and project codes. **The private signing key stays with the publisher.**
 
-Use Node.js 24 on both sides. Run the commands from the [verified runtime](../START.md#verify-and-open) directory `orgkit-runtime-1.28.1` or the matching source root with dependencies installed (`npm ci --ignore-scripts`, then `npm run build` for Studio). Publishing and adoption work offline once the software is installed. Neither command starts services or deploys anything. Use new local directories outside the runtime, version control and synced folders.
+Use Node.js 24 on both sides. Run the commands from the [verified runtime](../START.md#verify-and-open) directory `orgkit-runtime-1.29.0` or the matching source root with dependencies installed (`npm ci --ignore-scripts`, then `npm run build` for Studio). Publishing and adoption work offline once the software is installed. Neither command starts services or deploys anything. Use new local directories outside the runtime, version control and synced folders.
 
 ## 1. Publisher · Define the two releases
 

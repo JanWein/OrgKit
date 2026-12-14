@@ -172,7 +172,7 @@ function projectService(project, options, base, storage, log, principal) {
         ensure(desired, 'No active deployment')
         const { catalog, engine } = await load(false, desired.lock)
         const plan = await activePlan(catalog, desired)
-        const result = await engine.apply(plan)
+        const result = await engine.apply(plan, { reconcile: true })
         return { resources: result.resources.map(({ id, status }) => ({ id, status })) }
       }),
     )

@@ -39,6 +39,26 @@ export function transferBlocked(plan) {
   return plan.changes.some((change) => change.operation === 'transfer' && !validMigrationRoute(change))
 }
 
+// Use the runtime's decision even for a check. A transfer on a different row
+// does not tell us whether this source already has a confirmed observation.
+export function sourceCheckpoint(change) {
+  if (change.checkpoint === undefined) return null
+  switch (change.checkpoint) {
+    case 'start':
+      return 'Start · Read this source for the first time.'
+    case 'hold':
+      return 'Hold · Reuse the last confirmed value without emitting new events.'
+    case 'retry':
+      return 'Retry · Repeat the unfinished read with the same operation ID.'
+    default:
+      return false
+  }
+}
+
+export function reviewBlocked(plan) {
+  return transferBlocked(plan) || plan.changes.some((change) => sourceCheckpoint(change) === false)
+}
+
 export function sameTransfer(prior, current) {
   return (
     current.operation === 'transfer' &&

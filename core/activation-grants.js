@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isDeepStrictEqual } from 'node:util'
+import { checkpointSourceIssue } from './compose.js'
 import { bindConnection } from './connections.js'
 import { serviceURL } from './http.js'
 import { digest, ensure, MAX_BYTES } from './io.js'
@@ -84,6 +85,7 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
     actions = [],
     readOnly = [],
     durableApply = [],
+    checkpointSources,
     retainOnPrune = [],
     migrate = [],
     migrationRoutes,
@@ -124,12 +126,15 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
   ensure(actions.length === permitted.size, 'Duplicate activation action')
   const reads = new Set(readOnly)
   const writes = new Set()
+  const migratable = resources.filter((r) => !checkpointSources?.includes(r.package))
   const contracts = new Set()
+  for (const r of migratable) {
+    for (const ref of Object.values(r.provides)) contracts.add(ref)
+  }
   for (const r of resources) {
     for (const [port, contract] of Object.entries(r.provides)) {
       const record = catalog.packages.get(contract)
       ensure(record, 'Unknown selected contract')
-      contracts.add(contract)
       const leaf = r.id + '.' + port
       for (const [action, spec] of Object.entries(record.manifest.actions || {})) {
         const rule = record.manifest.name + '#' + action
@@ -162,6 +167,12 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
   const migrationContracts = migrate.filter((ref) => contracts.has(ref))
   const packages = new Set(installed.packages)
   const outOfScope = (name) => !packages.has(name)
+  // Count each unsuitable grant once, including a package shared by several
+  // resources when only one instance has a binding or grants a write.
+  const unsuitableSources = (checkpointSources || []).filter((name) => {
+    const selected = resources.filter((r) => r.package === name)
+    return !selected.length || selected.some((r) => checkpointSourceIssue(catalog, grant, r))
+  })
   return {
     provider,
     resources: selections,
@@ -170,13 +181,16 @@ function grantReview(catalog, graph, provider, installed, grant, targets, charge
     unusedActions: actions.filter((a) => !matched.has(a)),
     ineffectiveReadOnly: readOnly.filter((a) => !matched.has(a) || writes.has(a)).length,
     durableApply,
+    ...(checkpointSources && { checkpointSources }),
     retainOnPrune,
     outOfScopeLifecycle:
-      durableApply.filter(outOfScope).length + retainOnPrune.filter(outOfScope).length,
+      durableApply.filter(outOfScope).length +
+      retainOnPrune.filter(outOfScope).length +
+      unsuitableSources.length,
     migrations: migrate.length,
     migrationContracts,
     unusedMigrations: migrate.length - migrationContracts.length,
-    ...scopedMigrations(catalog, resources, migrationRoutes, durableApply, charge),
+    ...scopedMigrations(catalog, migratable, migrationRoutes, durableApply, charge),
     ...(container ? { container } : {}),
   }
 }

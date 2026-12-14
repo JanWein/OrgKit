@@ -106,6 +106,35 @@ export function checkComponent(policy, grant, name, version, packageDigest) {
   if (grant.releases) ensure(grant.releases.includes(packageDigest), 'Component release denied')
 }
 
+// A replayed observation may supply the next component's input. Nothing else
+// in this graph may move its storage, feed it values or write through its ports.
+export function checkpointSourceIssue(catalog, grant, resource, moves = {}) {
+  const { id, package: name, bindings, provides } = resource
+  if (
+    !grant.checkpointSources?.includes(name) ||
+    !grant.packages.includes(name) ||
+    !grant.durableApply?.includes(name)
+  )
+    return 'Checkpoint source requires an explicit durableApply grant'
+  if (Object.keys(bindings || {}).length) return 'Checkpoint source cannot have bindings'
+  if (resource.transfer || Object.hasOwn(moves, id) || Object.values(moves).includes(id))
+    return 'Checkpoint source cannot move or transfer'
+  for (const ref of Object.values(provides || {})) {
+    const cap = catalog.packages.get(ref)?.manifest
+    if (cap?.kind !== 'Capability') return 'Unknown checkpoint source contract'
+    for (const [action, spec] of Object.entries(cap.actions || {})) {
+      const rule = cap.name + '#' + action
+      if (grant.actions?.includes(rule) && (spec.effect === 'write' || !grant.readOnly?.includes(rule)))
+        return 'Checkpoint source requires read-only actions'
+    }
+  }
+}
+
+export function checkCheckpointSource(catalog, grant, resource, moves) {
+  const issue = checkpointSourceIssue(catalog, grant, resource, moves)
+  if (issue) throw new Error(issue + ' for ' + resource.id)
+}
+
 function resolveInputs(values = {}, parent) {
   return Object.fromEntries(
     Object.entries(values).map(([k, v]) => {
@@ -207,6 +236,7 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
         provider: m.provider,
         ...(grant.connection ? { connection: grant.connection } : {}),
         ...(grant.durableApply?.includes(m.name) ? { durableApply: true } : {}),
+        ...(grant.checkpointSources?.includes(m.name) ? { checkpointSource: true } : {}),
         inputs: config,
         bindings,
         provides,
@@ -325,7 +355,9 @@ export async function compose(catalog, root, inputs = {}, locked, preferred) {
     sources.add(from)
   }
   for (const step of steps) {
-    const flows = catalog.policy.providers[step.provider].flows
+    const grant = catalog.policy.providers[step.provider]
+    if (step.checkpointSource) checkCheckpointSource(catalog, grant, step, moves)
+    const { flows } = grant
     for (const source of Object.values(step.bindings))
       if (flows)
         ensure(

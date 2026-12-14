@@ -144,6 +144,10 @@ The producer must save the result and events for this operation before exposing 
 
 A delivery to an action uses a separate `delivery` ID. Receivers must deduplicate it where they persist the effect. The [calendar example](one.md#connect-a-task-calendar) uses a conditional write and reads back the task. This protocol cannot make arbitrary third-party writes atomic with local storage.
 
+### Checkpoint a source
+
+A source can advance while its consumer is being replaced. The [source checkpoint profile](spec.md#source-checkpoints) lets operators keep one observed input across deployment reviews and interrupted work. With `checkpointSources` and `durableApply` on the same package, preserve the latest operation and its prior ID, request identity, outputs and events at the source. Normal Hub reconciliation advances to the next observation. A held request repeats the prior operation. See the [standalone reader](../examples/git-cursor/provider.mjs) and [operating guide](git-cursor.md).
+
 ## Other execution modes
 
 * **Wasm** uses a `.wasm` file with exactly one import, `orgkit.memory`, provided with 64 initial and 256 maximum 64 KiB pages. No WASI, filesystem, network or secret imports are available. Export `alloc(i32 length) -> i32 offset` and `handle(i32 offset, i32 length) -> i64`. The host writes UTF-8 JSON with an extra `state` field, initially null. Return the result buffer offset in the high 32 bits and byte count in the low 32 bits. The host saves optional result `state` on successful apply or invoke, strips it from the response and clears it on destroy. See the [compiled fixture](../tests/execution.test.js). Limit OS resources separately.

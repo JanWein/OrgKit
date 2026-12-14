@@ -1,5 +1,15 @@
 # Verification and release scope
 
+## Runtime 1.29.0
+
+Follow [ordered recovery](git-cursor.md) or the [German walkthrough](git-nachlauf.md) using the released ZIP with Node.js 24, Git and Python 3.12.
+
+1. Run `node qualification/portable/recovery.mjs . --ordered`. Require two restored stores, a held observation while two commits arrive, a refused stale approval, replay of the same transfer, a second interruption before the tracker receives the next input, an identical retry after restart, a hold for approval and ordered processing of both commits. Expect four tickets, four notices, eight approvals, an unchanged checkout and zero duplicates.
+2. Repeat with `--ordered --studio`. Inspect the held source alongside the original transfer under both roles. Verify the reader stays at C while its ticket review is open and advances to D after approval. The manual path omits the second fault.
+3. Exercise [first-parent boundaries](../tests/git-cursor.test.js), [controller recovery](../tests/checkpoint-retry.test.js), [worker checks](../tests/worker-checkpoint.test.js) and [approval changes](../tests/checkpoint-backpressure.test.js). Include an older queue, a newer queue, and a crash between the event transaction and journal update. Repeat the previous ordinary migration cases with `checkpointSources` absent.
+
+The additional tests cover one local repository under a single administrator. They do not establish safe copying under concurrent ticket edits, remote Git hosting semantics, continuous availability or independent adoption.
+
 ## Runtime 1.28.1
 
 Repeat the 1.28.0 checks below. In Studio, open the inspector and press an output port while the view is adjusting. Hold the pointer still. The destination must stay in place until the press ends. Choose **Fit canvas** and confirm that the view fits the available width again. Check mouse zoom and the zoom controls separately.

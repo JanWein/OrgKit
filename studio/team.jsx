@@ -22,8 +22,8 @@ import { api, connectAccount, selectProject } from './model'
 import { Button } from './canvas'
 import { Field, OutputMetrics } from './panels'
 import { ActionResult } from './action-result'
-import { TransferReview } from './transfer'
-import { transferBlocked } from './migration'
+import { ResourceChanges } from './transfer'
+import { reviewBlocked } from './migration'
 import { Interrupted, RecoveryReview, recoveryLabel } from './recovery'
 import './activation.css'
 
@@ -648,19 +648,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 {detail.recovery && data.dualControl && detail.actor === data.actor && (
                   <p>A different operator must approve this proposal.</p>
                 )}
-                {detail.changes.map((c, i) =>
-                  c.operation === 'transfer' ? (
-                    <TransferReview key={i} change={c} />
-                  ) : (
-                    <div className="row" key={i}>
-                      <span>
-                        <strong>{c.id}</strong>
-                        {c.destination && <small>Destination · {c.destination}</small>}
-                      </span>
-                      <em className={c.operation}>{c.operation}</em>
-                    </div>
-                  ),
-                )}
+                <ResourceChanges changes={detail.changes} compact />
                 <details>
                   <summary>Configuration and release pins</summary>
                   <Json data={detail} />
@@ -675,7 +663,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                 ) : tab === 'history' && needsProposal ? (
                   <button
                     className="primary"
-                    disabled={busy || transferBlocked(detail)}
+                    disabled={busy || reviewBlocked(detail)}
                     onClick={() =>
                       run(async () => {
                         const request = recovering
@@ -693,7 +681,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     className="primary"
                     disabled={
                       busy ||
-                      transferBlocked(detail) ||
+                      reviewBlocked(detail) ||
                       deliveryBlocked(detail) ||
                       (removes && !can('prune')) ||
                       (data.dualControl && detail.actor === data.actor)

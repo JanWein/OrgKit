@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowRightLeft, BadgeCheck, Database } from 'lucide-react'
-import { validMigrationRoute } from './migration'
+import { sourceCheckpoint, validMigrationRoute } from './migration'
 import './transfer.css'
 
 const release = (m) => m.name + '@' + m.version
@@ -150,6 +150,51 @@ export function TransferEditor({ id, source, records, stage, close }) {
         </button>
       </footer>
     </form>
+  )
+}
+
+export function ResourceChanges({ changes, compact = false }) {
+  const unknown = changes.find((change) => sourceCheckpoint(change) === false)
+  return (
+    <>
+      {unknown ? (
+        <p className="error" role="alert">
+          Unknown source checkpoint for {unknown.id}. Request a new plan.
+        </p>
+      ) : (
+        changes.some((change) => change.checkpoint !== undefined) && (
+          <p className="checkpoint-note">
+            <strong>Source checkpoints</strong> · Each reconciliation can advance a source one step once
+            its deliveries have completed or been rejected.
+          </p>
+        )
+      )}
+      {changes.map((c, i) => {
+        if (c.operation === 'transfer') return <TransferReview key={i} change={c} />
+        const checkpoint = sourceCheckpoint(c)
+        return (
+          <div className="row" key={i}>
+            <span>
+              {compact ? <strong>{c.id}</strong> : <b>{c.id}</b>}
+              {!compact && (
+                <small>
+                  {c.package} · v{c.version}
+                  {c.from && ' · from ' + c.from}
+                  {c.retained && ' · previous data retained'}
+                </small>
+              )}
+              {c.destination && <small>Destination · {c.destination}</small>}
+              {checkpoint && (
+                <small className="source-checkpoint" data-checkpoint={c.checkpoint}>
+                  {checkpoint}
+                </small>
+              )}
+            </span>
+            <em className={c.operation}>{c.operation}</em>
+          </div>
+        )
+      })}
+    </>
   )
 }
 

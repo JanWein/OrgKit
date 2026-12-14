@@ -64,8 +64,13 @@ export function executionPin(grant) {
       : grant.inventory
         ? hash([grant.sha256, grant.inventory, grant.container || null])
         : grant.sha256
-  if (!grant.destination && !grant.workerPin) return base
-  return hash([base, grant.destination || null, grant.workerPin || null])
+  const pin =
+    !grant.destination && !grant.workerPin
+      ? base
+      : hash([base, grant.destination || null, grant.workerPin || null])
+  return grant.checkpointSources?.length
+    ? hash([pin, 'checkpointSources', [...grant.checkpointSources].sort()])
+    : pin
 }
 function verifyRelease(entry, namespace, key) {
   const { name, version, sha256, signature } = entry

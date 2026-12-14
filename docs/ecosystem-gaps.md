@@ -294,7 +294,17 @@ An [intermittent failure](https://github.com/JanWein/OrgKit/actions/runs/4931839
 
 Studio now starts its scheduled fit directly from measured node bounds. A port press or manual zoom cancels a pending fit or stops its animation. The [browser checks](../tests/browser.js) cover the stationary target, the original drag and manual fitting. Repeat with screen readers, other browsers and touch input before drawing wider conclusions.
 
-## Next evidence after 1.28 and Portfolio Audit 1.2
+## Iteration 45 · Recover while the Git tip advances
+
+Adding two local commits while the imported ticket history was paused caused a recovery request to return HTTP 400. The new Git head was absent from the transferred history. Manually selecting the old commit and replaying the two new revisions in order worked on the released runtime. [Decision 0033](decisions/0033-source-checkpoints.md) records why changing the checkout or weakening snapshot checks was unsuitable for users.
+
+The [optional source profile](spec.md#source-checkpoints) holds a confirmed observation during review and replays an unfinished one on retry. Its [Git reader](git-cursor.md) follows first parents without switching the working copy. A second fault between the reader and the tracker exercised the original observation and operation ID on restart. The two later commits reached the tracker in order. All four tickets and four notices had individual approvals. An unrelated notification could remain outstanding.
+
+The [paired restore tests](../tests/checkpoint-retry.test.js) also check disagreements between the controller and event store. Resolving a job during a failed apply must not let the source overtake a replaying consumer. The [negative case](../tests/checkpoint-backpressure.test.js) exercises that transition. The legacy head sample remains available.
+
+## Next evidence after 1.29 and Portfolio Audit 1.2
+
+Test a sustained backlog near the 1,024-commit limit, simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
 
 Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.
 

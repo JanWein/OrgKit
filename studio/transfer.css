@@ -65,6 +65,17 @@
 .transfer-marker svg {
   color: var(--purple);
 }
+.body .checkpoint-note {
+  margin: 0;
+  padding: 9px 12px;
+  background: #f7f7fb;
+  color: #484565;
+  border-radius: 8px;
+}
+.row .source-checkpoint {
+  color: #4a3999;
+  font-weight: 500;
+}
 .row.transfer-review {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

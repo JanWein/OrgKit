@@ -13,6 +13,7 @@ const { values, positionals } = parseArgs({
   options: {
     studio: { type: 'boolean' },
     teams: { type: 'boolean' },
+    ordered: { type: 'boolean' },
     'stdio-lifetime': { type: 'boolean' },
   },
   allowPositionals: true,
@@ -20,9 +21,12 @@ const { values, positionals } = parseArgs({
 const main = import.meta.main ?? pathToFileURL(process.argv[1]).href === import.meta.url
 assert(
   positionals.length <= 1,
-  'Usage: node qualification/portable/history.mjs [runtime] [--teams] [--studio]',
+  main
+    ? 'Usage: node qualification/portable/history.mjs [runtime] [--teams] [--studio]'
+    : 'Usage: node qualification/portable/recovery.mjs [runtime] [--ordered] [--studio]',
 )
 assert(!values.teams || main, 'Use --teams only with history.mjs')
+assert(!values.ordered || !main, 'Use --ordered only with recovery.mjs')
 assert(!values['stdio-lifetime'] || values.studio, 'Use --stdio-lifetime with --studio')
 // A host that embeds Studio can close the input pipe, even during setup.
 const stopped = new AbortController()
@@ -94,6 +98,8 @@ const initialize = (cwd) => git(cwd, 'init', '--quiet', '--template=', '--initia
 
 const project = 'engineering'
 const workspace = values.teams ? 'teams' : 'engineering'
+const workspaceDir = values.ordered ? 'git-cursor' : 'ticket-history'
+const reader = values.ordered ? 'forge/git-cursor' : 'forge/git'
 const node = 'forge/tickets'
 const python = 'partner/tickets'
 const version = '1.1.0'
@@ -167,17 +173,25 @@ async function publish() {
   for (const [ns, dir, manifests] of [
     ['forge', 'projects/catalog', ['revision', 'queue', 'channel', 'git', 'channel-log']],
     ['records', 'ticket-history', ['history', 'reference']],
-    ['workspace', 'ticket-history', [workspace]],
+    ['workspace', workspaceDir, [workspace]],
   ]) {
-    for (const name of manifests)
-      await copyFile(example(dir + '/' + name + '.json'), join(repo(ns), name + '.json'))
+    for (const name of manifests) {
+      const source = values.ordered && name === 'git' ? 'git-cursor' : dir
+      await copyFile(example(source + '/' + name + '.json'), join(repo(ns), name + '.json'))
+    }
     if (ns === 'forge') {
       await mkdir(join(repo(ns), 'project'))
       await copyFile(example('projects/provider.mjs'), join(repo(ns), 'project/provider.mjs'))
+      if (values.ordered) {
+        await mkdir(join(repo(ns), 'cursor'))
+        await copyFile(example('git-cursor/provider.mjs'), join(repo(ns), 'cursor/provider.mjs'))
+      }
     }
     const head = await commit(repo(ns), 'Publish contracts and project tools')
     for (const name of manifests) await release(ns, 'publish', join(repo(ns), name + '.json'))
     if (ns === 'forge') await bundle(ns, 'project-adapter', '1.0.0', 'project', head, 'provider.mjs')
+    if (ns === 'forge' && values.ordered)
+      await bundle(ns, 'cursor-adapter', '1.0.0', 'cursor', head, 'provider.mjs')
   }
   const policy = join(author, 'contracts.json')
   await save(policy, { sources: { forge: sources.forge, records: sources.records }, providers: {} })
@@ -221,11 +235,11 @@ async function publish() {
   }
   await save(path('trust.json'), { sources, providers: {} })
   await clean(author)
-  const ref = 'workspace/' + workspace
+  const ref = values.ordered ? 'workspace/ordered' : 'workspace/' + workspace
   const [offer] = await receive('catalog', ref, '--policy', 'trust.json')
   assert.equal(offer.signer, sources.workspace.fingerprint)
   assert.equal(offer.sha256, sources.workspace.snapshot[ref + '@1.0.0'])
-  assert.deepEqual(offer.manifest, await read(example('ticket-history/' + workspace + '.json')))
+  assert.deepEqual(offer.manifest, await read(example(workspaceDir + '/' + workspace + '.json')))
   template = offer.manifest
   return { sources, bundles }
 }
@@ -260,7 +274,7 @@ async function install({ sources, bundles }, approved) {
   let policy = path('trust.json')
   let index = 0
   for (const [name, adapter] of [
-    ['forge/git', 'forge/project-adapter'],
+    [reader, values.ordered ? 'forge/cursor-adapter' : 'forge/project-adapter'],
     ['forge/channel-log', 'forge/project-adapter'],
     [node, 'forge/ticket-adapter'],
     [python, 'partner/ticket-adapter'],
@@ -292,7 +306,7 @@ async function install({ sources, bundles }, approved) {
   }
   const final = await read(policy)
   for (const [name, readAction, writeAction] of [
-    ['forge/git', 'revision#current'],
+    [reader, 'revision#current'],
     ['forge/channel-log', 'channel#recent', 'channel#post'],
     [node, 'queue#recent', 'queue#open'],
     [python, 'queue#recent', 'queue#open'],
@@ -301,7 +315,10 @@ async function install({ sources, bundles }, approved) {
     grant.readOnly = ['forge/' + readAction]
     grant.actions = writeAction ? [...grant.readOnly, 'forge/' + writeAction] : grant.readOnly
     grant.durableApply = [name]
-    if (name === 'forge/git') grant.secretFiles = { REPOSITORY: path('repo.path') }
+    if (name === reader) {
+      grant.secretFiles = { REPOSITORY: path('repo.path') }
+      if (values.ordered) grant.checkpointSources = [name]
+    }
     if (name === node || name === python) {
       grant.migrate = [history]
       grant.migrationRoutes = approved
@@ -493,15 +510,25 @@ async function change(label) {
   return commit(checkout, 'Engineering change ' + label)
 }
 
+async function approveTicket(current) {
+  await approve('review', 'tracker.queue.open', current)
+  tickets.push({ ...current, number: tickets.length + 1 })
+}
+
 async function open(label) {
   const current = { project, commit: await change(label) }
   revisions.push(current)
   if (label === 'A') await deploy(node)
   else await call('reconcile')
   const before = label === 'B' ? await checkpoint('before') : null
-  await approve('review', 'tracker.queue.open', current)
-  tickets.push({ ...current, number: tickets.length + 1 })
+  await approveTicket(current)
   return before
+}
+
+async function approveNotice(count = 1) {
+  const input = notice(tickets.at(-1))
+  const id = await approve('notify', 'team.channel.post', input, count)
+  messages.push({ text: input.text, reference: 'local-' + id })
 }
 
 async function notifyTeam(checkBlocked = false) {
@@ -517,15 +544,65 @@ async function notifyTeam(checkBlocked = false) {
     assert.equal((await call('apply', { review: reviewed.review }, owner, 400)).error, expected)
   }
   await call('reconcile')
-  const input = notice(tickets.at(-1))
-  const id = await approve('notify', 'team.channel.post', input)
-  messages.push({ text: input.text, reference: 'local-' + id })
+  await approveNotice()
   await call('reconcile')
   await verify(tickets.length)
   assert.deepEqual(await call('dispatch'), [])
   const jobs = await call('deliveries')
   assert.equal(jobs.length, 2 * tickets.length)
   assert.ok(jobs.every((j) => j.status === 'done' && j.approver === 'operator'))
+}
+
+// Only the upstream author writes the checkout. The operator never switches
+// branches or detaches HEAD to make a pending migration or approval succeed.
+async function duringPause() {
+  const prior = revisions.at(-1)
+  const incoming = []
+  for (const label of ['C', 'D']) incoming.push({ project, commit: await change(label) })
+  assert.equal(new Set([...revisions, ...incoming].map((r) => r.commit)).size, 4)
+  const checkHead = async () => {
+    assert.equal(await git(checkout, 'symbolic-ref', 'HEAD'), 'refs/heads/main')
+    assert.equal(await git(checkout, 'rev-parse', 'HEAD'), incoming.at(-1).commit)
+    assert.equal(await git(checkout, 'status', '--porcelain'), '')
+  }
+  await checkHead()
+  return {
+    prior,
+    incoming,
+    async catchUp() {
+      await checkHead()
+      for (const current of incoming) {
+        revisions.push(current)
+        await call('reconcile')
+        await verify(tickets.length)
+        // The prior ticket's notice and the next Git review can coexist.
+        // Approving just the notice cannot let the reader skip that review.
+        await approveNotice(2)
+        const waiting = await call('deliveries')
+        await call('reconcile')
+        assert.deepEqual(await call('deliveries'), waiting)
+        await verify(tickets.length)
+        await approveTicket(current)
+      }
+      await notifyTeam()
+      const jobs = await call('deliveries')
+      assert.equal(jobs.length, 8)
+      assert(jobs.every((job) => job.attempts === 1))
+      await checkHead()
+      return {
+        orderedSource: true,
+        commitsDuringPause: incoming.length,
+        heldDuringRecovery: true,
+        heldForApproval: true,
+        replayedInOrder: incoming.length,
+        checkoutUnchanged: true,
+        duplicatesAfterReconcile: 0,
+        tickets: tickets.length,
+        notices: messages.length,
+        approvals: jobs.length,
+      }
+    },
+  }
 }
 
 // Optional handover after two real tickets. No approvals
@@ -537,12 +614,15 @@ async function handover(paused = false) {
   for (const token of [planner, owner]) {
     const { root } = await call('workspace', {}, token)
     assert.equal(root.nodes[values.teams ? 'tracker-a' : 'tracker'].use, 'forge/tickets@1.1.0')
+    if (values.ordered) assert.equal(root.nodes.repo.use, reader + '@1.0.0')
   }
-  const guide = paused
-    ? 'docs/recovery.md'
-    : values.teams
-      ? 'docs/migrationswege.md'
-      : 'docs/ticket-history.md'
+  const guide = values.ordered
+    ? 'docs/git-cursor.md'
+    : paused
+      ? 'docs/recovery.md'
+      : values.teams
+        ? 'docs/migrationswege.md'
+        : 'docs/ticket-history.md'
   const tracker = values.teams ? 'Billing · tracker-a' : 'Tracker'
   const access = path('demo-access.txt')
   await writeFile(
@@ -560,6 +640,11 @@ async function handover(paused = false) {
       paused
         ? 'Operations → Revisions → Review interrupted deployment → Submit recovery'
         : tracker + ' → Replace component → partner/tickets@1.1.0 → history',
+      ...(values.ordered
+        ? [
+            'Two new commits wait automatically. After recovery choose Reconcile now to read the next one.',
+          ]
+        : []),
       'Follow ' + guide + '. Use disposable data only.',
       '',
     ].join('\n'),
@@ -573,6 +658,8 @@ async function handover(paused = false) {
     ? 'Two tickets. Stock notice awaiting approval.'
     : 'Two tickets, one team notice.'
   console.log(progress + ' Follow ' + guide + '.')
+  if (values.ordered)
+    console.log('Two new Git commits are waiting. Each review holds the reader until you decide.')
   console.log('Press Ctrl+C to stop the Hub and discard the temporary data.')
   await stopRequested
 }
@@ -606,13 +693,17 @@ async function exercise(recover, routes) {
   // Only the queue database changes between these two stopped-Hub backups.
   const before = await open('B')
   const after = await checkpoint('after')
-  const projects = (files) => [...files].filter(([key]) => key.endsWith('/project.sqlite'))
+  const projects = (files) =>
+    [...files].filter(
+      ([key]) => key.endsWith('/project.sqlite') || (values.ordered && key.endsWith('/cursor.sqlite')),
+    )
   assert.equal(projects(before).length, 3)
   const changed = projects(after).filter(
     ([key, digest]) => before.has(key) && before.get(key) !== digest,
   )
   assert.equal(changed.length, 1)
   const [[original, nodeDigest]] = changed
+  assert.ok(original.endsWith('/project.sqlite'))
   await verify(1)
   if (recover)
     return recover({
@@ -620,6 +711,7 @@ async function exercise(recover, routes) {
       nodeDigest,
       root: blueprint(python, true),
       showRecovery: values.studio ? () => handover(true) : undefined,
+      duringPause: values.ordered ? duringPause : undefined,
     })
   if (values.studio) return handover()
   await deploy(python, node, routes[0])

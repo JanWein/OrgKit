@@ -9,6 +9,16 @@ import { conform, conformSnapshot } from './schema.js'
 import { PendingDelivery, routeBindings } from './delivery.js'
 import { migrationRoute } from './migration-routes.js'
 import { workerBinding } from './connections.js'
+import { blockedSources } from './workflows.js'
+import {
+  checkObservation,
+  checkStoredCheckpoint,
+  sourceGrant,
+  holdPendingInputs,
+  checkpointed,
+  reviewCheckpoint,
+  sourcePin,
+} from './checkpoints.js'
 
 // Use the very same aliases and effective read/write classification for a
 // projected Hub plan and for actions on the resulting stored deployment.
@@ -124,6 +134,9 @@ async function preview(catalog, plan, resources) {
   // An operation may replay saved events even after its dependencies change.
   // Bind the journal to the concrete endpoints behind the same workflow rules.
   const routeDigest = plan.workflows?.length ? digest([...routeBindings(plan, catalog)]) : undefined
+  const checkpointPlan = plan.steps.some((step) => step.checkpointSource)
+    ? digest([plan.lock, plan.steps, plan.workflows, plan.moves, plan.outputs])
+    : undefined
   const current = new Map(resources.map((r) => [r.key, r]))
   const changed = new Set()
   const changes = []
@@ -136,6 +149,7 @@ async function preview(catalog, plan, resources) {
     ensure(plan.lock.connections?.[s.id] === s.connection, 'Connection changed for ' + s.id)
     checkComponent(catalog.policy, grant, s.package, s.version, record.sha256)
     const before = matchResource(plan, resources, s)
+    const checkpoint = reviewCheckpoint(catalog, grant, s, before, plan.moves, checkpointPlan)
     if (before) {
       storedDigest(before)
       ensure(
@@ -165,6 +179,8 @@ async function preview(catalog, plan, resources) {
     if (source) {
       // The snapshot may use an adapter that is absent from the new composition.
       const prior = await authorizeResource(catalog, source)
+      checkStoredCheckpoint(source, prior)
+      ensure(!source.checkpoint, 'Cannot transfer a checkpoint source')
       const sourceDigest = checkStoredComponent(catalog.policy, prior, source)
       route = migrationRoute(catalog, source, s, sourceDigest)
       current.delete(source.key)
@@ -195,6 +211,7 @@ async function preview(catalog, plan, resources) {
       ...(catalog.policy.providers[s.provider].connections?.[s.id]?.destination
         ? { destination: grant.destination }
         : {}),
+      ...(checkpoint && { checkpoint }),
       ...(source
         ? {
             from: source.package,
@@ -221,7 +238,8 @@ async function preview(catalog, plan, resources) {
     })
   }
   const removed = [...current.values()].reverse()
-  for (const r of removed)
+  for (const r of removed) {
+    ensure(!r.checkpointPlan, 'Finish the previous plan before removing an unfinished checkpoint source')
     changes.push({
       id: r.id,
       package: r.package,
@@ -229,9 +247,10 @@ async function preview(catalog, plan, resources) {
       operation: 'remove',
       retained: !!catalog.policy.providers[r.provider]?.retainOnPrune?.includes(r.package),
     })
+  }
   const reviewed = [plan, resources, changes]
   if (routeDigest) reviewed.push(routeDigest)
-  return { changes, removed, routeDigest, review: digest(reviewed) }
+  return { changes, removed, routeDigest, checkpointPlan, review: digest(reviewed) }
 }
 
 export function runtime(catalog, directory, subscriptions) {
@@ -270,6 +289,8 @@ export function runtime(catalog, directory, subscriptions) {
     try {
       const grant = await authorizeResource(catalog, r)
       const packageDigest = checkStoredComponent(catalog.policy, grant, r)
+      if (op === 'apply' || op === 'invoke' || op === 'status') checkStoredCheckpoint(r, grant)
+      if (op === 'snapshot') ensure(!checkpointed(grant, r.package), 'Checkpoint sources cannot migrate')
       const payload = {
         apiVersion: 'orgkit/provider-v1',
         op,
@@ -381,21 +402,77 @@ export function runtime(catalog, directory, subscriptions) {
     }
     return removed
   }
+  function ready(r) {
+    r.phase = 'ready'
+    delete r.previousVersion
+    delete r.operationId
+    delete r.workflowDigest
+    delete r.routeDigest
+    delete r.transferDigest
+    delete r.migrationPin
+    delete r.priorOperationId
+    delete r.observation
+    delete r.nextReceipt
+    delete r.checkpointPlan
+  }
+  function report(r, result) {
+    return {
+      id: r.id,
+      status: 'ready',
+      ...(r.remote
+        ? { location: 'remote' }
+        : { directory: resolve(directory, 'resources', storageKey(r)) }),
+      summary: result.summary,
+    }
+  }
+  async function verifyReceipts(resources) {
+    if (resources.some((r) => r.checkpoint || r.checkpointPlan))
+      (await import('./events.js')).checkSourceReceipts(directory, resources)
+  }
   async function allowedActions(r) {
     const grant = await authorizeResource(catalog, r)
     checkStoredComponent(catalog.policy, grant, r)
-    return [...grantedActions(catalog, grant, r, true)]
+    checkStoredCheckpoint(r, grant)
+    const actions = [...grantedActions(catalog, grant, r, true)]
+    if (r.checkpoint)
+      ensure(
+        actions.every((a) => a.effect === 'read'),
+        'Checkpoint source cannot execute writes',
+      )
+    return actions
   }
   return {
     async plan(plan) {
-      const { changes, review, removed } = await preview(catalog, plan, await load())
+      const resources = await load()
+      await verifyReceipts(resources)
+      const { changes, review, removed } = await preview(catalog, plan, resources)
       await checkRemovals(removed, true)
       return { ...plan, changes, review }
     },
-    apply(plan, { prune = false, review, beforeApply } = {}) {
+    apply(plan, { prune = false, review, beforeApply, reconcile = false } = {}) {
       return serialized(async (resources) => {
         ensure(!plan.workflows?.length || subscriptions, 'Deploy workflows through an authorized Hub')
+        await verifyReceipts(resources)
         const proposed = await preview(catalog, plan, resources)
+        const deferred = []
+        const blocked =
+          reconcile && proposed.checkpointPlan
+            ? blockedSources(directory, plan.steps, plan.workflows || [])
+            : new Set()
+        if (reconcile && proposed.checkpointPlan) {
+          holdPendingInputs(blocked, plan.steps, resources)
+          ensure(
+            !proposed.changes.some((c) => c.checkpoint === 'start'),
+            'Missing active source checkpoint. Restore paired stores.',
+          )
+          ensure(
+            !review &&
+              !prune &&
+              !beforeApply &&
+              !proposed.changes.some((c) => ['remove', 'move', 'transfer'].includes(c.operation)),
+            'Reconcile only an active checkpoint plan',
+          )
+        }
         if (proposed.changes.some((c) => ['move', 'transfer'].includes(c.operation)))
           ensure(review, 'Migration requires reviewed approval')
         if (review) ensure(review === proposed.review, 'Deployment changed. Review the plan again.')
@@ -413,6 +490,29 @@ export function runtime(catalog, directory, subscriptions) {
           const existing = matchResource(plan, resources, s)
           const source = transferSource(catalog, resources, s)
           const scoped = transfers.get(s.id)
+          const held = s.checkpointSource && existing?.checkpoint && (!reconcile || blocked.has(s.id))
+          if (held) {
+            // Reviewed changes, recovery and unfinished subscriptions must all
+            // see the last confirmed input. Its event batch is already committed.
+            const { operationId, priorOperationId, previousVersion } = existing.checkpoint
+            const result = await run(existing, 'apply', {
+              previousVersion,
+              operationId,
+              priorOperationId,
+              inputs: s.inputs,
+              dependencies: {},
+            })
+            checkObservation(s.id, existing.checkpoint, result)
+            const item = { ...existing }
+            if (s.aliases) item.aliases = s.aliases
+            else delete item.aliases
+            item.revision = revision(catalog, s)
+            resources[resources.indexOf(existing)] = item
+            outputs.set(s.id, result.outputs)
+            ordered.push(item)
+            reports.push(report(item, result))
+            continue
+          }
           let migration
           if (source) {
             const port = s.transfer,
@@ -463,6 +563,19 @@ export function runtime(catalog, directory, subscriptions) {
             r.workflowDigest = digest(plan.workflows)
             if (proposed.routeDigest) r.routeDigest = proposed.routeDigest
           }
+          if (s.checkpointSource) {
+            const grant = await authorizeResource(catalog, s)
+            r.sourcePin = sourcePin(catalog, grant, s)
+            r.sourceGrant = sourceGrant(grant)
+            r.sourceStream = existing?.sourceStream ?? randomUUID()
+            if (existing?.sourceReceipt) r.sourceReceipt = existing.sourceReceipt
+            r.checkpointPlan = proposed.checkpointPlan
+            r.priorOperationId = existing?.operationId
+              ? existing.priorOperationId
+              : (existing?.checkpoint?.operationId ?? null)
+            if (existing?.observation) r.observation = existing.observation
+            if (existing?.nextReceipt) r.nextReceipt = existing.nextReceipt
+          }
           if (!address && existing?.localInstance) r.localInstance = existing.localInstance
           if (!address && !existing && retired.some((old) => storageKey(old) === key))
             r.localInstance = digest([key, randomUUID()])
@@ -490,6 +603,7 @@ export function runtime(catalog, directory, subscriptions) {
             {
               previousVersion,
               ...(r.operationId ? { operationId: r.operationId } : {}),
+              ...(s.checkpointSource ? { priorOperationId: r.priorOperationId } : {}),
               inputs: s.inputs,
               dependencies: deps,
               ...(migration ? { migration } : {}),
@@ -526,40 +640,47 @@ export function runtime(catalog, directory, subscriptions) {
             const actual = remoteDigest ? copied.snapshotDigest : digest(copied.snapshot)
             ensure(actual === digest(migration.snapshot), 'Migration verification failed')
           }
-          if (result.events !== undefined || r.operationId)
-            (await import('./events.js')).emit(
-              directory,
-              catalog,
-              r,
-              result.events === undefined ? [] : result.events,
-              plan.workflows,
-              r.operationId,
-            )
-          if (source) {
-            await retain(source)
-            resources.splice(resources.indexOf(source), 1)
+          if (s.checkpointSource) {
+            // Hold the ID across failures in *later* components. Its event
+            // becomes actionable only when all consumers observed this value.
+            r.observation = checkObservation(s.id, r, result)
+            const events = result.events === undefined ? [] : result.events
+            const { validateBatch, eventFingerprint } = await import('./events.js')
+            validateBatch(catalog, r, events)
+            r.nextReceipt = eventFingerprint(r, events, plan.workflows)
+            await save(resources)
+            deferred.push({ r, events })
+          } else {
+            if (result.events !== undefined || r.operationId)
+              (await import('./events.js')).emit(
+                directory,
+                catalog,
+                r,
+                result.events === undefined ? [] : result.events,
+                plan.workflows,
+                r.operationId,
+              )
+            if (source) {
+              await retain(source)
+              resources.splice(resources.indexOf(source), 1)
+            }
+            ready(r)
+            await save(resources)
           }
-          r.phase = 'ready'
-          delete r.previousVersion
-          delete r.operationId
-          delete r.workflowDigest
-          delete r.routeDigest
-          delete r.transferDigest
-          delete r.migrationPin
-          await save(resources)
           ordered.push(r)
           outputs.set(s.id, values)
-          reports.push({
-            id: s.id,
-            status: r.phase,
-            ...(r.remote
-              ? { location: 'remote' }
-              : { directory: resolve(directory, 'resources', storageKey(r)) }),
-            summary: result.summary,
-          })
+          reports.push(report(r, result))
         }
         await remove(resources, proposed.removed, true)
-        if (ordered.some((r, i) => r !== resources[i])) await save(ordered)
+        for (const { r, events } of deferred) {
+          const { previousVersion, operationId, priorOperationId, observation } = r
+          ;(await import('./events.js')).emit(directory, catalog, r, events, plan.workflows, operationId)
+          r.sourceReceipt = r.nextReceipt
+          r.checkpoint = { previousVersion, operationId, priorOperationId, observation }
+          ready(r)
+        }
+        // One atomic file replacement confirms all outstanding source IDs.
+        if (proposed.checkpointPlan || ordered.some((r, i) => r !== resources[i])) await save(ordered)
         return {
           resources: reports,
           changes: proposed.changes,
@@ -618,6 +739,7 @@ export function runtime(catalog, directory, subscriptions) {
         )
         const r = matches[0]
         ensure(matches.length === 1 && r.phase === 'ready', 'Expected one ready resource at ' + id)
+        if (r.checkpoint) await verifyReceipts([r])
         const spec = (await allowedActions(r)).find(
           (op) => op.id === id && op.action === action && op.port === port,
         )
@@ -633,6 +755,11 @@ export function runtime(catalog, directory, subscriptions) {
         if (result instanceof PendingDelivery) return result
         ensure(Object.hasOwn(result, 'output'), 'Missing action output')
         conform(spec.output, result.output, 'Action output')
+        if (r.checkpoint)
+          ensure(
+            result.events === undefined || (Array.isArray(result.events) && !result.events.length),
+            'Checkpoint reads cannot emit events',
+          )
         if (result.events !== undefined)
           (await import('./events.js')).emit(
             directory,

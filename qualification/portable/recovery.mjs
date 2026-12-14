@@ -76,6 +76,7 @@ const preflights = [],
   readbacks = []
 let denied = false,
   interrupted = false
+let failBeforeTracker, failedApply, retriedApply
 const relay = createServer(async (req, res) => {
   const reply = (status, data) =>
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
@@ -126,6 +127,18 @@ const relay = createServer(async (req, res) => {
       assert.equal(request.op, 'snapshot')
       interrupted = true
       return reply(503, { error: 'Worker stopped after import' })
+    }
+    if (failBeforeTracker && request.op === 'apply') {
+      assert(!request.migration && request.operationId)
+      assert.deepEqual(request.dependencies, { head: failBeforeTracker })
+      const attempt = { instance, operation: request.operationId, input: request.dependencies }
+      if (!failedApply) {
+        failedApply = attempt
+        return reply(503, { error: 'Interrupted before tracker apply' })
+      }
+      assert.deepEqual(attempt, failedApply)
+      retriedApply = true
+      failBeforeTracker = undefined
     }
     const response = await fetch(endpoint(port), {
       method: 'POST',
@@ -231,7 +244,25 @@ async function backup(label, prefix, original, nodeDigest) {
   return { sha256, database, digest }
 }
 
-async function recover({ root, original, nodeDigest, showRecovery }) {
+async function orderedRecovery(changes) {
+  // The reader commits the next revision locally, but the tracker never gets
+  // its first request. No review may appear until its input has been observed.
+  const jobs = await call('deliveries')
+  const events = await call('events')
+  failBeforeTracker = changes.incoming[0]
+  const failure = await call('reconcile', {}, owner, 400)
+  assert.match(failure.error, /tracker apply: Service HTTP 503: Interrupted before tracker apply/)
+  assert.ok(failedApply)
+  assert.deepEqual(await call('deliveries'), jobs)
+  assert.deepEqual(await call('events'), events)
+  await stop()
+  await start('restored.json', credentials)
+  const report = await changes.catchUp()
+  assert.equal(retriedApply, true)
+  return { ...report, retriedAfterRestart: true }
+}
+
+async function recover({ root, original, nodeDigest, showRecovery, duringPause }) {
   await stop()
   try {
     await configure()
@@ -281,7 +312,10 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
     const state = await call('history', {}, planner)
     assert.deepEqual(state, paused)
     assert.match((await call('apply', old, owner, 400)).error, /Unknown, expired or consumed review/)
-    // Leave the restored project paused. Only the two Studio users can resume.
+    const changes = await duringPause?.()
+    if (changes) assert.deepEqual(await call('history'), paused)
+    // Both upstream commits are now present in the ordered exercise. Leave
+    // the Hub paused for the two Studio users without any further fault.
     if (showRecovery) return await showRecovery()
     const intent = await call('plan', { recovery: state.recovery.id, propose: true }, planner)
     assert.deepEqual(intent.recovery, state.recovery)
@@ -295,6 +329,7 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
     assert.equal(imports.length, 1)
     const result = await call('apply', approval)
     assert.equal(result.revision, 2)
+    if (changes) assert.deepEqual(result.outputs.head, changes.prior)
     assert.deepEqual(result.outputs.queue, { opened: 2 })
     assert.deepEqual(result.outputs.channel, { tickets: 2, messages: 1 })
     assert.doesNotMatch(JSON.stringify(result), /"(?:observed|delivery|emitted|snapshot)":/)
@@ -310,9 +345,14 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
     )
     await verify(1)
     assert.equal((await call('deliveries')).length, 3)
-    await notifyTeam()
-    await open('C')
-    await notifyTeam()
+    let report
+    if (changes) report = await orderedRecovery(changes)
+    else {
+      await notifyTeam()
+      await open('C')
+      await notifyTeam()
+      report = { tickets: 3, notices: 3, approvals: 6 }
+    }
     assert.equal((await call('status')).filter((r) => r.healthy).length, 3)
     assert.equal(imports.length, 2)
     const last = await backup('finished', true, original, nodeDigest)
@@ -329,9 +369,7 @@ async function recover({ root, original, nodeDigest, showRecovery }) {
       verifiedReadback: true,
       digestOnlyReadback: true,
       retainedSource: true,
-      tickets: 3,
-      notices: 3,
-      approvals: 6,
+      ...report,
     }
   } finally {
     await stop()

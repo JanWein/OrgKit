@@ -420,6 +420,7 @@ jobs:
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/portable/history.mjs" "$RUNTIME" --teams
           node "$RUNTIME/qualification/portable/recovery.mjs" "$RUNTIME"
+          node "$RUNTIME/qualification/portable/recovery.mjs" "$RUNTIME" --ordered
           node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --operate
           node "$RUNTIME/qualification/portable/design.mjs" "$RUNTIME" --separate
           node "$RUNTIME/examples/project-transfer/try.mjs" --check
@@ -486,6 +487,8 @@ jobs:
           node "$runtime/qualification/portable/history.mjs" "$runtime" --teams
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/recovery.mjs" "$runtime"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$runtime/qualification/portable/recovery.mjs" "$runtime" --ordered
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/qualification/portable/design.mjs" "$runtime" --operate
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

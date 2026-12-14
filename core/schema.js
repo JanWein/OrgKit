@@ -55,8 +55,18 @@ export function validatePolicy(value) {
     ensure(assignments <= 256, 'Too many approved behavior suites')
   }
   for (const grant of Object.values(parsed.providers)) {
-    if (!grant.connections && !grant.migrationRoutes?.length) continue
+    if (!grant.connections && !grant.migrationRoutes?.length && !grant.checkpointSources?.length)
+      continue
     const packages = new Set(grant.packages)
+    if (grant.checkpointSources?.length) {
+      ensure(grant.runner !== 'remote' || grant.workerPin, 'Remote checkpoint source requires workerPin')
+      const durable = new Set(grant.durableApply)
+      for (const name of grant.checkpointSources)
+        ensure(
+          packages.has(name) && durable.has(name),
+          'Checkpoint source must be in both packages and durableApply',
+        )
+    }
     if (grant.migrationRoutes?.length) validateMigrationRoutes(grant, packages)
     for (const connection of Object.values(grant.connections || {})) {
       ensure(packages.has(connection.package), 'Connection package outside provider grant')

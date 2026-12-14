@@ -47,8 +47,8 @@ import {
 } from './team'
 import { Canvas, Button, Tile } from './canvas'
 import { Inspector, Library, OutputMetrics } from './panels'
-import { TransferEditor, TransferReview } from './transfer'
-import { transferBlocked } from './migration'
+import { ResourceChanges, TransferEditor } from './transfer'
+import { reviewBlocked } from './migration'
 import { OfflineRecovery, RecoveryReview } from './recovery'
 import { api, lookup, optionsFor, layout, remove, download } from './model'
 
@@ -1091,24 +1091,7 @@ function App({ data }) {
                 <RecoveryReview plan={plan} />
                 <DeliveryImpact plan={plan} refresh={recheckPlan} busy={busy} />
                 <ActivationReview review={plan.activationReview} />
-                {plan.changes.map((c, i) =>
-                  c.operation === 'transfer' ? (
-                    <TransferReview key={i} change={c} />
-                  ) : (
-                    <div className="row" key={i}>
-                      <span>
-                        <b>{c.id}</b>
-                        <small>
-                          {c.package} · v{c.version}
-                          {c.from && ' · from ' + c.from}
-                          {c.retained && ' · previous data retained'}
-                        </small>
-                        {c.destination && <small>Destination · {c.destination}</small>}
-                      </span>
-                      <em className={c.operation}>{c.operation}</em>
-                    </div>
-                  ),
-                )}
+                <ResourceChanges changes={plan.changes} />
                 <details>
                   <summary>Inputs and resolved versions</summary>
                   <pre>{JSON.stringify(plan, null, 2)}</pre>
@@ -1132,7 +1115,7 @@ function App({ data }) {
               disabled={
                 !plan ||
                 busy ||
-                transferBlocked(plan) ||
+                reviewBlocked(plan) ||
                 (!propose && (deliveryBlocked(plan) || (hasRemoval && !can('prune'))))
               }
               onClick={deploy}

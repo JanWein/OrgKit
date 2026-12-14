@@ -184,6 +184,40 @@ function signature(db, rule) {
   return route && epochSignature(rule, route)
 }
 
+// Reconcile only after the Hub has verified the active route bindings. A job
+// for an exported port holds the physical source, never its sibling readers.
+export function blockedSources(dir, steps, rules) {
+  const blocked = new Set()
+  if (!rules.length) return blocked
+  const sources = new Map()
+  for (const step of steps) {
+    if (step.checkpointSource !== true) continue
+    for (const port of Object.keys(step.provides)) sources.set(step.id + '.' + port, step.id)
+    for (const alias of step.aliases || []) sources.set(alias.id + '.' + alias.port, step.id)
+  }
+  if (!sources.size) return blocked
+  const source = (rule) => sources.get(rule.on.slice(0, rule.on.lastIndexOf('.')))
+  const relevant = rules.filter(source)
+  if (!relevant.length) return blocked
+  const db = new DatabaseSync(resolve(dir, 'events.sqlite'), { readOnly: true })
+  try {
+    db.exec('PRAGMA busy_timeout=5000; BEGIN')
+    const active = storedRoutes(db)
+    // Probe the partial index across the whole queue without reading payloads.
+    const unfinished = db.prepare(
+      "SELECT 1 FROM jobs WHERE signature=? AND status NOT IN ('done','rejected') LIMIT 1",
+    )
+    for (const rule of relevant) {
+      const route = active.get(rule.name)
+      ensure(route, 'Workflow route is not active')
+      if (unfinished.get(epochSignature(rule, route))) blocked.add(source(rule))
+    }
+    return blocked
+  } finally {
+    db.close()
+  }
+}
+
 // Called inside the same transaction that stores the CloudEvent.
 export function enqueue(db, event, rules, subjects = new Set([event.subject])) {
   if (!rules.length) return
