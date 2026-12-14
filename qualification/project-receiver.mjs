@@ -18,14 +18,16 @@ const routes = {
   'imported/desk.queue.created->imported/desk.channel.post': 'review',
 }
 const providers = {
-  'forge/git': ['imported/repo', 'head', 'revision', 'current'],
-  'issues/tickets': ['imported/desk/tracker', 'queue', 'queue', 'recent', 'open'],
-  'chat/channel-log': ['imported/desk/team', 'channel', 'channel', 'recent', 'post'],
+  'forge/git': [['imported/repo'], 'head', 'revision', 'current'],
+  'issues/tickets': [['imported/desk/tracker'], 'queue', 'queue', 'recent', 'open'],
+  'chat/channel-log': [['imported/desk/team'], 'channel', 'channel', 'recent', 'post'],
 }
-const ids = Object.values(providers)
-  .map(([id]) => id)
-  .sort()
-const names = Object.keys(providers).sort()
+const actions = [
+  'imported/desk.queue.recent',
+  'imported/desk.queue.open',
+  'imported/desk.channel.recent',
+  'imported/desk.channel.post',
+]
 
 async function bytes(file) {
   const info = await lstat(file)
@@ -50,7 +52,12 @@ function command(cli, options, args, refusal) {
   assert.match(result.stderr, refusal)
 }
 
-async function install({ runtime, recipient, checkoutFile, checks }, run) {
+async function install({ runtime, recipient, checkoutFile, checks }, run, profile) {
+  const { providers, routes, python, adapters } = profile
+  const ids = Object.values(providers)
+    .flatMap(([members]) => members)
+    .sort()
+  const names = Object.keys(providers).sort()
   const catalog = join(recipient, 'catalog')
   const policy = join(catalog, 'policy.json')
   const root = join(catalog, 'draft.json')
@@ -66,7 +73,7 @@ async function install({ runtime, recipient, checkoutFile, checks }, run) {
   const preview = run(args)
   assert.equal(preview.withoutEvidence, false)
   assert.equal(preview.executed, false)
-  assert.equal(preview.checks.length, 3)
+  assert.equal(preview.checks.length, names.length)
   assert.deepEqual(preview.resources.map((r) => r.id).sort(), ids)
   assert.deepEqual(preview.providers.map((p) => p.provider).sort(), names)
   const reference = await bytes(join(runtime, 'examples/projects/provider.mjs'))
@@ -77,24 +84,43 @@ async function install({ runtime, recipient, checkoutFile, checks }, run) {
     'issues/tickets': code.replace("'forge/tickets'", "'issues/tickets'"),
     'chat/channel-log': code.replace("'forge/channel-log'", "'chat/channel-log'"),
   }
+  let checkedAdapterFiles = 0
   for (const p of preview.providers) {
     const name = p.provider
-    const [id, port, contract] = providers[name]
-    const resource = preview.resources.find((r) => r.id === id)
-    assert.equal(resource.provider, name)
-    assert.equal(resource.component.split('@')[0], name)
-    assert.deepEqual(Object.keys(resource.provides), [port])
-    assert.equal(resource.provides[port].split('@')[0], 'forge/' + contract)
+    const [members, port, contract] = providers[name]
     const check = preview.checks.find((c) => c.provider === name)
-    assert.equal(check.component, resource.component)
+    for (const id of members) {
+      const resource = preview.resources.find((r) => r.id === id)
+      assert.equal(resource.provider, name)
+      assert.equal(resource.component.split('@')[0], name)
+      assert.deepEqual(Object.keys(resource.provides), [port])
+      assert.equal(resource.provides[port].split('@')[0], 'forge/' + contract)
+      assert.equal(check.component, resource.component)
+      assert.equal(check.contract, resource.provides[port])
+    }
     assert.equal(check.port, port)
-    assert.equal(check.contract, resource.provides[port])
     assert.equal(check.adapter, p.adapter)
     assert(check.cases > 0)
-    assert.equal(p.runner, 'node')
-    assert.equal(p.entry, 'adapter.mjs')
-    assert.deepEqual(p.files, [[p.entry, hash(programs[name])]])
-    assert((await bytes(join(p.directory, p.entry))).equals(Buffer.from(programs[name])))
+    if (adapters) {
+      assert.equal(check.component, name + '@1.0.0')
+      assert.equal(check.contract, 'forge/' + contract + '@1.0.0')
+      assert.equal(p.adapter, adapters[name])
+    }
+    if (name === 'partner/tickets') {
+      assert.equal(p.runner, 'python')
+      assert.equal(p.entry, python.entry)
+      assert.equal(p.files.length, Object.keys(python.files).length)
+      for (const [file, digest] of p.files) {
+        assert.equal(digest, python.files[file])
+        assert.equal(hash(await bytes(join(p.directory, file))), digest)
+      }
+    } else {
+      assert.equal(p.runner, 'node')
+      assert.equal(p.entry, 'adapter.mjs')
+      assert.deepEqual(p.files, [[p.entry, hash(programs[name])]])
+      assert((await bytes(join(p.directory, p.entry))).equals(Buffer.from(programs[name])))
+    }
+    checkedAdapterFiles += p.files.length
   }
 
   const { output, ...approved } = run([...args, '--review', preview.review])
@@ -108,7 +134,10 @@ async function install({ runtime, recipient, checkoutFile, checks }, run) {
   for (const [name, grant] of Object.entries(candidate.providers)) {
     const [, , contract, read, write] = providers[name]
     const rule = (action) => 'forge/' + contract + '#' + action
-    assert.equal(grant.sha256, hash(programs[name]))
+    assert.equal(
+      grant.sha256,
+      name === 'partner/tickets' ? python.files[python.entry] : hash(programs[name]),
+    )
     assert.deepEqual(grant.packages, [name])
     assert.deepEqual(grant.actions, [])
     grant.readOnly = [rule(read)]
@@ -133,16 +162,19 @@ async function install({ runtime, recipient, checkoutFile, checks }, run) {
   assert.equal(rights.executed, false)
   assert.equal(rights.installation, preview.review)
   for (const p of rights.providers) {
-    const [id, , , , write] = providers[p.provider]
-    assert.deepEqual(p.resources, [
-      {
-        id,
+    const [members, , , , write] = providers[p.provider]
+    assert.deepEqual(p.resources.map((item) => item.id).sort(), [...members].sort())
+    for (const resource of p.resources)
+      assert.deepEqual(resource, {
+        id: resource.id,
         package: p.provider,
         perResource: false,
         credentials: write ? [] : [{ alias: 'REPOSITORY', kind: 'file' }],
-      },
-    ])
-    assert.deepEqual(p.enabled.map((a) => a.effect).sort(), write ? ['read', 'write'] : ['read'])
+      })
+    assert.deepEqual(
+      p.enabled.map((a) => a.effect).sort(),
+      members.flatMap(() => (write ? ['read', 'write'] : ['read'])).sort(),
+    )
   }
   const { activation, ...confirmed } = run([...activationArgs, '--approve', rights.review])
   assert.deepEqual(confirmed, rights)
@@ -151,10 +183,17 @@ async function install({ runtime, recipient, checkoutFile, checks }, run) {
   assert.deepEqual(plan.steps.map((s) => s.id).sort(), ids)
   assert.deepEqual(plan.workflows.map((w) => w.on + '->' + w.invoke).sort(), Object.keys(routes).sort())
   assert(plan.workflows.every((w) => w.approval === true && w.attempts === 1 && !w.when && !w.map))
-  return { root: JSON.parse(await bytes(root)), activation }
+  return {
+    root: JSON.parse(await bytes(root)),
+    activation,
+    plan,
+    ids,
+    checkedAdapterFiles,
+    proofs: preview.checks,
+  }
 }
 
-function hubConfig(activation) {
+function hubConfig(activation, { routes, actions }) {
   const role = (tokenEnv, permissions, actions = []) => ({
     tokenEnv,
     projects: { demo: { permissions, actions } },
@@ -177,16 +216,7 @@ function hubConfig(activation) {
     },
     identities: {
       planner: role('PLANNER', ['catalog', 'plan']),
-      operator: role(
-        'OPERATOR',
-        ['catalog', 'plan', 'deploy', 'reconcile', 'deliveries'],
-        [
-          'imported/desk.queue.recent',
-          'imported/desk.queue.open',
-          'imported/desk.channel.recent',
-          'imported/desk.channel.post',
-        ],
-      ),
+      operator: role('OPERATOR', ['catalog', 'plan', 'deploy', 'reconcile', 'deliveries'], actions),
     },
   }
 }
@@ -225,8 +255,8 @@ async function withHub(cli, options, use) {
       assert.equal(res.statusCode, status)
       return JSON.parse(Buffer.concat(chunks))
     }
-    const recent = async (port) =>
-      (await call('invoke', { id: 'imported/desk', port, action: 'recent', input: {} })).output
+    const recent = async (port, id = 'imported/desk') =>
+      (await call('invoke', { id, port, action: 'recent', input: {} })).output
     async function waiting(name, target, input) {
       const jobs = (await call('deliveries')).filter((j) => j.status === 'waiting')
       assert.equal(jobs.length, 1)
@@ -254,47 +284,64 @@ async function withHub(cli, options, use) {
   }
 }
 
+// Both controlled trials use the same staged-file checks, separate local
+// identities and review steps. Preparing the receiver never starts the Hub.
+export async function prepareReceiver(options, profile) {
+  const { runtime, recipient, checks, checkoutFile, commit } = options
+  assert([runtime, recipient, checks, checkoutFile].every(local))
+  assert.match(commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
+  const checkout = (await bytes(checkoutFile)).toString().trimEnd()
+  assert(local(checkout) && (await lstat(checkout)).isDirectory())
+  const cli = join(runtime, 'bin/orgkit.js')
+  const processOptions = {
+    cwd: recipient,
+    windowsHide: true,
+    env: {
+      PATH: process.env.PATH,
+      SystemRoot: process.env.SystemRoot,
+      HOME: recipient,
+      TEMP: recipient,
+      TMP: recipient,
+      TMPDIR: recipient,
+    },
+  }
+  const run = (args, refusal) => command(cli, processOptions, args, refusal)
+  const { root, activation, plan, ids, checkedAdapterFiles, proofs } = await install(
+    options,
+    run,
+    profile,
+  )
+  await save(join(recipient, 'hub.json'), hubConfig(activation, profile))
+  const launch = (use) => withHub(cli, processOptions, use)
+  async function deploy(call, planner) {
+    const proposal = await call('plan', { root, propose: true }, planner)
+    assert.equal(proposal.dualControl, true)
+    const proposals = await call('proposals')
+    assert.equal(proposals.length, 1)
+    assert.equal(proposals[0].review, proposal.review)
+    assert.deepEqual(proposals[0].changes.map((c) => c.id).sort(), ids)
+    assert(proposals[0].changes.every((c) => c.operation === 'create'))
+    return call('apply', { review: proposal.review })
+  }
+  return { launch, deploy, plan, checkedAdapterFiles, proofs }
+}
+
 export async function operateProject(options) {
-  let phase = 'local inputs'
+  let phase = 'verified installation and activation'
   try {
-    const { runtime, recipient, checks, checkoutFile, commit } = options
-    assert([runtime, recipient, checks, checkoutFile].every(local))
-    assert.match(commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
-    const checkout = (await bytes(checkoutFile)).toString().trimEnd()
-    assert(local(checkout) && (await lstat(checkout)).isDirectory())
-    const cli = join(runtime, 'bin/orgkit.js')
-    const processOptions = {
-      cwd: recipient,
-      windowsHide: true,
-      env: {
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        HOME: recipient,
-        TEMP: recipient,
-        TMP: recipient,
-        TMPDIR: recipient,
-      },
-    }
-    phase = 'verified installation and activation'
-    const { root, activation } = await install(options, (args, refusal) =>
-      command(cli, processOptions, args, refusal),
-    )
-    await save(join(recipient, 'hub.json'), hubConfig(activation))
-    const launch = (use) => withHub(cli, processOptions, use)
+    const { commit } = options
+    const { launch, deploy, checkedAdapterFiles } = await prepareReceiver(options, {
+      providers,
+      routes,
+      actions,
+    })
     const head = { project: 'project-demo', commit }
     const ticket = { ...head, number: 1 }
     const text = head.project + ' · Review ticket #1 opened for commit ' + commit + '.'
     const message = { ...ticket, text }
     phase = 'proposal and ticket approval'
     const { review, pending } = await launch(async ({ call, planner, recent, waiting, approve }) => {
-      const plan = await call('plan', { root, propose: true }, planner)
-      assert.equal(plan.dualControl, true)
-      const proposals = await call('proposals')
-      assert.equal(proposals.length, 1)
-      assert.equal(proposals[0].review, plan.review)
-      assert.deepEqual(proposals[0].changes.map((c) => c.id).sort(), ids)
-      assert(proposals[0].changes.every((c) => c.operation === 'create'))
-      const deployed = await call('apply', { review: plan.review })
+      const deployed = await deploy(call, planner)
       assert.deepEqual(deployed.outputs.head, head)
       assert.deepEqual(await recent('queue'), [])
       const review = await waiting('review', 'queue.open', head)
@@ -321,7 +368,7 @@ export async function operateProject(options) {
     })
     return {
       checks: 3,
-      checkedAdapterFiles: 3,
+      checkedAdapterFiles,
       activationChecked: true,
       plannerDenied: true,
       restarted: true,

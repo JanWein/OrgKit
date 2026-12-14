@@ -1,0 +1,91 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "peer/queue",
+  "version": "1.0.0",
+  "title": "Partner ticket queue checks",
+  "description": "Check an empty ticket queue and its recent ticket list for Billing and Stock using a synthetic Git checkout.",
+  "icon": "layers",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    },
+    "tracker": {
+      "use": "partner/tickets@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    }
+  },
+  "provides": {
+    "inbox": "forge/queue@1.0.0"
+  },
+  "exports": {
+    "inbox": "tracker.queue"
+  },
+  "metadata": {
+    "orgkit.suites": {
+      "apiVersion": "orgkit/suites-v1",
+      "ports": {
+        "inbox": {
+          "apiVersion": "orgkit/behavior-v1",
+          "cases": [
+            {
+              "id": "alpha",
+              "inputs": {
+                "project": "Billing"
+              },
+              "expected": {
+                "opened": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            },
+            {
+              "id": "beta",
+              "inputs": {
+                "project": "Stock"
+              },
+              "expected": {
+                "opened": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -32,8 +32,8 @@ const distinctReleases = (refs, limit) =>
   new Set(refs).size === refs.length &&
   refs.every((ref) => exactRelease.test(ref))
 const intakeUsage =
-  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--suites REF[,REF...]] [--review <sha256>]\n' +
-  '  orgkit intake <package@exact-version>... <new-directory> --catalog-only --indexes <indexes.json> (--anchors <file> | --policy <file>) [--suites REF[,REF...]] [--review <sha256>]'
+  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--suites REF[,REF...] [--by-output]] [--review <sha256>]\n' +
+  '  orgkit intake <package@exact-version>... <new-directory> --catalog-only --indexes <indexes.json> (--anchors <file> | --policy <file>) [--suites REF[,REF...] [--by-output]] [--review <sha256>]'
 const designUsage =
   'design <blueprint> [--policy <file>] [--save <new-file>]\n' +
   '  orgkit design <blueprint> --part --policy <file> [--save <new-file>]'
@@ -236,6 +236,7 @@ async function main() {
       yes: { type: 'boolean' },
       pin: { type: 'boolean' },
       'catalog-only': { type: 'boolean' },
+      'by-output': { type: 'boolean' },
       part: { type: 'boolean' },
       'require-complete': { type: 'boolean' },
       template: { type: 'boolean' },
@@ -270,6 +271,7 @@ async function main() {
       console.log(
         'Use --catalog-only for 1 to 32 distinct exact Capability, Component or Blueprint releases.\n' +
           'In either mode, --suites selects 1 to 8 distinct Blueprint releases by exact version, separated by commas without spaces.\n' +
+          'Use --by-output with --suites to bind the same test cases to individual component outputs for a contract.\n' +
           'Review the preview, then repeat with --review and its digest. Catalog-only mode omits adapters and draft generation.',
       )
     if (cmd === 'design')
@@ -306,6 +308,7 @@ async function main() {
     return
   }
   ensure(v.part === undefined || cmd === 'design', 'Use --part only with design')
+  ensure(v['by-output'] === undefined || cmd === 'intake', 'Use --by-output only with intake --suites')
   ensure(v.suites === undefined || cmd === 'intake', 'Use --suites only with intake')
   if (cmd === 'find-harnesses') {
     const { validOffset } = await import('../core/harness-candidates.js')
@@ -454,6 +457,7 @@ async function main() {
   )
   if (cmd === 'intake') {
     const catalogOnly = v['catalog-only'] === true
+    const byOutput = v['by-output'] === true
     const roots = positionals.slice(1, -1)
     const suites = v.suites?.split(',')
     const destination = positionals.at(-1)
@@ -463,13 +467,14 @@ async function main() {
     ensure(
       uniqueOptions &&
         distinctReleases(roots, catalogOnly ? 32 : 1) &&
-        (suites === undefined || distinctReleases(suites, 8)) &&
+        (suites === undefined ? !byOutput : distinctReleases(suites, 8)) &&
         (v.as === undefined || exactRelease.test(v.as)) &&
         file(destination) &&
         v.indexes &&
         (v.anchors === undefined) !== (v.policy === undefined) &&
         Object.entries(v).every(
-          ([key, value]) => key === 'catalog-only' || (allowed.includes(key) && file(value)),
+          ([key, value]) =>
+            key === 'catalog-only' || key === 'by-output' || (allowed.includes(key) && file(value)),
         ) &&
         (v.review === undefined || /^[a-f0-9]{64}$/.test(v.review)),
       'Use ' + intakeUsage,
@@ -478,6 +483,7 @@ async function main() {
     return intake({
       ...(catalogOnly ? { roots, catalogOnly } : { root: a, releases: v.releases, as: v.as }),
       ...(suites && { suites }),
+      ...(byOutput && { byOutput }),
       destination,
       indexes: v.indexes,
       anchors: v.anchors,

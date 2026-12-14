@@ -409,6 +409,7 @@ jobs:
           (cd "$RUNTIME" && node qualification/staged-audit.mjs --adopt)
           (cd "$RUNTIME" && node qualification/authoring.mjs)
           (cd "$RUNTIME" && node qualification/authoring.mjs --operate)
+          (cd "$RUNTIME" && node qualification/authoring.mjs --compare)
           node "$RUNTIME/qualification/intake.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/plan-checks.mjs" "$RUNTIME"
           node "$RUNTIME/qualification/install-blueprint.mjs" "$RUNTIME"
@@ -433,7 +434,7 @@ jobs:
     name: Run the Linux-built ZIP on Windows
     needs: portable
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -461,6 +462,8 @@ jobs:
           node qualification/authoring.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node qualification/authoring.mjs --operate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node qualification/authoring.mjs --compare
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location -LiteralPath $base.FullName
           node "$runtime/qualification/portable/verify.mjs" "$runtime"

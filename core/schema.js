@@ -32,6 +32,11 @@ function canonicalDestination(value) {
 
 export function validatePolicy(value) {
   const parsed = validate(policy, inspect(value), 'Operator policy')
+  let assignments = 0
+  for (const source of Object.values(parsed.behaviorSuites || {})) {
+    assignments += source.outputs ? Object.keys(source.outputs).length : 1
+    ensure(assignments <= 256, 'Too many approved behavior suites')
+  }
   for (const grant of Object.values(parsed.providers)) {
     if (!grant.connections) continue
     const packages = new Set(grant.packages)

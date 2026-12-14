@@ -276,7 +276,13 @@ The trial in iteration 40 could finish a design without supplying any data for t
 
 The [controlled exchange](signed-suites.md) separates test execution, endorsement and receipt. It exercises read operations and initial events. A separate activation checks the two writes and restart behavior. All roles use the same local operator and the native implementations share source. An approved read example says nothing about write safety or different implementations. The current one-assignment-per-contract rule needs evaluation with multiple implementations deployed together.
 
-## Next evidence after 1.26 and Portfolio Audit 1.2
+## Iteration 42 · Compare two ticket implementations
+
+The same queue contract can now be checked against both an existing Node.js component and a separately packaged Python component. Each test publisher signs its own wiring. The [operator](shared-tests.md) chooses the assignments explicitly. Alias resolution, matching vectors and matching fixture digests prevent results from being credited to the other release or compared on different inputs. Studio and MCP project the exact component output. The default single-assignment path is preserved.
+
+The two-team trial covers initial reads, a Git event and separate approvals for ticket and message delivery. Both test queues start empty. The trial supplies its own keys and runs trusted native code under one administrator. It leaves concurrent writes, data migration, production isolation and independent adoption unproven.
+
+## Next evidence after 1.27 and Portfolio Audit 1.2
 
 Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Bind the read-only observer's identity across a token change and repeat the handoff with independent operators.
 

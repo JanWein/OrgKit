@@ -38,6 +38,60 @@ async function check(client, root, expected, includeChecks = false, harnessOffse
   assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
 }
 
+async function checkTargetProjection(client, root, reply, shared, raw, denied) {
+  const saved = reply.checklist.outputs
+  const [first, second] = saved
+  const [a, b] = shared.checklist.outputs
+  const args = { root, includeChecks: true }
+  const target = (row, port = row.suiteSource.port) => ({
+    ...row,
+    suiteSource: { ...row.suiteSource, port, target: row.component + '#' + row.port },
+  })
+  const left = target(first)
+  const right = target(second, 'backup')
+  const report = (...outputs) => ({ ...shared, checklist: { ...shared.checklist, outputs } })
+  reply.checklist.outputs = [left, right]
+  const pending = report(target(a), target(b, 'backup'))
+  await check(client, root, pending, true)
+  const tests = [raw.tests[0], { ...raw.tests[0], component: b.component, export: 'backup' }]
+  reply.harnesses.candidates = [{ ...raw, tests }]
+  const find = { ...args, harnessOffset: reply.harnesses.offset }
+  const page = await call(client, find)
+  assert.deepEqual(page.structuredContent.checklist, pending.checklist)
+  assert.deepEqual(
+    page.structuredContent.harnesses.candidates[0].tests.map((test) => test.export),
+    ['inbox', 'backup'],
+  )
+  assert.doesNotMatch(JSON.stringify(page), /[a-f0-9]{64}/)
+  reply.harnesses.candidates[0].tests = tests.map((test, i) => ({
+    ...test,
+    export: tests[1 - i].export,
+  }))
+  await denied(find, true)
+  // An unselected implementation stays missing or invalid, even if its sibling is pending.
+  for (const status of ['missing-suite', 'invalid-suite']) {
+    const gap = { ...b, status, caseCount: 0, readActions: [] }
+    delete gap.suiteSource
+    reply.checklist.outputs = [left, { ...gap, suite: null, fixtures: [] }]
+    await check(client, root, report(target(a), gap), true)
+  }
+  for (const invalid of [
+    second,
+    { ...right, suiteSource: undefined },
+    { ...right, suite: raw.sha256 },
+    target(second),
+    ...[left.suiteSource.target, b.component + '#backup', 'notice/worker@^1.0.0#queue', null].map(
+      (target) => ({ ...right, suiteSource: { ...right.suiteSource, target } }),
+    ),
+  ]) {
+    reply.checklist.outputs = [left, invalid]
+    await denied(args, true)
+  }
+  reply.checklist.outputs = [first, right]
+  await denied(args, true)
+  reply.checklist.outputs = saved
+}
+
 // Restrict both MCP representations, even when the Hub includes private data
 // alongside valid signatures. A suite's export can differ from the physical port.
 async function checkSuiteProjection(client, root, reply, checked, harnesses, denied) {
@@ -100,21 +154,18 @@ async function checkSuiteProjection(client, root, reply, checked, harnesses, den
   const other = { ...row, ...second }
   reply.resources = [...reply.resources, peer]
   reply.checklist = { ...reply.checklist, expected: 2, resources: 2, outputs: [row, other] }
-  await check(
-    client,
-    root,
-    {
-      ...expected,
-      resources: [...checked.resources, peer],
-      checklist: {
-        ...expected.checklist,
-        resources: 2,
-        expected: 2,
-        outputs: [published, { ...published, ...second }],
-      },
+  const shared = {
+    ...expected,
+    resources: [...checked.resources, peer],
+    checklist: {
+      ...expected.checklist,
+      resources: 2,
+      expected: 2,
+      outputs: [published, { ...published, ...second }],
     },
-    true,
-  )
+  }
+  await check(client, root, shared, true)
+  await checkTargetProjection(client, root, reply, shared, raw, denied)
   for (const patch of [{ port: 'backup' }, { sha256: raw.signer }, { signer: raw.sha256 }]) {
     reply.checklist.outputs[1] = { ...other, suiteSource: { ...other.suiteSource, ...patch } }
     await denied(args, true)
@@ -135,6 +186,10 @@ async function checkSuiteProjection(client, root, reply, checked, harnesses, den
       signer: raw.sha256,
       tests: [{ ...raw.tests[0], component: second.component, contract, export: 'backup' }],
     },
+  ]
+  await denied(find, true)
+  reply.harnesses.candidates = [
+    { ...raw, tests: [{ ...raw.tests[0], component: second.component, contract }] },
   ]
   await denied(find, true)
   Object.assign(reply, saved)
@@ -213,6 +268,15 @@ test('MCP follows local suite selection and removal without exposing signatures 
     assert.equal(harnesses.candidates[0].tests[0].export, 'tested')
     assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
     assert.doesNotMatch(JSON.stringify(result), /private-value|Private test|[a-f0-9]{64}/)
+    const [row] = (await team.agent('design', args)).checklist.outputs
+    const target = 'atlas/tickets@1.0.0#state'
+    await write(policy, {
+      ...inert,
+      behaviorSuites: { [row.contract]: { suite: row.suite, outputs: { [target]: row.suiteSource } } },
+    })
+    const scoped = structuredClone(result.structuredContent)
+    scoped.checklist.outputs[0].suiteSource.target = target
+    await check(client, root, scoped, true, 0)
     await write(policy, inert)
     assert.deepEqual(await call(client, args), missing)
     assert.deepEqual(await team.owner('proposals'), [])

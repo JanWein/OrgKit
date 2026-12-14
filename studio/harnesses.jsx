@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
-import { matchesSuiteSource } from '../core/check-template.js'
+import { matchesSuiteExport, matchesSuiteSource } from '../core/check-template.js'
 import { portName, signedRecord } from './check-identity'
 import CheckCoverage from './check-coverage'
 import { api } from './model'
@@ -50,7 +50,7 @@ function validPage(page, offset, checklist) {
             row.caseCount === test.caseCount &&
             item.providers.includes(row.provider) &&
             portName(test.export) &&
-            matchesSuiteSource(row.suiteSource, item, test.export) &&
+            matchesSuiteExport(checklist.outputs, row, item, test.export) &&
             JSON.stringify(row.fixtures) === JSON.stringify(test.fixtures) &&
             JSON.stringify(row.readActions) === JSON.stringify(test.readActions)
           )

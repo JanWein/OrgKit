@@ -9,6 +9,8 @@ import { endorse, evidence, exercise, reviewStatement } from '../core/behavior.j
 import { planChecks } from '../core/checklist.js'
 import { designBlueprint, makeDraft } from '../core/closure.js'
 import { install } from '../core/ecosystem.js'
+import { findHarnesses } from '../core/harnesses.js'
+import { installBlueprint } from '../core/install-blueprint.js'
 import { digest, read, sha, write } from '../core/io.js'
 import { keygen, openCatalog, publicFingerprint, publish } from '../core/registry.js'
 import { suitesSchema } from '../core/suite-profiles.js'
@@ -39,7 +41,7 @@ test('the signed suite profile requires between one and 256 named behavior expor
     assert.equal(suitesSchema.safeParse(shape(n)).success, n === 1 || n === 256)
 })
 
-async function setup(t, embedded = false) {
+async function setup(t, { embedded = false, alias = false } = {}) {
   const base = await scratch(t)
   const file = (name) => resolve(base, name)
   async function identity(name) {
@@ -126,6 +128,11 @@ async function setup(t, embedded = false) {
     name: 'checks/project',
     metadata: { 'orgkit.suites': { apiVersion: 'orgkit/suites-v1', ports: { head: suite } } },
   }
+  if (alias) {
+    candidate.provides = { ...project.provides, copy: contract }
+    candidate.exports = { ...project.exports, copy: 'git.revision' }
+    candidate.metadata['orgkit.suites'].ports.copy = suite
+  }
   const child = designBlueprint(await openCatalog(policy), { root: candidate }).manifest
   const selected = await add(child)
   const mapping = {
@@ -158,6 +165,28 @@ async function setup(t, embedded = false) {
     config,
     mapping,
   }
+}
+
+async function saveChecks(file, root, envelope, reviewer, review) {
+  await write(file('harness.json'), root)
+  await write(file('values.json'), fixtures)
+  await write(file('signed.jws'), envelope)
+  const checks = file('checks.json')
+  await write(checks, {
+    apiVersion: 'orgkit/install-checks-v1',
+    checks: [
+      {
+        harness: 'harness.json',
+        port: 'head',
+        fixtures: 'values.json',
+        evidence: 'signed.jws',
+        publicKey: reviewer.publicKey,
+        reviewer: reviewer.fingerprint,
+        review,
+      },
+    ],
+  })
+  return checks
 }
 
 test('a recipient selects a signed suite, reviews its releases and verifies the physical output offline', async (t) => {
@@ -222,24 +251,7 @@ test('a recipient selects a signed suite, reviews its releases and verifies the 
     await assert.rejects(reviewStatement(report, { ...reviewed, ...change }))
     await assert.rejects(evidence(envelope, reviewer.publicKey, { ...catalog, ...change }))
   }
-  await write(file('harness.json'), reviewed.root)
-  await write(file('values.json'), fixtures)
-  await write(file('signed.jws'), envelope)
-  const checks = file('checks.json')
-  await write(checks, {
-    apiVersion: 'orgkit/install-checks-v1',
-    checks: [
-      {
-        harness: 'harness.json',
-        port: 'head',
-        fixtures: 'values.json',
-        evidence: 'signed.jws',
-        publicKey: reviewer.publicKey,
-        reviewer: reviewer.fingerprint,
-        review: preview.review,
-      },
-    ],
-  })
+  const checks = await saveChecks(file, reviewed.root, envelope, reviewer, preview.review)
   const ready = await planChecks({ ...request, checks })
   assert.equal(ready.complete, true)
   assert.equal(ready.outputs[0].reviewer, reviewer.fingerprint)
@@ -341,7 +353,7 @@ test('malformed policy bindings, missing contract pins and modified suite identi
 })
 
 test('an external selection cannot override an embedded suite or silently fall back to it', async (t) => {
-  const { request, run, config } = await setup(t, true)
+  const { request, run, config } = await setup(t, { embedded: true })
   const collision = await planChecks(request)
   assert.equal(collision.outputs[0].status, 'invalid-suite')
   await assert.rejects(exercise(run))
@@ -361,4 +373,181 @@ test('release exercise redacts diagnostics from a signed provider without a conn
     return true
   })
   assert.equal(await readFile(file('failed'), 'utf8'), 'ran')
+})
+
+const target = component + '#revision'
+const group = (outputs) => ({ suite: digest(suite), outputs })
+const select = (config, profile) => ({ ...config, behaviorSuites: { [contract]: profile } })
+
+test('a grouped approval binds the tested output and the exact signed alias through installation', async (t) => {
+  const { file, reviewed, reviewer, request, run, config, mapping } = await setup(t, { alias: true })
+  const entry = group({ [target]: mapping })
+  const expected = { ...mapping, target }
+  const installed = await read(run.policy)
+  await write(run.policy, select(installed, entry))
+  await write(request.policy, select(config, entry))
+  const pending = await planChecks(request)
+  assert.deepEqual(pending.outputs[0].suiteSource, expected)
+  assert.equal(pending.outputs[0].suite, entry.suite)
+  const { candidates } = await findHarnesses(request)
+  // The alphabetically earlier export "copy" reaches the very same port.
+  // The operator selected "head", so neither may stand in for the other.
+  assert.deepEqual(
+    candidates.flatMap((c) => c.tests.map((t) => t.export)),
+    ['head'],
+  )
+  const report = await exercise(run)
+  assert.equal(report.predicate.port, mapping.port)
+  assert.equal(report.predicate.suite, entry.suite)
+  const preview = await reviewStatement(report, reviewed)
+  assert.deepEqual(preview.suiteSource, expected)
+  const envelope = await endorse(report, reviewer.privateKey, preview.review)
+  const verify = (options) =>
+    evidence(envelope, reviewer.publicKey, { ...options, reviewer: reviewer.fingerprint })
+  const offline = { ...reviewed, catalogOnly: true }
+  for (const options of [offline, run]) {
+    const result = await verify(options)
+    assert.equal(result.verified, true)
+    assert.equal(result.executionPinsChecked, options === run)
+    assert.deepEqual(result.suiteSource, expected)
+  }
+  const checks = await saveChecks(file, reviewed.root, envelope, reviewer, preview.review)
+  const ready = await planChecks({ ...request, checks })
+  assert.equal(ready.complete, true)
+  assert.deepEqual(ready.outputs[0].suiteSource, expected)
+  const stage = { ...request, checks, destination: file('reviewed') }
+  const installPlan = await installBlueprint(stage)
+  assert.deepEqual(installPlan.checks[0].suiteSource, expected)
+  const result = await installBlueprint({ ...stage, review: installPlan.review })
+  assert.equal(result.executed, false)
+  assert.deepEqual(result.checks[0].suiteSource, expected)
+  assert.equal(result.checks[0].review, preview.review)
+
+  const wrong = '0'.repeat(64)
+  for (const changed of [
+    { ...entry, suite: wrong },
+    group({ [target]: { ...mapping, sha256: wrong } }),
+    group({ [target]: { ...mapping, signer: wrong } }),
+    group({ [target]: { ...mapping, port: 'copy' } }),
+    group({ [component + '#head']: mapping }),
+    group({ 'forge/source@1.0.1#revision': mapping }),
+  ]) {
+    await write(request.policy, select(config, changed))
+    await write(run.policy, select(installed, changed))
+    const directory = file('refused-observations')
+    await assert.rejects(exercise({ ...run, directory }))
+    assert(!existsSync(directory))
+    await assert.rejects(reviewStatement(report, reviewed))
+    await assert.rejects(verify(offline))
+    await assert.rejects(verify(run))
+    await assert.rejects(planChecks({ ...request, checks }))
+    await assert.rejects(installBlueprint({ ...stage, destination: file('refused') }))
+    assert(!existsSync(file('refused')))
+  }
+})
+
+test('two releases sharing a contract receive only their own approved physical ports', async (t) => {
+  const { add, request, run, config, mapping } = await setup(t)
+  const project = await read(request.root)
+  const version = '1.1.0'
+  const newer = 'forge/source@' + version
+  await add({
+    ...common,
+    kind: 'Component',
+    name: 'forge/source',
+    version,
+    provider,
+    inputs: project.inputs,
+    provides: { revision: contract, archive: contract },
+  })
+  const node = { ...project.nodes.git, use: newer }
+  const draft = {
+    ...project,
+    name: 'checks/archive',
+    nodes: { git: node },
+    exports: { head: 'git.archive' },
+    metadata: { 'orgkit.suites': { apiVersion: 'orgkit/suites-v1', ports: { head: suite } } },
+  }
+  const child = designBlueprint(await openCatalog(request.policy), { root: draft }).manifest
+  const { sha256 } = await add(child)
+  const archive = { ...mapping, harness: 'checks/archive@1.0.0', sha256 }
+  const archiveTarget = newer + '#archive'
+  project.nodes.extra = node
+  await write(request.root, project)
+  const approved = group({ [target]: mapping, [archiveTarget]: archive })
+  await write(request.policy, select(config, approved))
+  const report = await planChecks(request)
+  assert.equal(report.expected, 3)
+  assert.deepEqual(
+    report.outputs.map((r) => [r.component, r.port, r.status, r.suiteSource]),
+    [
+      [component, 'revision', 'pending', { ...mapping, target }],
+      [newer, 'archive', 'pending', { ...archive, target: archiveTarget }],
+      [newer, 'revision', 'missing-suite', undefined],
+    ],
+  )
+  const { candidates } = await findHarnesses(request)
+  assert.deepEqual(
+    candidates.map((c) => [c.ref, c.tests.map((t) => t.component + '#' + t.port)]),
+    [
+      [archive.harness, [archiveTarget]],
+      [harness, [target]],
+    ],
+  )
+  // Both approvals have a genuine signature, matching suite digest and port
+  // name. Swapping them cannot make the other implementation eligible.
+  const swapped = group({ [target]: archive, [archiveTarget]: mapping })
+  await write(request.policy, select(config, swapped))
+  assert.deepEqual(
+    (await planChecks(request)).outputs.map((row) => row.status),
+    ['invalid-suite', 'invalid-suite', 'missing-suite'],
+  )
+  assert.deepEqual((await findHarnesses(request)).candidates, [])
+  await write(run.policy, select(await read(run.policy), swapped))
+  await assert.rejects(exercise(run))
+  assert(!existsSync(run.directory))
+  const wrapper = makeDraft(
+    await openCatalog(run.policy),
+    archive.harness,
+    'local/archive@1.0.0',
+  ).manifest
+  await assert.rejects(exercise({ ...run, root: wrapper }))
+  assert(!existsSync(run.directory))
+})
+
+test('the 256 approval limit includes all contracts in a manually authored policy', async (t) => {
+  const { request, config, mapping } = await setup(t)
+  const outputs = Object.fromEntries(
+    Array.from({ length: 255 }, (_, i) => [component + '#port-' + i, mapping]),
+  )
+  const policy = select(config, group(outputs))
+  policy.behaviorSuites['vocab/other@1.0.0'] = mapping
+  await write(request.policy, policy)
+  await openCatalog(request.policy)
+  outputs[target] = mapping
+  await write(request.policy, policy)
+  await assert.rejects(openCatalog(request.policy), /Too many approved behavior suites/)
+})
+
+test('manual output approvals reject ranges, malformed physical aliases and mixed policy shapes', async (t) => {
+  const { request, config, mapping } = await setup(t)
+  const valid = group({ [target]: mapping })
+  const invalid = [
+    group({}),
+    group(
+      Object.fromEntries(Array.from({ length: 257 }, (_, i) => [component + '#port-' + i, mapping])),
+    ),
+    group({ [component]: mapping }),
+    group({ 'forge/source@^1.0.0#revision': mapping }),
+    group({ 'forge/source@1.0.0#git.revision': mapping }),
+    group({ [target]: { ...mapping, target } }),
+    group({ [target]: { ...mapping, signer: 'unknown' } }),
+    { outputs: valid.outputs },
+    { ...valid, suite: 'unknown' },
+    { ...valid, ...mapping },
+  ]
+  for (const proposed of invalid) {
+    await write(request.policy, select(config, proposed))
+    await assert.rejects(openCatalog(request.policy))
+  }
 })

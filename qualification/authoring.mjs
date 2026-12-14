@@ -10,10 +10,10 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const args = process.argv.slice(2)
-const mode = ['--verify', '--operate'].includes(args.at(-1)) ? args.pop() : undefined
+const mode = ['--verify', '--operate', '--compare'].includes(args.at(-1)) ? args.pop() : undefined
 assert(
   args.length <= 1 && (!args.length || (args[0] && !args[0].startsWith('-'))),
-  'Usage: node qualification/authoring.mjs [runtime] [--verify|--operate]',
+  'Usage: node qualification/authoring.mjs [runtime] [--verify|--operate|--compare]',
 )
 const runtime = resolve(args[0] ?? fileURLToPath(new URL('..', import.meta.url)))
 const cli = join(runtime, 'bin/orgkit.js')
@@ -329,7 +329,7 @@ async function trial() {
   await absent(join(operator, 'invalid-release.json'))
   const project = await design(operator, policy, parent, signed, false)
   if (mode) {
-    await publish(operator, 'operator', [project])
+    if (mode !== '--compare') await publish(operator, 'operator', [project])
     const { verifiedProject } = await import('./project-checks.mjs')
     const report = await verifiedProject({
       runtime,

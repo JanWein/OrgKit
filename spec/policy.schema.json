@@ -6,6 +6,17 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
     },
+    "suiteBinding": {
+      "type": "object",
+      "properties": {
+        "harness": { "$ref": "#/$defs/exactRelease" },
+        "port": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "signer": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "required": ["harness", "port", "sha256", "signer"],
+      "additionalProperties": false
+    },
     "connectionDestination": {
       "$ref": "#/properties/providers/additionalProperties/properties/destination",
       "type": "string",
@@ -25,15 +36,27 @@
       "maxProperties": 256,
       "propertyNames": { "$ref": "#/$defs/exactRelease" },
       "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "harness": { "$ref": "#/$defs/exactRelease" },
-          "port": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
-          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "signer": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-        },
-        "required": ["harness", "port", "sha256", "signer"],
-        "additionalProperties": false
+        "oneOf": [
+          { "$ref": "#/$defs/suiteBinding" },
+          {
+            "type": "object",
+            "properties": {
+              "suite": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "outputs": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 256,
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})#[a-z][a-z0-9-]{0,47}$"
+                },
+                "additionalProperties": { "$ref": "#/$defs/suiteBinding" }
+              }
+            },
+            "required": ["suite", "outputs"],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "traits": {

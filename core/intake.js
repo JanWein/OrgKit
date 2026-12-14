@@ -184,7 +184,7 @@ async function deployment(root, identity, config, catalog, load, issues, issue) 
 
 // Only components in the already verified intake are eligible. A test cannot
 // introduce a new implementation, even behind an approved provider name.
-async function profiles(refs, catalog, load, issues, issue, selection) {
+async function profiles(refs, catalog, load, issues, issue, selection, byOutput) {
   const intended = new Map()
   for (const [ref, { manifest }] of catalog.packages)
     if (manifest.kind === 'Component') intended.set(ref, manifest)
@@ -210,39 +210,27 @@ async function profiles(refs, catalog, load, issues, issue, selection) {
   }
   if (issues.length) return
 
-  let behaviorSuites
-  try {
-    behaviorSuites = suiteBindings(catalog, refs)
-  } catch {
-    return issue('invalid-suite')
-  }
+  const graphs = new Map()
   for (const { root, selections } of plans) {
     try {
       const graph = updateGraph(catalog, catalog.packages.get(root).manifest)
       checkSelections(graph, selections)
       ensure(!graph.workflows.length, 'Expected a workflow-free test blueprint')
-      const leaves = new Map()
       for (const resource of graph.resources) {
         const component = intended.get(resource.package + '@' + resource.version)
         ensure(component?.provider === resource.provider, 'Unexpected test component')
-        leaves.set(resource.id, component)
       }
-      let matched = false
-      for (const [contract, { harness, port }] of Object.entries(behaviorSuites)) {
-        if (harness !== root) continue
-        const leaf = graph.outputs[port]
-        ensure(
-          leaf?.contract === contract && leaves.get(leaf.id)?.provides?.[leaf.port] === contract,
-          'Unexpected test output',
-        )
-        matched = true
-      }
-      ensure(matched, 'Expected at least one matching test output')
+      graphs.set(root, graph)
     } catch {
       issue('invalid-suite', { ref: root })
     }
   }
-  if (!issues.length) return { behaviorSuites, suiteLinks }
+  if (issues.length) return
+  try {
+    return { behaviorSuites: suiteBindings(catalog, refs, graphs, byOutput), suiteLinks }
+  } catch {
+    issue('invalid-suite')
+  }
 }
 
 export async function intake(options) {
@@ -274,6 +262,11 @@ export async function intake(options) {
       'Choose an exact blueprint release, indexes and a new destination',
     )
   }
+  const { byOutput = false } = options
+  ensure(
+    typeof byOutput === 'boolean' && (!byOutput || options.suites !== undefined),
+    'Use --by-output with --suites',
+  )
   let suites
   if (options.suites !== undefined) {
     const selected = new Set(roots || [root])
@@ -305,7 +298,7 @@ export async function intake(options) {
   const { links, graph, providers, draft, interfaces } = selection
   const tests =
     suites && !issues.length
-      ? await profiles(suites, catalog, load, issues, issue, selection)
+      ? await profiles(suites, catalog, load, issues, issue, selection, byOutput)
       : undefined
   const releases = [...catalog.packages.keys()].sort().map((name) => {
     const { manifest, sha256, signer } = catalog.packages.get(name)

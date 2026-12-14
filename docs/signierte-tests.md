@@ -6,15 +6,17 @@ Ein Herausgeber kann erwartete Werte, Leseaktionen und Ereignisse für bestehend
 
 ## Lokal ausprobieren
 
-Starte mit Node.js 24 und Git im Stammverzeichnis einer vertrauenswürdigen [Laufzeit](../START.md) oder einer vorbereiteten Arbeitskopie. Wähle einen der beiden Befehle. Beide führen die Beispieladapter unter deinem Benutzerkonto mit synthetischen Daten aus. Nutze eine Wegwerfumgebung. Der zweite Befehl startet zusätzlich einen lokalen Hub auf der Loopback-Adresse.
+Starte mit Node.js 24 und Git im Stammverzeichnis einer vertrauenswürdigen [Laufzeit](../START.md) oder einer vorbereiteten Arbeitskopie. Wähle einen der Befehle. Alle führen die Beispieladapter unter deinem Benutzerkonto mit synthetischen Daten aus. Nutze eine Wegwerfumgebung. Mit `--operate` und `--compare` startet zusätzlich ein lokaler Hub auf der Loopback-Adresse.
 
 ```powershell
 node qualification/authoring.mjs --verify
 node qualification/authoring.mjs --operate
+node qualification/authoring.mjs --compare
 ```
 
 - `--verify` verwendet neun lokale Herausgeberschlüssel und zwölf signierte Pakete. Auf dem Testrechner laufen sechs Fälle. Der Empfänger prüft drei signierte Berichte ohne Adapterausführung. Erwarte `evidence.matched` gleich 3 und `evidence.recipientExecuted` gleich `false`.
 - `--operate` wiederholt die Prüfung und ergänzt Installation, Aktivierung und zwei getrennte Freigaben. Der Hub startet zwischen Ticket und Teamnachricht neu. Erwarte ein Ticket, eine Nachricht und `deployment.duplicatesAfterReconcile` gleich 0.
+- `--compare` [vergleicht zwei Ticketimplementierungen](gemeinsame-tests.md) anhand derselben Testfälle. Du brauchst Python 3.12 mit SQLite unter dem Befehlsnamen `python`. Für das gesamte Projekt ergeben sich acht Testfälle und vier signierte Berichte.
 
 Die [Übung](../qualification/project-checks.mjs) simuliert alle Rollen auf einem Rechner und entfernt ihre temporären Dateien. Sie belegt weder eine unabhängige Nutzung noch eine Zertifizierung.
 
@@ -59,7 +61,9 @@ node $cli @only @lookup --review $preview.review
 node $cli catalog checks/project --policy test-catalog/policy.json
 ```
 
-Damit erhältst du lokale Pakete, öffentliche Schlüssel und eine Policy mit leerem `providers`-Objekt. Es sind noch keine Tests gelaufen. In beiden Übernahmemodi akzeptiert `--suites` ein bis acht unterschiedliche exakte Blueprint-Referenzen in einem Argument, durch Kommas ohne Leerzeichen getrennt. Gib diese Referenzen getrennt von den angeforderten Ausgangspaketen an. Pro Vertragsversion ist nur eine Testsammlung zulässig. Enthält der Vertrag bereits `orgkit.behavior`, lehnt OrgKit einen Ersatz ab. Ohne `--suites` werden keine externen Tests ausgewählt.
+Damit erhältst du lokale Pakete, öffentliche Schlüssel und eine Policy mit leerem `providers`-Objekt. Es sind noch keine Tests gelaufen. Bei der regulären Übernahme und mit `--catalog-only` akzeptiert `--suites` ein bis acht unterschiedliche exakte Blueprint-Referenzen in einem Argument, durch Kommas ohne Leerzeichen getrennt. Gib diese Referenzen getrennt von den angeforderten Ausgangspaketen an. Insgesamt sind bis zu 256 Testzuordnungen möglich. Ohne `--suites` werden keine externen Tests ausgewählt. Enthält der Vertrag bereits `orgkit.behavior`, lehnt OrgKit einen Ersatz ab.
+
+Standardmäßig wählst du pro Vertragsversion einen Testexport. Für den Vergleich mehrerer Implementierungen ergänze `--suites` bei Vorschau und Freigabe um `--by-output`. Das geht in beiden Modi. Prüfe in `behaviorSuites` den gemeinsamen Prüfwert `suite` je Vertragsversion und die Zuordnung für jeden ausgewählten Komponentenausgang, etwa `partner/tickets@1.0.0#queue`. Nicht ausgewählte Ausgänge dieses Vertrags behalten den Status `missing-suite`. Verwende für alle Implementierungen identische Testfälle und Testwerte. Lass jeden Ausgang mit einem eigenen signierten Bericht bestätigen.
 
 ## 3. Die Tests für eine Bereitstellung übernehmen
 

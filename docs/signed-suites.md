@@ -6,15 +6,17 @@ A test publisher can add expected values, read operations and events for existin
 
 ## Try it locally
 
-Use Node.js 24 and Git in the root of a trusted [runtime](../START.md) or a prepared checkout. Choose one command. Both run native example adapters under your account with synthetic data. Use a disposable environment. The second command also starts a local Hub on loopback.
+Use Node.js 24 and Git in the root of a trusted [runtime](../START.md) or a prepared checkout. Choose one command. All run native example adapters under your account with synthetic data. Use a disposable environment. Both `--operate` and `--compare` start a local Hub on loopback.
 
 ```powershell
 node qualification/authoring.mjs --verify
 node qualification/authoring.mjs --operate
+node qualification/authoring.mjs --compare
 ```
 
 - `--verify` uses nine local publisher keys and twelve signed packages. The test host runs six cases. The recipient checks three signed reports without running adapters. Look for `evidence.matched` equal to 3 and `evidence.recipientExecuted` equal to `false`.
 - `--operate` repeats verification and adds installation, activation and two separate approvals. The Hub restarts between the ticket and the team notice. Expect one ticket, one notice and `deployment.duplicatesAfterReconcile` equal to 0.
+- `--compare` [checks two ticket implementations](shared-tests.md) against the same cases. It requires Python 3.12 with SQLite available as `python`. Expect eight cases and four signed reports across the project.
 
 The [trial](../qualification/project-checks.mjs) simulates all roles on one machine and removes its temporary files. It does not establish independent adoption or certification.
 
@@ -59,7 +61,9 @@ node $cli @only @lookup --review $preview.review
 node $cli catalog checks/project --policy test-catalog/policy.json
 ```
 
-This writes local packages, public keys and a policy with empty `providers`. The tests have not run. In either intake mode, `--suites` accepts one to eight distinct exact Blueprint references in a single comma-separated argument without spaces. Keep these separate from the requested roots. Each contract version can have just one selected suite. A contract's embedded `orgkit.behavior` takes precedence and an attempt to replace it is rejected. Omitting `--suites` selects no external tests.
+This writes local packages, public keys and a policy with empty `providers`. The tests have not run. In both regular and `--catalog-only` intake, `--suites` accepts one to eight distinct exact Blueprint references in a single comma-separated argument without spaces. Keep these separate from the requested roots. Intake accepts up to 256 test assignments in total. Omitting `--suites` selects no external tests. Embedded `orgkit.behavior` cannot be replaced.
+
+By default, select one test export per contract version. To compare implementations, add `--by-output` alongside `--suites` in either mode, both for preview and approval. Check `behaviorSuites` for one shared `suite` digest per contract version and one binding per selected component output, such as `partner/tickets@1.0.0#queue`. Unselected outputs of that contract remain at `missing-suite`. Use identical cases and fixtures across implementations and collect a separate signed report for each output.
 
 ## 3. Include the same tests with a deployment
 

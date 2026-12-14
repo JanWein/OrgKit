@@ -86,6 +86,30 @@ test('intake rejects malformed --suites lists in both modes before accessing any
   assert.deepEqual(await readdir(dir), [])
 })
 
+test('intake accepts --by-output only once with one valid --suites list in either mode', async (t) => {
+  const dir = await scratch(t)
+  const regular = [...request, ...anchors]
+  const catalog = [...regular, '--catalog-only']
+  const suites = ['--suites', 'test/queue@1.2.3']
+  assert.match(await cli(dir, 'intake', '--help'), /--by-output with --suites/)
+  for (const args of [
+    [...regular, '--by-output'],
+    [...catalog, '--by-output'],
+    [...regular, ...suites, '--by-output', '--by-output'],
+    [...catalog, '--by-output', ...suites, ...suites],
+    [...regular, '--by-output', '--suites='],
+  ]) {
+    await assert.rejects(cli(dir, ...args), (error) => {
+      assert.equal(error.code, 1)
+      assert.equal(error.stdout, '')
+      assert.match(error.stderr, /Use intake .*--by-output/)
+      return true
+    })
+  }
+  await assert.rejects(cli(dir, 'catalog', '--by-output'), /Use --by-output only with intake --suites/)
+  assert.deepEqual(await readdir(dir), [])
+})
+
 test('catalog-only intake accepts only distinct exact roots and excludes deployment options', async (t) => {
   const dir = await scratch(t)
   const options = [target, '--catalog-only', ...indexes, ...anchors]

@@ -7,6 +7,7 @@ import { checkedDocument, digest, ensure, MAX_BYTES, pretty, regularBytes, sha }
 import { adapterFiles, releaseBindings } from './release-bindings.js'
 import { fingerprint, installationCatalog, publisherKeys } from './registry.js'
 import { validateManifest, validatePolicy } from './schema.js'
+import { installedSuites } from './suite-profiles.js'
 import { inspectStage, stageFiles, verifyStage } from './stage.js'
 
 // Narrow the resulting catalog to exactly the authenticated deployment and
@@ -80,11 +81,7 @@ function installation(catalog, graph, bindings, destination) {
   // A test host needs the same approval as the catalog reviewer. A deployment
   // excludes all test-only dependencies, including the corresponding options.
   const selected = new Set(bindings.subject.map(({ name }) => name))
-  const behaviorSuites = Object.fromEntries(
-    Object.entries(catalog.policy.behaviorSuites || {}).filter(
-      ([contract, source]) => selected.has(contract) && selected.has(source.harness),
-    ),
-  )
+  const behaviorSuites = installedSuites(catalog.policy.behaviorSuites, selected)
   const policy = validatePolicy({
     sources,
     providers: grants,

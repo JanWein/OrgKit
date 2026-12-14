@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0031](decisions/0031-shared-vectors.md) covers comparing implementations with identical behavior cases and separate signed evidence.
+
 [Decision 0030](decisions/0030-signed-suites.md) explains how an additional publisher can supply behavior tests for existing signed contracts.
 
 [Decision 0029](decisions/0029-authoring-catalog.md) describes how authors can review signed contracts and publish a part that expects its parent to supply an input.

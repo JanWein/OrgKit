@@ -1,0 +1,89 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "office/comparison",
+  "version": "1.0.0",
+  "title": "Billing and Stock project reviews",
+  "description": "Use different ticket trackers for Billing and Stock. Each project requires separate approval for opening a ticket and notifying the team.",
+  "icon": "layers",
+  "nodes": {
+    "repo-a": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "Billing"
+      }
+    },
+    "repo-b": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": "Stock"
+      }
+    },
+    "desk": {
+      "use": "desk/triage@1.0.0",
+      "bindings": {
+        "head": "repo-a.head"
+      }
+    },
+    "tracker": {
+      "use": "partner/tickets@1.0.0",
+      "bindings": {
+        "head": "repo-b.head"
+      }
+    },
+    "team": {
+      "use": "chat/channel-log@1.0.0",
+      "bindings": {
+        "queue": "tracker.queue"
+      }
+    }
+  },
+  "provides": {
+    "head-a": "forge/revision@1.0.0",
+    "queue-a": "forge/queue@1.0.0",
+    "channel-a": "forge/channel@1.0.0",
+    "head-b": "forge/revision@1.0.0",
+    "queue-b": "forge/queue@1.0.0",
+    "channel-b": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head-a": "repo-a.head",
+    "queue-a": "desk.queue",
+    "channel-a": "desk.channel",
+    "head-b": "repo-b.head",
+    "queue-b": "tracker.queue",
+    "channel-b": "team.channel"
+  },
+  "workflows": {
+    "review-a": {
+      "on": "repo-a.head.changed",
+      "invoke": "desk.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify-a": {
+      "on": "desk.queue.created",
+      "invoke": "desk.channel.post",
+      "approval": true,
+      "attempts": 1
+    },
+    "review-b": {
+      "on": "repo-b.head.changed",
+      "invoke": "tracker.queue.open",
+      "approval": true,
+      "attempts": 1
+    },
+    "notify-b": {
+      "on": "tracker.queue.created",
+      "invoke": "team.channel.post",
+      "approval": true,
+      "attempts": 1
+    }
+  },
+  "metadata": {
+    "orgkit.layers": [
+      "Enterprise",
+      "IT projects"
+    ]
+  }
+}

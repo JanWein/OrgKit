@@ -72,6 +72,7 @@ export async function verifyCheckDocument(doc, path, catalog, expected, releases
   const parsed = parseChecks(doc)
   const local = (name) => resolve(dirname(path), name)
   const checks = []
+  const fixturesByContract = new Map()
   const publishers = new Set(bindings.publishers.map(({ signer }) => signer))
   for (const item of parsed.checks) {
     const root = await checkedDocument(local(item.harness), 'Test harness')
@@ -93,6 +94,15 @@ export async function verifyCheckDocument(doc, path, catalog, expected, releases
       expected.get(key).contract === contract,
       'Evidence contract differs from the component output',
     )
+    if (suiteSource?.target) {
+      ensure(suiteSource.target === key, 'Test output differs from the component output')
+      const value = report.predicate.fixtures
+      ensure(
+        !fixturesByContract.has(contract) || fixturesByContract.get(contract) === value,
+        'Use identical test fixtures for the same contract',
+      )
+      fixturesByContract.set(contract, value)
+    }
     // A harness may contain test-only fixtures. A provider it has in common
     // with the deployment must use the very same signed release, even if an
     // alternative has identical executable bytes.

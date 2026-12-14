@@ -9,17 +9,20 @@ import { designBlueprint } from '../core/closure.js'
 import { publishAdapter } from '../core/distribution.js'
 import { profile } from '../core/ecosystem.js'
 import { intake } from '../core/intake.js'
-import { read, sha, write } from '../core/io.js'
+import { digest, read, sha, write } from '../core/io.js'
 import { keygen, openCatalog, publicFingerprint, publish, signatureData } from '../core/registry.js'
 import { examples } from '../core/setup.js'
 import { scratch } from './support.js'
 
 const project = 'forge/project@1.0.0'
 const git = 'forge/git@1.0.0'
+const nextGit = 'forge/git@1.1.0'
+const paired = 'forge/paired@1.0.0'
 const revision = 'forge/revision@1.0.0'
 const queue = 'forge/queue@1.0.0'
 const adapter = 'forge/tools@1.0.0'
 const headTest = 'checks/project@1.0.0'
+const nextTest = 'checks/other@1.0.0'
 const queueTest = 'checks/issues@1.0.0'
 const behavior = (expected) => ({
   apiVersion: 'orgkit/behavior-v1',
@@ -30,7 +33,7 @@ const metadata = (ports) => ({ 'orgkit.suites': { apiVersion: 'orgkit/suites-v1'
 
 // The application and test publisher never share a signing key. All mirrors
 // are disposable local directories, including the adapter in the listing.
-async function fixture(t, { embedded = false, negatives = false } = {}) {
+async function fixture(t, { embedded = false, variants = false } = {}) {
   const base = await scratch(t)
   const file = (name) => resolve(base, name)
   const sample = (name) => read(resolve(examples, 'projects', name + '.json'))
@@ -62,7 +65,16 @@ async function fixture(t, { embedded = false, negatives = false } = {}) {
     file('forge'),
     keys.forge,
   )
-  if (negatives) await offer({ ...(await sample('catalog/git')), version: '1.1.0' })
+  if (variants) {
+    await offer({ ...(await sample('catalog/git')), version: '1.1.0' })
+    await offer({
+      ...root,
+      name: 'forge/paired',
+      nodes: { ...root.nodes, newer: { use: nextGit } },
+      provides: { ...root.provides, alternate: revision },
+      exports: { ...root.exports, alternate: 'newer.head' },
+    })
+  }
   const policy = file('author.json')
   await write(policy, { sources: { forge: sources.forge }, providers: {} })
   const catalog = await openCatalog(policy)
@@ -89,7 +101,7 @@ async function fixture(t, { embedded = false, negatives = false } = {}) {
   const harness = pinned(probe)
   await offer(harness)
   const second = await offer(pinned(issues))
-  if (negatives) {
+  if (variants) {
     await offer({ ...probe, name: 'checks/unpinned' })
     await offer(pinned({ ...probe, name: 'checks/second' }))
     await offer(pinned({ ...probe, name: 'checks/unknown', metadata: metadata({ branch: head }) }))
@@ -97,11 +109,37 @@ async function fixture(t, { embedded = false, negatives = false } = {}) {
     unsafe.cases[0].reads = [{ action: 'open', input: {}, expected: {} }]
     await offer(pinned({ ...issues, name: 'checks/write', metadata: metadata({ queue: unsafe }) }))
     await offer(pinned({ ...root, name: 'checks/workflow', metadata: metadata({ head }) }))
-    const repo = { use: 'forge/git@1.1.0' }
-    // Same provider and capability, but a different component release, both
-    // directly under test and as an otherwise hidden helper of the tracker.
-    await offer(pinned({ ...probe, name: 'checks/other', nodes: { repo } }))
+    const repo = { use: nextGit }
     await offer(pinned({ ...issues, name: 'checks/helper', nodes: { ...issues.nodes, repo } }))
+    // Both the project and the harness rename the leaf's physical head port.
+    const alias = (name, use, latest) =>
+      offer(
+        pinned({
+          ...probe,
+          name: 'checks/' + name,
+          nodes: { repo: { use } },
+          provides: { latest: revision },
+          exports: { latest: 'repo.head' },
+          metadata: metadata({ latest }),
+        }),
+      )
+    await alias('other', nextGit, head)
+    await alias('alias', git, head)
+    await offer(
+      pinned({
+        ...probe,
+        name: 'checks/ambiguous',
+        provides: { head: revision, latest: revision },
+        exports: { head: 'repo.head', latest: 'repo.head' },
+        metadata: metadata({ head, latest: head }),
+      }),
+    )
+    await alias('changed', nextGit, behavior({ project: 'changed', commit: { $fixture: 'commit' } }))
+    await alias(
+      'reordered',
+      nextGit,
+      behavior({ commit: { $fixture: 'commit' }, project: 'project-demo' }),
+    )
   }
   // Sign deliberately different whitespace to catch JSON reserialization.
   const index = await read(file('checks/index.json'))
@@ -254,7 +292,7 @@ test('the suite publisher, release withdrawal and exact signed bytes are recheck
 })
 
 test('a suite cannot select an unrelated release, expand helper scope, run a workflow or bind a contract twice', async (t) => {
-  const { options, deployment } = await fixture(t, { negatives: true })
+  const { options, deployment } = await fixture(t, { variants: true })
   for (const name of ['unpinned', 'unknown', 'write', 'workflow', 'other', 'helper']) {
     const suites = ['checks/' + name + '@1.0.0']
     await denied({ ...deployment, suites }, 'invalid-suite')
@@ -268,12 +306,79 @@ test('a suite cannot select an unrelated release, expand helper scope, run a wor
 test('an embedded behavior suite cannot be replaced with a separately signed one', async (t) => {
   const { options } = await fixture(t, { embedded: true })
   await denied(options, 'invalid-suite')
+  await denied({ ...options, byOutput: true }, 'invalid-suite')
+})
+
+test('by-output requires a fresh review even for a single authoring output', async (t) => {
+  const { options, binding } = await fixture(t)
+  const standard = await intake(options)
+  assert.deepEqual(await intake({ ...options, byOutput: false }), standard)
+  const request = { ...options, byOutput: true }
+  const report = await intake(request)
+  const expected = {
+    [revision]: { suite: digest(head), outputs: { [git + '#head']: binding } },
+  }
+  assert.deepEqual(standard.behaviorSuites, { [revision]: binding })
+  assert.deepEqual(report.issues, [])
+  assert.deepEqual(report.behaviorSuites, expected)
+  await assert.rejects(intake({ ...request, review: standard.review }), /review changed/i)
+  assert(!existsSync(options.destination))
+  const { output } = await intake({ ...request, review: report.review })
+  const { policy } = await openCatalog(output)
+  assert.deepEqual(policy.behaviorSuites, expected)
+  assert.deepEqual(policy.providers, {})
+})
+
+test('by-output binds identical vectors to two releases of one physical port despite export aliases', async (t) => {
+  const { deployment, file, binding, adapters } = await fixture(t, { variants: true })
+  const shared = { ...deployment, root: paired, suites: [headTest, nextTest] }
+  // The default contract-wide binding still rejects the second harness.
+  await denied(shared, 'invalid-suite')
+  const request = { ...shared, byOutput: true }
+  const report = await intake(request)
+  assert.deepEqual(report.issues, [])
+  assert.equal(report.ready, true)
+  assert.equal(report.executed, false)
+  const index = await read(file('checks/index.json'))
+  const { sha256 } = index.packages.find((entry) => entry.name === 'checks/other')
+  const expected = {
+    [revision]: {
+      suite: digest(head),
+      outputs: {
+        [git + '#head']: binding,
+        [nextGit + '#head']: { harness: nextTest, port: 'latest', sha256, signer: binding.signer },
+      },
+    },
+  }
+  assert.deepEqual(report.behaviorSuites, expected)
+  const { output } = await intake({ ...request, review: report.review })
+  const { policy } = await openCatalog(output)
+  assert.deepEqual(policy.behaviorSuites, expected)
+  assert.deepEqual(policy.providers, {})
+  assert.deepEqual(await read(file('recipient/bindings.json')), adapters)
+})
+
+test('by-output rejects ambiguous physical outputs, unequal vector bytes and unselected components', async (t) => {
+  const { deployment } = await fixture(t, { variants: true })
+  const request = { ...deployment, byOutput: true }
+  await denied({ ...request, suites: ['checks/ambiguous@1.0.0'] }, 'invalid-suite')
+  // A changed property order alone changes the literal digest of the suite.
+  for (const name of ['alias', 'second', 'changed', 'reordered']) {
+    const suites = [headTest, 'checks/' + name + '@1.0.0']
+    await denied({ ...request, root: paired, suites }, 'invalid-suite')
+  }
+  // The original project contains only git@1.0.0. A test must not add
+  // git@1.1.0 as either its target or a helper for the selected tracker.
+  for (const harness of [nextTest, 'checks/helper@1.0.0'])
+    await denied({ ...request, suites: [harness] }, 'invalid-suite')
 })
 
 test('suite selections require one to eight distinct exact releases, disjoint from all roots', async (t) => {
   const { options, deployment } = await fixture(t)
   const many = Array.from({ length: 9 }, (_, i) => 'checks/test-' + i + '@1.0.0')
   for (const request of [options, deployment]) {
+    await assert.rejects(intake({ ...request, byOutput: true, suites: undefined }))
+    await assert.rejects(intake({ ...request, byOutput: 'true' }))
     for (const suites of [
       [],
       null,

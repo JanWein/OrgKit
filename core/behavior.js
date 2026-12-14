@@ -10,8 +10,8 @@ import { compose } from './compose.js'
 import { fingerprint, openCatalog, publicFingerprint } from './registry.js'
 import { verifyPlan } from './conformance.js'
 import { conform, validateManifest } from './schema.js'
-import { harnessGraph, makeDraft } from './closure.js'
-import { resolveSuite } from './suite-profiles.js'
+import { harnessGraph, makeDraft, updateGraph } from './closure.js'
+import { resolveSuite, suiteTarget } from './suite-profiles.js'
 import { releaseBindings } from './release-bindings.js'
 import { id, behaviorSchema, readSuite, transformFixtures } from './behavior-suite.js'
 import { bounded } from './http.js'
@@ -100,7 +100,14 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
   const contract = root.provides?.[port]
   const cap = catalog.packages.get(contract)?.manifest
   ensure(cap?.kind === 'Capability', 'Choose an exact contract exported by the test blueprint')
-  const { spec, suiteSource } = resolveSuite(catalog, contract)
+  const byOutput = catalog.policy.behaviorSuites?.[contract]?.outputs
+  if (byOutput)
+    ensure(
+      releases !== undefined && validateManifest(root).kind === 'Blueprint',
+      'Signed output tests require a blueprint and adapter releases',
+    )
+  const output = byOutput ? suiteTarget(updateGraph(catalog, root), port, contract) : undefined
+  const { spec, suiteSource } = resolveSuite(catalog, contract, { target: output, trace: updateGraph })
   if (suiteSource) {
     // The test author and the suite bytes must be subjects of this report.
     // An unrelated use of the harness cannot stand in for its tested export.
@@ -150,6 +157,8 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
     }
     const where = (plan || graph).outputs[port]
     const node = (plan?.steps || graph.resources).find((s) => s.id === where.id)
+    if (output)
+      ensure(node.package + '@' + node.version + '#' + where.port === output, 'Test output changed')
     if (catalogOnly) {
       const leaf = {
         component: node.package + '@' + node.version,

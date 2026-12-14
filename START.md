@@ -4,17 +4,17 @@
 
 Upgrading an existing deployment? Read the [1.7 recovery notes](docs/revocation.md#upgrading-to-17) before starting services. New local demos require no additional policy settings.
 
-Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.26.0/orgkit-runtime-1.26.0.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
+Install Node.js 24 and put it on your PATH. Git is also required for the project demo. The [runtime ZIP](https://github.com/JanWein/OrgKit/releases/download/v1.27.0/orgkit-runtime-1.27.0.zip) includes the CLI, SDK, examples, prebuilt Studio, production npm dependencies and the reviewed source. Keep a separate writable folder for your work. Do not copy deployment data or keys into the runtime.
 
 ## Verify and open
 
 Check the archive against the tag and release workflow before using it. This optional verification command requires the GitHub CLI and network access. Add `--source-digest <commit>` when you have obtained the expected full commit independently.
 
 ```sh
-gh attestation verify orgkit-runtime-1.26.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.26.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
+gh attestation verify orgkit-runtime-1.27.0.zip --repo JanWein/OrgKit --source-ref refs/tags/v1.27.0 --signer-workflow JanWein/OrgKit/.github/workflows/verify.yml
 ```
 
-Extract the ZIP into a new directory. From inside `orgkit-runtime-1.26.0` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
+Extract the ZIP into a new directory. From inside `orgkit-runtime-1.27.0` run the following in PowerShell or a POSIX shell. No npm install, build or remote service is needed.
 
 ```sh
 node bin/orgkit.js --version
@@ -30,6 +30,7 @@ Use Node.js 24 and Git. From the extracted runtime, choose one of the following 
 - `node qualification/authoring.mjs` designs a project from signed parts without running adapters.
 - `node qualification/authoring.mjs --verify` also runs six behavior cases on a test host, reviews the results and checks three signed reports at the recipient.
 - `node qualification/authoring.mjs --operate` also installs the reviewed adapters at the recipient and checks one ticket and one team message across a restart.
+- `node qualification/authoring.mjs --compare` also needs Python 3.12 with SQLite. [Compare two teams](docs/shared-tests.md) using Node.js and Python queues with the same contract. Check four outputs before approving tickets and team messages. [Deutsche Anleitung](docs/gemeinsame-tests.md).
 
 This exercise uses native sample code, temporary keys, a local Git repository and local SQLite stores. One process controls the test roles and supplies the approvals. See [the walkthrough](docs/signed-suites.md) or [die deutsche Anleitung](docs/signierte-tests.md) for your own checks.
 
@@ -121,11 +122,11 @@ To test an edited project before publishing, get the separate [Adapter Checks ZI
 Start in an empty private folder beside the extracted runtime. Run these commands on either system.
 
 ```sh
-node ../orgkit-runtime-1.26.0/bin/orgkit.js starter capability contracts/summary summary
-node ../orgkit-runtime-1.26.0/bin/orgkit.js check summary/capability.json
+node ../orgkit-runtime-1.27.0/bin/orgkit.js starter capability contracts/summary summary
+node ../orgkit-runtime-1.27.0/bin/orgkit.js check summary/capability.json
 ```
 
-You can also invoke `..\orgkit-runtime-1.26.0\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.26.0/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
+You can also invoke `..\orgkit-runtime-1.27.0\orgkit.cmd` in PowerShell or `sh ../orgkit-runtime-1.27.0/orgkit` on POSIX. Continue with the [three-publisher guide](docs/starter.md). In examples using `node bin/orgkit.js`, replace the path with the installed CLI and keep your own project directory as the working directory.
 
 - [Start a complete signed example](CONTRIBUTING.md) with `create`, or [generate a read adapter](docs/openapi.md) from an OpenAPI document.
 - [Choose publisher keys and review permissions](docs/market.md) before granting any adapter access. The ZIP includes executable code. A provenance check identifies its origin, and native adapters run with your account's permissions.

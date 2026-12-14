@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { checkedSize, requiredOutputs } from './check-requirements.js'
-import { matchesSuiteSource } from './check-template.js'
+import { matchesSuiteExport, matchesSuiteSource, validSuiteBindings } from './check-template.js'
 import { compatible } from './compose.js'
 import { digest, ensure, inspect, MAX_BYTES, read } from './io.js'
 import { dependencies } from './pins.js'
@@ -92,7 +92,7 @@ function designSchemas(schema) {
 const designSchema = designSchemas(design)
 
 // This static checklist cannot assert test execution or evidence verification.
-// Only a separately selected suite's signed blueprint and export are public.
+// Only the signed blueprint, export and any explicit output target are public.
 // Omit vectors, fixtures, digests and signing identities in both MCP formats.
 const sorted = (names) => names.every((name, i) => !i || names[i - 1] < name)
 const labels = z.array(field(label)).max(100).refine(sorted)
@@ -115,7 +115,13 @@ const checklist = z.object({
         instances: z.array(field(path)).min(1).max(256),
         exports: labels,
         caseCount: count.max(16),
-        suiteSource: z.object({ harness: exactRef, port: field(label) }).optional(),
+        suiteSource: z
+          .object({
+            harness: exactRef,
+            port: field(label),
+            target: field(packageName + '@' + version + '#' + label).optional(),
+          })
+          .optional(),
         readActions: labels,
         writeActions: labels,
         status: z.enum(['pending', 'missing-suite', 'invalid-suite']),
@@ -234,7 +240,7 @@ function projectHarnesses(requested, checks, raw) {
           row.contract === test.contract &&
           row.caseCount === test.caseCount &&
           providers.includes(row.provider) &&
-          matchesSuiteSource(row.suiteSource, page.candidates[i], test.export) &&
+          matchesSuiteExport(raw.checklist.outputs, row, page.candidates[i], test.export) &&
           isDeepStrictEqual(row.readActions, test.readActions) &&
           isDeepStrictEqual(row.fixtures, names),
         invalid,
@@ -259,6 +265,8 @@ function projectChecklist(root, resources, raw) {
       invalid,
     )
   const report = checklist.parse(checkedSize(raw))
+  // Validate private digests and physical targets before projecting either reply.
+  ensure(validSuiteBindings(raw.outputs), invalid)
   const ids = new Set(resources.map((r) => r.id))
   const { expected, untestable } = requiredOutputs(resources)
   ensure(
@@ -270,15 +278,8 @@ function projectChecklist(root, resources, raw) {
     invalid,
   )
   const exports = new Set(Object.keys(root.exports || {}))
-  const sources = new Map()
-  const identities = new Map()
-  const suites = new Map()
-  function consistent(map, key, value) {
-    if (map.has(key)) ensure(isDeepStrictEqual(map.get(key), value), invalid)
-    else map.set(key, value)
-  }
   let previous = ''
-  for (const [index, row] of report.outputs.entries()) {
+  for (const row of report.outputs) {
     const key = outputKey(row)
     const output = expected.get(key)
     ensure(
@@ -296,19 +297,6 @@ function projectChecklist(root, resources, raw) {
         !row.readActions.some((name) => row.writeActions.includes(name)),
       invalid,
     )
-    // Several components can share one capability. Its selected suite and the
-    // signed blueprint's identity must agree wherever either appears.
-    consistent(sources, row.contract, row.suiteSource)
-    if (row.suiteSource) {
-      const { harness, port } = row.suiteSource
-      const { suite, suiteSource } = raw.outputs[index]
-      ensure(row.status === 'pending', invalid)
-      fingerprint.parse(suite)
-      const sha256 = fingerprint.parse(suiteSource.sha256)
-      const signer = fingerprint.parse(suiteSource.signer)
-      consistent(identities, harness, { sha256, signer })
-      consistent(suites, harness + '#' + port, { contract: row.contract, suite })
-    }
     for (const name of row.exports) {
       ensure(exports.delete(name) && root.provides?.[name] === row.contract, invalid)
       // Only a direct component exposes its physical port in the caller's root.

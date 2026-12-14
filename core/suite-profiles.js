@@ -62,21 +62,42 @@ function boundSuite(catalog, test, port, contract) {
   return ports[port]
 }
 
+// Follow an alias to the exact unit of coverage used for installation.
+export function suiteTarget(graph, port, contract) {
+  const leaf = graph.outputs[port]
+  const component = leaf && graph.resources.find((r) => r.id === leaf.id)
+  ensure(
+    leaf?.contract === contract && component?.provides[leaf.port] === contract,
+    'Unexpected test output',
+  )
+  return component.package + '@' + component.version + '#' + leaf.port
+}
+
 // Only intake's explicit operator selection can propose new assignments.
-// Carry the original signer and bytes across each review boundary.
-export function suiteBindings(catalog, refs) {
+export function suiteBindings(catalog, refs, graphs, byOutput = false) {
   const result = {}
+  let count = 0
   for (const harness of refs) {
     const test = testBlueprint(catalog, harness)
     const { signer, sha256, manifest } = test.record
     for (const port of Object.keys(test.ports).sort()) {
+      ensure(++count <= 256, 'Too many approved behavior suites')
       const contract = manifest.provides?.[port]
       const spec = boundSuite(catalog, test, port, contract)
-      ensure(!Object.hasOwn(result, contract), 'Choose one test suite for each capability')
       const row = suiteInfo(catalog.packages.get(contract).manifest, spec)
       ensure(row.status === 'pending', 'Unusable signed test suite')
-      result[contract] = { harness, port, sha256, signer }
-      ensure(Object.keys(result).length <= 256, 'Too many approved behavior suites')
+      const binding = { harness, port, sha256, signer }
+      const target = graphs && suiteTarget(graphs.get(harness), port, contract)
+      if (byOutput) {
+        ensure(target, 'Missing test graph')
+        const group = (result[contract] ??= { suite: row.suite, outputs: {} })
+        ensure(row.suite === group.suite, 'Use identical vectors for one contract')
+        ensure(!Object.hasOwn(group.outputs, target), 'Choose one test per component output')
+        group.outputs[target] = binding
+      } else {
+        ensure(!Object.hasOwn(result, contract), 'Choose one test suite for each capability')
+        result[contract] = binding
+      }
     }
   }
   return result
@@ -84,20 +105,57 @@ export function suiteBindings(catalog, refs) {
 
 // Never discover or select a default from third-party metadata. A stale
 // approval must fail even when a different suite could satisfy the contract.
-export function resolveSuite(catalog, contract, profiles) {
-  const suiteSource = catalog.policy?.behaviorSuites?.[contract]
-  if (!suiteSource)
-    return { spec: catalog.packages.get(contract)?.manifest.metadata?.['orgkit.behavior'] }
-  const { harness, port, sha256, signer } = suiteSource
-  // A checklist can reference many ports on one large Blueprint. Reuse its
-  // validated profile only within this read of a single catalog.
+export function resolveSuite(catalog, contract, { profiles, target, trace } = {}) {
+  const approval = catalog.policy?.behaviorSuites?.[contract]
+  const cap = catalog.packages.get(contract)?.manifest
+  if (!approval) return { spec: cap?.metadata?.['orgkit.behavior'] }
+  const grouped = approval.outputs !== undefined
+  const binding = grouped ? approval.outputs[target] : approval
+  if (!binding) {
+    ensure(
+      !Object.hasOwn(cap.metadata || {}, 'orgkit.behavior'),
+      'Cannot replace an embedded behavior suite',
+    )
+    return {}
+  }
+  const { harness, port, sha256, signer } = binding
+  // Reuse a validated profile and graph only within this read of a catalog.
   const test = profiles?.get(harness) ?? testBlueprint(catalog, harness)
   profiles?.set(harness, test)
   ensure(
     test.record.sha256 === sha256 && test.record.signer === signer,
     'Approved test Blueprint changed',
   )
-  return { spec: boundSuite(catalog, test, port, contract), suiteSource }
+  const spec = boundSuite(catalog, test, port, contract)
+  if (grouped) {
+    ensure(digest(spec) === approval.suite, 'Approved test vectors changed')
+    test.graph ??= trace(catalog, test.record.manifest)
+    ensure(
+      !test.graph.workflows.length && suiteTarget(test.graph, port, contract) === target,
+      'Test output changed',
+    )
+    return { spec, suiteSource: { ...binding, target } }
+  }
+  return { spec, suiteSource: binding }
+}
+
+// Keep only assignments for test Blueprints and components on this host.
+export function installedSuites(assignments, selected) {
+  const result = {}
+  for (const [contract, source] of Object.entries(assignments || {})) {
+    if (!selected.has(contract)) continue
+    if (!source.outputs) {
+      if (selected.has(source.harness)) result[contract] = source
+      continue
+    }
+    const outputs = Object.fromEntries(
+      Object.entries(source.outputs).filter(
+        ([target, binding]) => selected.has(target.split('#')[0]) && selected.has(binding.harness),
+      ),
+    )
+    if (Object.keys(outputs).length) result[contract] = { suite: source.suite, outputs }
+  }
+  return result
 }
 
 export function suiteInfo(cap, spec, broken = false) {

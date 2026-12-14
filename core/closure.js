@@ -172,7 +172,8 @@ export function designBlueprint(catalog, data) {
   ensure(!data.part || !data.includeChecks, 'Check outputs on a complete parent blueprint')
   const resolved = data.part ? partGraph(catalog, root) : graph(catalog, root, true)
   const release = pinRelease(catalog, root, resolved.selections)
-  const checklist = data.includeChecks === true && designChecks(catalog, resolved, release.review)
+  const checklist =
+    data.includeChecks === true && designChecks(catalog, resolved, release.review, updateGraph)
   return {
     scope: 'design',
     ...release,

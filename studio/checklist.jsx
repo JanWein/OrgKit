@@ -1,7 +1,7 @@
 import React from 'react'
 import { Download } from 'lucide-react'
 import { checkTemplate } from '../core/check-template.js'
-import { validSuiteSource } from './check-identity'
+import { validSuiteSources } from './check-identity'
 import { download } from './model'
 
 function SuiteSource({ source }) {
@@ -9,11 +9,18 @@ function SuiteSource({ source }) {
     <div role="region" aria-label="Signed suite source" className="suite-source">
       <b>Signed suite source</b>
       <p>
-        The operator selected this signed test blueprint to supply a suite separately from the capability
-        contract. The signature identifies the publisher. Passing the checks still requires independent
-        evidence.
+        {source.target
+          ? 'The operator selected this suite for one output of this component version. Other implementations need their own selection.'
+          : 'The operator selected this signed test blueprint to supply a suite separately from the capability contract. The signature identifies the publisher.'}{' '}
+        Passing the checks still requires independent evidence.
       </p>
       <dl>
+        {source.target && (
+          <>
+            <dt>Target output</dt>
+            <dd>{source.target}</dd>
+          </>
+        )}
         <dt>Test blueprint</dt>
         <dd>{source.harness}</dd>
         <dt>Suite export</dt>
@@ -122,7 +129,7 @@ export default function BehaviorChecks({ checklist, children }) {
       <h4>Behavior checks</h4>
       {checklist.unavailable ? (
         <p>This design is too large to list behavior checks. You can still review the release.</p>
-      ) : !checklist.outputs.every(validSuiteSource) ? (
+      ) : !validSuiteSources(checklist.outputs) ? (
         <p role="alert">Invalid suite source. You can still review the release.</p>
       ) : (
         <>

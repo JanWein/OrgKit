@@ -17,7 +17,7 @@ export async function checkContext({ root, policy, releases }) {
   const catalog = await installationCatalog(policy, true)
   const graph = updateGraph(catalog, draft)
   const bindings = releaseBindings(catalog, graph.selections, graph.resources, mapping, false)
-  const report = checkRequirements(catalog, graph, sha(pretty(draft)), mapping)
+  const report = checkRequirements(catalog, graph, sha(pretty(draft)), mapping, updateGraph)
 
   return { catalog, report, mapping, bindings }
 }

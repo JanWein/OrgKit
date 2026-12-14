@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.27.0
+
+Follow [shared tests](shared-tests.md) or [gemeinsame Tests](gemeinsame-tests.md). In the extracted runtime with Git, Node.js 24 and Python 3.12 with SQLite, run `node qualification/authoring.mjs --compare`. Require `compared-projects`, 11 simulated publishers, 15 signed releases, seven original pins, four matching outputs, eight cases and three rejected submissions. The test host must verify its installed bytes and the recipient must verify the public evidence without running the adapters.
+
+On activation require four checked outputs and eight adapter files. Require four distinct approvals, two tickets and two notices after a Hub restart with no duplicates on reconciliation. Repeat the previous single-project procedure separately. Run the signed suites and intake regression tests to check mismatched sources, duplicate outputs and differing vectors. A successful native trial covers the sampled cases and local restart only. All identities and approvals are controlled locally.
+
 ## Runtime 1.26.0
 
 Follow [Signed behavior suites](signed-suites.md) or [Signierte Tests](signierte-tests.md). In the extracted runtime with Git and Node.js 24 run `node qualification/authoring.mjs --verify`. Require 12 signed packages across nine synthetic publisher identities, seven original selections preserved, six cases and three matched proofs. Reject a missing check, a changed signature and a changed Git fixture before staging. Only the test host should run the three known adapters during verification.

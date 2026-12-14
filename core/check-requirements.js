@@ -51,7 +51,7 @@ export function checkedSize(report) {
   return report
 }
 
-export function checkRequirements(catalog, graph, blueprint, mapping) {
+export function checkRequirements(catalog, graph, blueprint, mapping, trace) {
   const { expected, untestable } = requiredOutputs(graph.resources)
   const instances = new Map(graph.resources.map((r) => [r.id, ref(r)]))
   for (const [name, leaf] of Object.entries(graph.outputs)) {
@@ -65,21 +65,22 @@ export function checkRequirements(catalog, graph, blueprint, mapping) {
   const outputs = [...expected.keys()].sort().map((key) => {
     const row = expected.get(key)
     const { contract } = row
-    if (!suites.has(contract)) {
+    const cacheKey = catalog.policy?.behaviorSuites?.[contract]?.outputs ? key : contract
+    if (!suites.has(cacheKey)) {
       const cap = catalog.packages.get(contract).manifest
       try {
-        const { spec, suiteSource } = resolveSuite(catalog, contract, profiles)
+        const { spec, suiteSource } = resolveSuite(catalog, contract, { profiles, target: key, trace })
         const info = suiteInfo(cap, spec)
         if (suiteSource && info.status === 'pending') info.suiteSource = suiteSource
-        suites.set(contract, info)
+        suites.set(cacheKey, info)
       } catch {
-        suites.set(contract, suiteInfo(cap, undefined, true))
+        suites.set(cacheKey, suiteInfo(cap, undefined, true))
       }
     }
     row.instances.sort()
     row.exports.sort()
     if (mapping) row.adapter = mapping[row.provider]
-    Object.assign(row, suites.get(contract))
+    Object.assign(row, suites.get(cacheKey))
     bytes += Buffer.byteLength(JSON.stringify(row))
     withinBudget(bytes)
     return row
@@ -97,9 +98,9 @@ export function checkRequirements(catalog, graph, blueprint, mapping) {
   })
 }
 
-export function designChecks(catalog, graph, blueprint) {
+export function designChecks(catalog, graph, blueprint, trace) {
   try {
-    return checkRequirements(catalog, graph, blueprint)
+    return checkRequirements(catalog, graph, blueprint, undefined, trace)
   } catch (error) {
     // The optional projection must not prevent a previously valid export.
     if (error instanceof ChecklistLimit) return { unavailable: true }
