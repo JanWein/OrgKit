@@ -8,6 +8,10 @@ import { limit, parse } from './json.mjs'
 
 const image = /^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$/
 
+// Resolve Windows short names and junctions before excluding the working
+// directories from PATH. Use the same spelling for the child and bind mounts.
+const canonical = realpathSync.native
+
 function outside(root, path) {
   const rel = relative(root, path)
   return isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)
@@ -18,7 +22,7 @@ function outside(root, path) {
 function programs(bundle, cwd) {
   function allowed(path) {
     try {
-      const actual = realpathSync(path)
+      const actual = canonical(path)
       return [path, actual].every((p) => outside(bundle, p) && outside(cwd, p))
     } catch {
       return false
@@ -44,8 +48,8 @@ function command({ language, entry, cwd, container }) {
   const file = language === 'node' ? 'adapter.mjs' : language === 'python' ? 'adapter.py' : null
   if (!isAbsolute(entry) || !isAbsolute(cwd) || basename(entry) !== file || !lstatSync(entry).isFile())
     throw Error()
-  const bundle = realpathSync(dirname(entry))
-  cwd = realpathSync(cwd)
+  const bundle = canonical(dirname(entry))
+  cwd = canonical(cwd)
   if (!outside(bundle, cwd) || !outside(cwd, bundle) || !statSync(cwd).isDirectory()) throw Error()
   const { PATH, executable } = programs(bundle, cwd)
   const env = { PATH, TMP: cwd, TEMP: cwd, TMPDIR: cwd, PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' }

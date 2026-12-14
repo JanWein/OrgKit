@@ -63,7 +63,7 @@ test('one UTF-8 request and a private case environment per invocation', async (t
     ORGKIT_SECRET_TOKEN: 'synthetic',
     ORGKIT_DESTINATION: 'https://example.invalid/',
     UNRELATED_TOKEN: 'synthetic',
-    PATH: ['', '.', options.cwd, process.env.PATH].join(delimiter),
+    PATH: ['', '.', options.cwd, await realpath(options.cwd), process.env.PATH].join(delimiter),
   })
   for (const previous of [false, true]) {
     assert.deepEqual(await invoke(options), {
@@ -186,7 +186,7 @@ test('the offline container command mounts only the reviewed bundle and writable
 
 test('rejects unknown runners and relative Python lookup before execution', async (t) => {
   const options = await fixture(t, 'print("unused")', 'python')
-  environment(t, { PATH: ['', '.', options.cwd].join(delimiter) })
+  environment(t, { PATH: ['', '.', options.cwd, await realpath(options.cwd)].join(delimiter) })
   for (const extra of [{}, { language: 'shell' }, { entry: 'adapter.py' }])
     await assert.rejects(invoke({ ...options, ...extra }), /configuration/)
 })
