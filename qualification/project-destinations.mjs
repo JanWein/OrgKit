@@ -1,15 +1,44 @@
 // Run only with the disposable loopback services from qualification/projects.py
 // or tests/project-destinations.test.js. Never approve deliveries to external hosts.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { read, write } from '../core/io.js'
+import { read, sha, write } from '../core/io.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
 import { launchOffice } from '../tests/office-stack.js'
 
 let phase = 'fixture'
+// Run the standalone reader without any Hub, worker or registry credentials.
+function audit(command, args, refuse = false) {
+  const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env
+  const result = spawnSync(
+    process.execPath,
+    [resolve(process.env.ORGKIT_AUDIT_ENTRY || 'examples/portfolio-audit/audit.mjs'), command, ...args],
+    {
+      env: { PATH, SystemRoot, TEMP, TMP, TMPDIR },
+      encoding: 'utf8',
+      timeout: 60_000,
+      windowsHide: true,
+    },
+  )
+  assert(!result.error && result.status !== null)
+  if (refuse) {
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Portfolio audit failed\./)
+    assert.equal(result.stdout, '')
+    return
+  }
+  assert.equal(result.status, 0)
+  const report = JSON.parse(result.stdout)
+  assert.equal(report.teams, 2)
+  if (command !== 'prepare') assert.equal(report.pairs, 2)
+  if (command !== 'verify') assert.match(report.sha256, /^[a-f0-9]{64}$/)
+  return report
+}
+
 async function trial() {
   const dir = resolve(process.argv[2])
   const file = resolve(dir, 'portfolio.json')
@@ -44,7 +73,7 @@ async function trial() {
   const transfer = { archive, sha256, publisher, publicKey: source.publicKey }
   const installation = resolve(dir, 'recipient')
   phase = 'adoption'
-  const { api, close, apply } = await launchOffice(installation, file, (base, settings) =>
+  const { api, close, apply, whileStopped } = await launchOffice(installation, file, (base, settings) =>
     projectPortfolio(base, settings, 4344, transfer),
   )
   const policyFile = resolve(installation, 'policy.json')
@@ -82,6 +111,14 @@ async function trial() {
       }
     }
     assert.doesNotMatch(JSON.stringify(proposal), /\.secret|secretFiles|TOKEN|credentialFile/)
+    phase = 'record the reviewed destinations'
+    const proposed = resolve(dir, 'proposal.json')
+    const review = resolve(dir, 'review.json')
+    const receipt = resolve(dir, 'receipt.json')
+    const access = resolve(dir, 'access.json')
+    await write(proposed, proposal)
+    const prepared = audit('prepare', [proposed, resolve(dir, 'targets.json'), review])
+    assert.equal(sha(await readFile(review)), prepared.sha256)
     await assert.rejects(planner('apply', { review: plan.review }))
     phase = 'deployment'
     const result = await owner('apply', { review: plan.review })
@@ -204,7 +241,39 @@ async function trial() {
     const status = await owner('status')
     assert.equal(status.length, 8)
     assert(status.every((r) => r.healthy))
+    const args = [installation, review, prepared.sha256]
+    const captured = await whileStopped(async () => {
+      phase = 'reject changed worker code'
+      const adapter = resolve(installation, 'worker/issues/checked-issues.mjs')
+      const original = await readFile(adapter)
+      try {
+        await writeFile(adapter, Buffer.concat([original, Buffer.from('\n')]))
+        audit('capture', [...args, receipt], true)
+      } finally {
+        await writeFile(adapter, original)
+      }
+      phase = 'capture stopped worker receipts'
+      const proof = audit('capture', [...args, receipt])
+      const bytes = await readFile(receipt)
+      assert.equal(sha(bytes), proof.sha256)
+      assert.doesNotMatch(bytes.toString(), /\.secret|secretFiles|TOKEN|credentialFile/)
+      phase = 'restart'
+      return proof
+    })
+    phase = 'refuse a live installation'
+    audit('capture', [...args, resolve(dir, 'live-receipt.json')], true)
+    phase = 'disconnect after restart'
+    assert.deepEqual(await owner('deliveries'), jobs)
     assert.equal((await apply(project)).removed.length, 8)
+    phase = 'refuse changed evidence before remote reads'
+    const changed = resolve(dir, 'changed.json')
+    await writeFile(changed, Buffer.concat([await readFile(receipt), Buffer.from(' ')]))
+    audit('verify', [changed, captured.sha256, access, prepared.sha256], true)
+    phase = 'refuse a different review digest'
+    assert.notEqual(captured.sha256, prepared.sha256)
+    audit('verify', [receipt, captured.sha256, access, captured.sha256], true)
+    phase = 'check retained remote records after teardown'
+    const verified = audit('verify', [receipt, captured.sha256, access, prepared.sha256])
     console.log(
       JSON.stringify({
         projects: 2,
@@ -214,6 +283,11 @@ async function trial() {
         sameTicketRetried: true,
         roomChangeBlocked: true,
         identicalTransfer: true,
+        auditedPairs: verified.pairs,
+        liveCaptureBlocked: true,
+        changedAdapterBlocked: true,
+        editedReceiptBlocked: true,
+        wrongReviewBlocked: true,
       }),
     )
   } finally {

@@ -111,7 +111,22 @@ jobs:
       - run: node --test examples/project-lab/adapter.test.mjs
       - run: node examples/project-lab/start.mjs . --check
       - run: node qualification/withdrawal.mjs
-      - run: python3 qualification/projects.py
+      - name: Package the standalone portfolio auditor
+        run: |
+          python3 scripts/portfolio-audit.py "$RUNNER_TEMP/kit"
+          python3 scripts/portfolio-audit.py "$RUNNER_TEMP/rebuild"
+          cmp "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/rebuild/"*.zip
+          python3 -m zipfile -e "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/unpacked"
+      - name: Check delivery and read back both projects with the packaged auditor
+        run: |
+          export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.0.0/audit.mjs"
+          python3 qualification/projects.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portfolio-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kit/orgkit-portfolio-audit-1.0.0.zip
+          if-no-files-found: error
+          retention-days: 7
 
   checkpoint:
     name: Create recovery point
@@ -418,6 +433,24 @@ jobs:
           node "$runtime/examples/project-transfer/try.mjs" --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node "$runtime/examples/it-kit/studio.mjs" --check
+
+  portfolio-audit:
+    name: Attest the verified standalone portfolio auditor
+    if: github.ref == 'refs/tags/portfolio-audit-v1.0.0' && github.event_name == 'push'
+    needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer, portable, portable-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portfolio-audit-${{ github.run_attempt }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: orgkit-portfolio-audit-1.0.0.zip
+          create-storage-record: false
 
   provenance:
     name: Attest verified release downloads

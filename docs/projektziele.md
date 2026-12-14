@@ -79,6 +79,8 @@ Die Übernahme prüft beide Werte, die Signaturen und alle elf Pakete anhand der
 
 ## Installation prüfen und bereitstellen
 
+Für eine spätere Prüfung mit [Portfolio Audit](../examples/portfolio-audit/ANLEITUNG.md) brauchst du die erwarteten Konten und Repository-IDs. Sichere den Vorschlag vor der Freigabe. Erfasse die lokalen Belege nach dem Stoppen der Dienste und vor dem Entfernen der Ressourcen.
+
 Prüfe in `policy.json` die erwarteten Pakete und die Prüfsummen der Verbindungen, in `worker/policy.json` jede URL, jeden Token-Pfad und jeden Adapter sowie in `hub.json` die Rollen und Freigaberegeln. Vergleiche die beiden Dateien mit den CI-Regeln.
 
 - Kontrolliere in `worker/check/rule.json` für jeden Lesepfad wie `projects/billing/check` den Kontext (`context`) und das veröffentlichende Konto (`creator`).

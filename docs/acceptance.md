@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Portfolio Audit 1.0.0 with runtime 1.15.0
+
+From a checkout with Node.js 24 and dependencies installed, run `node --test tests/portfolio-*.test.js tests/project-destinations.test.js`. The two-project fixture checks a refused deployment attempt, failure and retry after a CI change, a changed room, live-writer exclusion, a changed adapter, stopped capture, restart, teardown, mismatched digests and six independent GET requests with synthetic credentials. The other tests cover the original proposal, roles, audit ordering, changed workflows, signatures, more than twenty retained receipts and mismatched or unavailable remote records.
+
+The Linux [service trial](../qualification/projects.py) requires Docker, Node.js 24 and Python 3.12. Run `python3 qualification/projects.py` from the checkout. The workflow runs the [disposable portfolio](../qualification/project-destinations.mjs) with the extracted [standalone package](../scripts/portfolio-audit.py) and separate observer accounts for each private repository and room. Expect `auditedPairs: 2` and `separateObserverAccounts: true`. Record the original service IDs before deployment and compare both results after teardown. Credentials, repositories and containers remain under common administration. The [operator procedure](../examples/portfolio-audit/README.md) describes the additional trust decisions for an outside reader.
+
 ## Runtime 1.15.0
 
 Run `node qualification/portable/design.mjs . --separate` with Node.js 24 and Git. The [recipient](../qualification/portable/operate.mjs) compares the design, operator plan, approval proposal and actual deployment. Expect eleven pinned requests, a rejected incorrect pin with no change to the revision or pending work, and a matching active lock. Add `--compare-python` with the [Python dependencies](../examples/interop/README.md#compare-a-pinned-blueprint-with-a-plan) installed. A second implementation checks both responses before approval and rejects a changed digest. This trial uses disposable credentials, native local adapters and synthetic data.

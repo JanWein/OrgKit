@@ -79,6 +79,8 @@ Adoption checks both values, signatures and all eleven releases against the loca
 
 ## Review the installation and deploy
 
+To compare the installation with the proposal and check deliveries later, first prepare the expected account names and repository IDs in [Portfolio Audit](../examples/portfolio-audit/README.md). Record the proposal before approval. Capture local records after stopping services and before disconnecting any resource.
+
 Inspect `policy.json` for the expected releases and connection pins, `worker/policy.json` for each URL, token path and adapter, and `hub.json` for roles and routes. Compare the two sets of CI rules.
 
 - In `worker/check/rule.json`, check the reader's `context` and `creator` for each path such as `projects/billing/check`.

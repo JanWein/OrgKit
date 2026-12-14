@@ -24,6 +24,7 @@ test('the project qualification sends tickets and notices only to the project wh
   }
   const deliveries = new Set()
   const writes = []
+  const audited = []
   let failure
 
   // Keep the first unexpected request, even if a provider handles the error and retries.
@@ -31,12 +32,12 @@ test('the project qualification sends tickets and notices only to the project wh
     const routes = new Map()
     const server = createServer(async (req, res) => {
       try {
-        const prefix = [...routes.keys()].find((key) => req.url.startsWith(key))
+        const prefix = [...routes.keys()].find((key) => req.url.startsWith(key) || req.url + '/' === key)
         assert(prefix, 'Unexpected destination')
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         const [code, response] = routes.get(prefix)(
-          req.method + ' ' + req.url.slice(prefix.length),
+          req.url + '/' === prefix ? req.method : req.method + ' ' + req.url.slice(prefix.length),
           req.headers.authorization,
           chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined,
         )
@@ -58,6 +59,8 @@ test('the project qualification sends tickets and notices only to the project wh
   const gitea = await service()
   const matrix = await service()
   const teams = []
+  const targets = []
+  const access = []
   for (const [id, project] of [
     ['billing', 'Billing'],
     ['stock', 'Stock'],
@@ -67,13 +70,21 @@ test('the project qualification sends tickets and notices only to the project wh
     const context = 'orgkit/verify'
     const commit = commits[id]
     const tokens = {}
-    for (const name of ['ci', 'gitea', 'matrix']) {
+    for (const name of ['ci', 'gitea', 'matrix', 'audit', 'observer']) {
       tokens[name] = randomBytes(20).toString('hex')
       await writeFile(resolve(root, id + '-' + name + '.secret'), tokens[name], { mode: 0o600 })
     }
-    let issue
+    const identity = { id: teams.length + 1, full_name: repository }
+    let issue, event
     let verified = false
     const repo = gitea('/api/v1/repos/' + repository + '/', (route, auth, data) => {
+      if (auth === 'token ' + tokens.audit) {
+        assert(issue && event)
+        assert.equal(data, undefined)
+        assert(['GET', 'GET issues/1'].includes(route), 'Unexpected Gitea audit request')
+        audited.push(id + (route === 'GET' ? ':repo' : ':issue'))
+        return [200, route === 'GET' ? identity : issue]
+      }
       const reader = auth === 'token ' + tokens.ci
       const writer = auth === 'token ' + tokens.gitea
       assert(reader || writer, 'Wrong Gitea credential for ' + id)
@@ -113,12 +124,20 @@ test('the project qualification sends tickets and notices only to the project wh
         title: 'Review ' + project + ' at ' + commit.slice(0, 12),
         body: 'Review Git commit ' + commit + '.\n\norgkit-delivery-' + delivery,
       })
-      issue = { ...data, number: 1 }
+      issue = { ...data, number: 1, repository: identity, user: { login: creator }, pull_request: null }
       deliveries.add(delivery)
       writes.push(id + ':issue')
       return [201, issue]
     })
+    const sender = '@' + creator + ':localhost'
     const room = matrix('/_matrix/client/v3/rooms/%21' + id + '%3Alocalhost/', (route, auth, data) => {
+      if (auth === 'Bearer ' + tokens.observer) {
+        assert(event)
+        assert.equal(data, undefined)
+        assert.equal(route, 'GET event/%24' + id)
+        audited.push(id + ':notice')
+        return [200, event]
+      }
       assert(auth === 'Bearer ' + tokens.matrix, 'Wrong Matrix credential for ' + id)
       if (route === 'GET state/m.room.create') return [200, {}]
       if (route === 'GET state/m.room.encryption') return [404, { errcode: 'M_NOT_FOUND' }]
@@ -129,6 +148,15 @@ test('the project qualification sends tickets and notices only to the project wh
         body: project + ' · Review ticket #1 opened for commit ' + commit + '.',
         'm.mentions': {},
       })
+      assert(!event)
+      event = {
+        event_id: '$' + id,
+        type: 'm.room.message',
+        origin_server_ts: Date.now(),
+        room_id: '!' + id + ':localhost',
+        sender,
+        content: data,
+      }
       deliveries.add(route.slice(-64))
       writes.push(id + ':notice')
       return [200, { event_id: '$' + id }]
@@ -140,8 +168,22 @@ test('the project qualification sends tickets and notices only to the project wh
       commitStatus: { creator, context, credentialFile: id + '-ci.secret' },
       matrix: { url: room, credentialFile: id + '-matrix.secret' },
     })
+    targets.push({
+      id,
+      project,
+      gitea: { url: repo, repositoryId: identity.id, author: creator },
+      matrix: { url: room, sender },
+      commitStatus: { context, creator },
+    })
+    access.push({
+      id,
+      gitea: { url: repo, credentialFile: id + '-audit.secret' },
+      matrix: { url: room, credentialFile: id + '-observer.secret' },
+    })
   }
   await writeFile(resolve(root, 'portfolio.json'), JSON.stringify({ teams }))
+  await writeFile(resolve(root, 'targets.json'), JSON.stringify({ teams: targets }))
+  await writeFile(resolve(root, 'access.json'), JSON.stringify({ teams: access }))
 
   const child = spawn(process.execPath, [resolve('qualification/project-destinations.mjs'), root], {
     stdio: ['pipe', 'ignore', 'pipe'],
@@ -203,6 +245,10 @@ test('the project qualification sends tickets and notices only to the project wh
     assert(checks.has('stock:success'))
     assert.deepEqual(writes, ['billing:issue', 'billing:notice', 'stock:issue', 'stock:notice'])
     assert.equal(deliveries.size, 4)
+    assert.deepEqual(
+      audited.sort(),
+      teams.flatMap(({ id }) => [id + ':issue', id + ':notice', id + ':repo']),
+    )
   } finally {
     if (child.pid && child.exitCode === null && child.signalCode === null) child.kill()
     await closed

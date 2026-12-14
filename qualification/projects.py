@@ -30,19 +30,19 @@ def docker(*args):
     return result.stdout.strip()
 
 
-def request(port, path, body=None, auth=None):
+def request(port, path, body=None, auth=None, *, method=None):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
         headers = {"Content-Type": "application/json"}
         if auth:
             headers["Authorization"] = auth
-        connection.request("POST" if body is not None else "GET", path,
+        connection.request(method or ("POST" if body is not None else "GET"), path,
                            json.dumps(body) if body is not None else None, headers)
         response = connection.getresponse()
         data = response.read()
         if response.status // 100 != 2:
             raise RuntimeError(f"Trial request failed on {path.split('?')[0]} ({response.status})")
-        return json.loads(data)
+        return None if response.status == 204 else json.loads(data)
     finally:
         connection.close()
 
@@ -75,12 +75,16 @@ def gitea_account(git, user):
     return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
 
 
-def matrix_room(matrix, port, user, name):
+def matrix_account(matrix, port, user):
     password = secrets.token_hex(32)
     docker("exec", matrix, "register_new_matrix_user", "http://localhost:8008", "-c",
            "/data/homeserver.yaml", "-u", user, "-p", password, "--no-admin")
-    token = request(port, "/_matrix/client/v3/login", {"type": "m.login.password",
+    return request(port, "/_matrix/client/v3/login", {"type": "m.login.password",
         "identifier": {"type": "m.id.user", "user": user}, "password": password})["access_token"]
+
+
+def matrix_room(matrix, port, user, name):
+    token = matrix_account(matrix, port, user)
     room_id = request(port, "/_matrix/client/v3/createRoom", {
         "name": name, "preset": "private_chat", "creation_content": {"m.federate": False}},
         "Bearer " + token)["room_id"]
@@ -139,6 +143,7 @@ def project_destinations(root, git, gp, matrix, mp):
     """Regress and restore an approved check, then verify both projects after teardown."""
     context = "orgkit/verify"
     teams, commits, services = {}, {}, {}
+    targets, access = [], []
     tokens = set()
 
     def credential(name, token):
@@ -173,7 +178,19 @@ def project_destinations(root, git, gp, matrix, mp):
             "name": "issues", "scopes": ["read:repository", "write:issue", "read:user"]}, basic)["sha1"]
         reader = request(gp, endpoint, {
             "name": "status-reader", "scopes": ["read:repository"]}, basic)["sha1"]
+        # A distinct observer with repository read permission. Its account and
+        # the service fixture remain under the same test administrator.
+        observer = user + "observer"
+        account = gitea_account(git, observer)
+        request(gp, repo + "collaborators/" + observer, {"permission": "read"}, basic, method="PUT")
+        auditor = request(gp, f"/api/v1/users/{observer}/tokens", {
+            "name": "audit", "scopes": ["read:user", "read:repository", "read:issue"]}, account)["sha1"]
+        permissions = request(gp, repo.rstrip("/"), auth=account)["permissions"]
+        assert permissions["pull"] and not permissions["push"] and not permissions["admin"]
         room, token = matrix_room(matrix, mp, user, "OrgKit " + project)
+        witness = matrix_account(matrix, mp, observer)
+        request(mp, room + "invite", {"user_id": f"@{observer}:localhost"}, "Bearer " + token)
+        request(mp, room + "join", {}, "Bearer " + witness)
         services[key] = (repo, basic, room, "Bearer " + token)
         teams[key] = {
             "id": key, "project": project,
@@ -184,10 +201,27 @@ def project_destinations(root, git, gp, matrix, mp):
             "matrix": {"url": f"http://127.0.0.1:{mp}{room}",
                        "credentialFile": credential(key + "-matrix", token)},
         }
+        # Record service identities at creation, independently of the delivery receipts.
+        assert type(created["id"]) is int and created["id"] > 0
+        url = teams[key]["gitea"]["url"]
+        targets.append({
+            "id": key, "project": project,
+            "gitea": {"url": url, "repositoryId": created["id"], "author": user},
+            "matrix": {"url": teams[key]["matrix"]["url"], "sender": f"@{user}:localhost"},
+            "commitStatus": {"context": context, "creator": user},
+        })
+        access.append({
+            "id": key,
+            "gitea": {"url": url, "credentialFile": credential(key + "-audit", auditor)},
+            "matrix": {"url": teams[key]["matrix"]["url"],
+                       "credentialFile": credential(key + "-observer", witness)},
+        })
         publish(key, "success" if key == "billing" else "pending")
     assert commits["billing"] != commits["stock"]
     assert teams["billing"]["matrix"]["url"] != teams["stock"]["matrix"]["url"]
     (root / "portfolio.json").write_text(json.dumps({"teams": list(teams.values())}), encoding="utf-8")
+    (root / "targets.json").write_text(json.dumps({"teams": targets}), encoding="utf-8")
+    (root / "access.json").write_text(json.dumps({"teams": access}), encoding="utf-8")
 
     def readback(key, ready):
         repo, basic, room, bearer = services[key]
@@ -251,7 +285,8 @@ def project_destinations(root, git, gp, matrix, mp):
     assert all(a != b for a, b in zip(billing, stock, strict=True))
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
-                      "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True}))
+                      "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,
+                      "separateObserverAccounts": True}))
 
 
 def run():

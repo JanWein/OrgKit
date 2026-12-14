@@ -186,9 +186,13 @@ Two signed test portfolios had three resources and two workflows each. Upgrading
 
 With the same `^1.0.0` request, design review selected 1.1.0 and the previous deployment retained 1.0.0. A [pinned handoff](updates.md#pin-resolution) now keeps the initial catalog's selections in unchanged branches. An incompatible deployment preference blocks planning until the operator explicitly replans. A second trusted signer for the same package bytes fails at apply. The three-repository exercise checks eleven requests, the active lock and prior workflow decisions. An offline Python client also compares the proposal with the reviewed file. [Acceptance steps](acceptance.md#runtime-1150).
 
-## Next evidence after runtime 1.15
+## Iteration 28 · Check the delivery record against the installed portfolio
 
-Collect a handoff from a separate administrator. Compare its deployment receipts with the actual retained data, pending decisions and external service identities after a release or migration. A matching blueprint alone cannot establish that the operator installed the intended adapter, used the intended credentials or received independent approval.
+The previous service trial looked up recent issues and messages under the same accounts that created them. The recent actions also stop at twenty receipts. The [separate auditor](../examples/portfolio-audit/README.md) follows one approved revision through the full local receipt tables, event sequence and operator decisions. It checks the reference worker files, Git check rules and destinations. Review and receipt digests travel separately from the evidence. A reader uses locally approved endpoints to look up each exact issue and event, including after decommissioning. [Decision and limits](decisions/0017-portfolio-audit.md) · [reproduction](acceptance.md#portfolio-audit-100-with-runtime-1150).
+
+## Next evidence after Portfolio Audit 1.0
+
+Collect a handoff from a separate administrator. Compare the original deployment and subsequent revisions while decisions are still pending. The current auditor covers completed pairs during one deployment. It refuses unresolved and rejected work and cannot attribute historic execution to a human. Preserve decisions across migration and check both the old and new service identities.
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.
    Ask a contract author to supply an independently maintained suite, a separate operator to reproduce one approved run and a consumer to match the proof to an installed release. Observe how consumers handle a withdrawn reviewer key, a changed contract and an update with retained tickets.

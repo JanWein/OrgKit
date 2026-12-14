@@ -11,8 +11,11 @@ export async function launchOffice(dir, file, setup = office) {
   const { variables } = await setup(dir, file)
   const servers = []
   const original = new Map(variables.map((v) => [v, process.env[v]]))
+  const stop = async () => {
+    while (servers.length) await new Promise((ok) => servers.pop().server.close(ok))
+  }
   const close = async () => {
-    for (const s of servers.reverse()) await new Promise((ok) => s.close(ok))
+    await stop()
     for (const [key, value] of original) {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
@@ -22,8 +25,19 @@ export async function launchOffice(dir, file, setup = office) {
     const path = resolve(dir, name + '.json')
     await write(path, { ...(await read(path)), port: 0 })
     const server = await run(path)
-    servers.push(server)
+    servers.push({ path, run, server })
     return 'http://127.0.0.1:' + server.address().port
+  }
+  // Persist the test ports chosen by the OS so a restart uses the same
+  // registry and execution pins. The callback sees no live storage writers.
+  async function whileStopped(check) {
+    const saved = [...servers]
+    for (const { path, server } of saved)
+      await write(path, { ...(await read(path)), port: server.address().port })
+    await stop()
+    const result = await check()
+    for (const { path, run } of saved) servers.push({ path, run, server: await run(path) })
+    return result
   }
   try {
     for (const v of variables) process.env[v] = randomBytes(32).toString('hex')
@@ -43,7 +57,7 @@ export async function launchOffice(dir, file, setup = office) {
       )
       return api('operator', project)('apply', { review, confirm: project })
     }
-    return { api, url, apply, close }
+    return { api, url, apply, close, whileStopped }
   } catch (e) {
     await close()
     throw e
