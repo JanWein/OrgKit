@@ -50,7 +50,7 @@ async function adapters(base, teams) {
   const source = (path) => readFile(new URL(path, import.meta.url))
   const project = await source('./provider.mjs')
   const monitor = await source('./status/provider.mjs')
-  await copy(project, 'issues/provider.mjs')
+  await copy(await source('../../sdk/provider.mjs'), 'issues/sdk.mjs')
   await copy(monitor, 'issues/status/provider.mjs')
   const writer = await copy(await source('./checked-issues.mjs'), 'issues/checked-issues.mjs')
   const reader = await copy(project, 'projects.mjs')

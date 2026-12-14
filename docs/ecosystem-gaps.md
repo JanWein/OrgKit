@@ -170,6 +170,8 @@ The [verification procedure](acceptance.md#runtime-1130) distinguishes a twelve-
 
 An approved request could wait long enough for a new commit or a failed build. The [portfolio ticket writer](../examples/projects/checked-issues.mjs) now uses the issue account's existing read permission to check the revision and CI before creating a ticket. It records the attempt only after the checks pass. After an uncertain attempt the writer can only look up the issue. This avoids a second creation when a response is lost. No transaction spans those reads and the Gitea write. Preserving an operator's decisions across a service migration and proving third-party adoption remain open.
 
+The first attempt to share implementation code with the existing project adapter changed the file digest expected by the signed transfer fixture. A portable installation caught the mismatch. The portfolio now installs its own writer using the Node SDK and the monitor's status validator. The [compatibility check](../tests/project-portfolio-release.test.js) retains the original adapter hash. No earlier signature, authority or trust decision changes.
+
 ## Next evidence after runtime 1.13
 
 1. Obtain real maintainer-independent contributions and deployment evidence using [the participation guide](exchange.md#participate-independently). An additional internally generated key or runner cannot establish this.

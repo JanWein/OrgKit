@@ -30,7 +30,8 @@ async function fixture(t) {
   await mkdir(resolve(bundle, 'status'), { recursive: true })
   await mkdir(state)
   await mkdir(monitor)
-  for (const name of ['checked-issues.mjs', 'provider.mjs', 'status/provider.mjs']) {
+  await copyFile(resolve('sdk/provider.mjs'), resolve(bundle, 'sdk.mjs'))
+  for (const name of ['checked-issues.mjs', 'status/provider.mjs']) {
     await copyFile(new URL('../examples/projects/' + name, import.meta.url), resolve(bundle, name))
   }
   const calls = []

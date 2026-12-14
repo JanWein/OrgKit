@@ -20,6 +20,10 @@ const script = resolve('examples/projects/portfolio.mjs')
 const cli = async (...args) =>
   JSON.parse((await exec(process.execPath, [script, ...args], { windowsHide: true })).stdout)
 const different = (s) => (s[0] === 'a' ? 'b' : 'a') + s.slice(1)
+test('the signed transfer and Portfolio 1.0 retain their reviewed project adapter', async () => {
+  const adapter = await readFile(resolve('examples/projects/provider.mjs'))
+  assert.equal(sha(adapter), '0c65d5baef0cde8c44efbfc6972c44524631f726e3bdf7fdb7224eaa347dcead')
+})
 const projects = [
   { id: 'support', project: 'Support_v1.2' },
   { id: 'web', project: 'Shop-22' },
