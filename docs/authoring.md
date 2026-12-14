@@ -21,6 +21,16 @@ node qualification/authoring.mjs
 
 The [exercise](../qualification/authoring.mjs) creates four local signing identities, copies public JSON through disposable Git repositories and cleans up afterwards. Expect two adapter starters, seven pinned releases, three resources and two approval workflows. It also checks a wrong binding, a revoked contract and a stale publication approval. One process controls all four publishers. No adapter runs or receives permission to run.
 
+To test the same seven releases with [separately signed suites](signed-suites.md), choose one of the following commands. Both run the example Node.js adapters under your account in temporary workspaces. Use a reviewed copy of the runtime. An optional runtime directory goes before the flag.
+
+```powershell
+node qualification/authoring.mjs --verify
+node qualification/authoring.mjs --operate
+```
+
+- `--verify` adds the project, a test blueprint and three adapter releases. The test host runs six cases against a local Git checkout and fresh ticket and chat stores. The recipient checks all three endorsed reports without running the adapters. Look for `evidence.matched` equal to 3 and `evidence.recipientExecuted` equal to `false`.
+- `--operate` includes verification, then stages and activates the project on a local Hub. The exercise approves one ticket, restarts the Hub with the notification still waiting and approves that message separately. It checks both local records again after reconciliation. All roles use synthetic identities controlled by the exercise.
+
 ## 1. Create a local catalog to keep
 
 For a manual run, start PowerShell 7.4 or later in the same OrgKit root. Use one session for the following blocks. This path needs Node.js 24 and works offline. The new directory under your home folder holds the example keys as well as the public files. Keep it private.
@@ -169,5 +179,6 @@ The design should list `repo`, `desk/tracker` and `desk/team`. The `review` work
 ## Limits and next steps
 
 - Catalog-only intake accepts 1–32 distinct exact Capability, Component or Blueprint references. Supply `--indexes` and either `--anchors` or `--policy`. Omit adapter mappings, `--releases` and `--as`. There is no generated draft or adapter bindings file. Use a fresh destination and repeat review after any change.
+- A test author can use the [project test blueprint](../examples/projects/blueprints/behavior.json) to supply cases for `head`, `queue` and `channel` in `metadata["orgkit.suites"]`. Once that blueprint is pinned, signed and listed, select it separately with `--suites checks/project@1.0.0` for preview and approval of the full desk and Git selection in step 5. The two components alone in step 2 omit Git. Inspect `behaviorSuites` in the preview. The manual catalog above contains only the four original publishers.
 - `design --part` needs a policy, at least one required parent port and an exported output. A part cannot be deployed alone. Check behavior on the complete parent with a separately approved [adapter mapping and test plan](plan-checks.md).
 - To move from design to operation, follow [intake with adapters](intake.md) and [installation](install-blueprint.md) using reviewed implementations for the actual provider names. The sample catalog contains no executable releases. The generated starter projects use different names and still need implementations, tests and signatures.

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { checkedSize, checkRequirements } from './check-requirements.js'
 import { updateGraph } from './closure.js'
 import { checkExpiry, readMappings, verifySubmittedChecks } from './install-checks.js'
@@ -41,6 +42,7 @@ export function markChecks(catalog, report, rows, verified) {
     ensure(
       row.status === 'pending' &&
         row.suite === check.suite &&
+        isDeepStrictEqual(row.suiteSource, check.suiteSource) &&
         row.provider === check.provider &&
         row.adapter === check.adapter &&
         row.caseCount === check.cases,

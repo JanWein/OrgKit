@@ -4,11 +4,11 @@
 
 Du möchtest einzelne Verträge, Komponenten oder Teilvorlagen ohne Adapter übernehmen? [So erstellst du einen lokalen Katalog für eigene Bausteine](bausteine.md).
 
-Mit `intake` übernimmst du in OrgKit 1.25.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
+Mit `intake` übernimmst du in OrgKit 1.26.0 den Blueprint `operations/tools@1.0.0` für Gitea und Nextcloud. Du entscheidest, welchen Herausgebern du vertraust und welche Adapter zu den Komponenten gehören. Am Ende kannst du deinen eigenen Entwurf `consumer/tools@1.0.0` in Studio öffnen. Nach dem Entpacken funktioniert die Übung offline, ohne Zugangsdaten oder externe Dienste.
 
 ## Schnelltest
 
-Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.25.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
+Prüfe und entpacke das [Laufzeitpaket](../START.md). Öffne PowerShell 7 im Ordner `orgkit-runtime-1.26.0`. Du brauchst Node.js 24. npm und ein eigener Build entfallen.
 
 ```powershell
 node qualification/intake.mjs
@@ -143,3 +143,11 @@ node $cli studio catalog/draft.json --policy catalog/policy.json --port 14018
 ```
 
 Öffne die ausgegebene lokale Adresse. Falls Port 14018 belegt ist, wähle mit `--port` einen freien Port. Wähle **Prepare design** und **Review design** im Modus **Design only**. Beende Studio mit Strg+C. Für einen späteren Betrieb sind eine gesonderte Prüfung und Installation des Adaptercodes, lokale Berechtigungen und ein neuer Ausführungsplan erforderlich.
+
+## Signierte Tests auswählen
+
+Für die beiden Leser oben sind die Testfälle bereits im Vertrag enthalten. Fehlen sie bei einer anderen Capability, kannst du [separat signierte Tests](signierte-tests.md) übernehmen. Im [Projekt für Git, Tickets und Teamkommunikation](bausteine.md) ergänzt du dafür bei Vorschau und Freigabe `--suites checks/project@1.0.0`. Prüfe vorab den Herausgeber des Test-Blueprints und nimm seine Quelle in den freigegebenen Katalog auf.
+
+Gib `--suites` einmal mit 1 bis 8 unterschiedlichen, exakt versionierten Blueprint-Referenzen an. Trenne sie durch Kommas ohne Leerzeichen. Das funktioniert auch mit `--catalog-only`. Die Test-Blueprints müssen sich von den direkt angeforderten Paketen unterscheiden und dürfen nur bereits ausgewählte Komponenten verwenden.
+
+Prüfe in der Vorschau `suiteLinks` und `behaviorSuites`. Pro Vertragsversion siehst du die Referenz des Test-Blueprints, seinen Export, den Pakethash und den Fingerabdruck des Signaturschlüssels. Nach der Freigabe steht die Zuordnung in `policy.json`. Die Übernahme führt keine Tests aus und erteilt keine Ausführungsrechte. Erstelle anschließend die [Prüfliste](pruefliste.md).

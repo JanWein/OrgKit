@@ -21,6 +21,16 @@ node qualification/authoring.mjs
 
 Die [Übung](../qualification/authoring.mjs) erzeugt vier lokale Schlüsselpaare, kopiert öffentliche JSON-Dateien über temporäre Git-Repositories und räumt anschließend auf. Erwarte zwei Adaptervorlagen, sieben festgelegte Releases, drei Ressourcen und zwei Abläufe mit Freigabe. Die Übung prüft auch die Ablehnung einer falschen Verbindung, eines widerrufenen Vertrags und einer veralteten Freigabe zur Veröffentlichung. Ein Prozess steuert alle vier Herausgeber. Kein Adapter läuft oder erhält Ausführungsrechte.
 
+Für dieselben sieben Releases kannst du [separat signierte Tests](signierte-tests.md) ausprobieren. Wähle dafür einen der folgenden Befehle. Beide führen die Node.js-Beispieladapter unter deinem Benutzerkonto in temporären Verzeichnissen aus. Verwende ein geprüftes Laufzeitpaket. Einen optionalen Pfad zum Laufzeitverzeichnis gibst du vor dem Schalter an.
+
+```powershell
+node qualification/authoring.mjs --verify
+node qualification/authoring.mjs --operate
+```
+
+- `--verify` ergänzt das Projekt, einen Test-Blueprint und drei Adapter-Releases. Der Testrechner führt sechs Fälle mit einem lokalen Git-Repository und leeren Speichern für Tickets und Nachrichten aus. Der Empfänger prüft alle drei signierten Berichte, ohne die Adapter zu starten. Prüfe, ob `evidence.matched` den Wert 3 und `evidence.recipientExecuted` den Wert `false` hat.
+- `--operate` installiert und aktiviert das Projekt nach erfolgreicher Prüfung auf einem lokalen Hub. Die Übung gibt ein Ticket frei, startet den Hub mit der wartenden Nachricht neu und gibt die Nachricht separat frei. Nach dem Abgleich prüft sie beide lokalen Einträge erneut. Die Übung steuert alle Rollen mit synthetischen Identitäten.
+
 ## 1. Einen lokalen Katalog anlegen
 
 Öffne für den manuellen Ablauf PowerShell ab Version 7.4 im selben OrgKit-Stammverzeichnis. Führe die folgenden Blöcke in einer Sitzung aus. Dafür genügt Node.js 24. Alle Schritte funktionieren offline. Der neue Ordner unter deinem Benutzerverzeichnis enthält neben den öffentlichen Dateien auch die Testschlüssel. Halte ihn privat.
@@ -169,5 +179,6 @@ Der Entwurf sollte `repo`, `desk/tracker` und `desk/team` aufführen. Bei einer 
 ## Grenzen und nächste Schritte
 
 - `intake --catalog-only` akzeptiert 1 bis 32 unterschiedliche, exakte Referenzen auf Capabilities, Komponenten oder Blueprints. Gib `--indexes` und entweder `--anchors` oder `--policy` an. Lass Adapterzuordnungen, `--releases` und `--as` weg. Es entstehen weder ein Entwurf noch eine Datei für Adapterzuordnungen. Verwende ein neues Ziel und prüfe Änderungen erneut.
+- Der [Test-Blueprint für das Projekt](../examples/projects/blueprints/behavior.json) enthält unter `metadata["orgkit.suites"]` Fälle für `head`, `queue` und `channel`. Sobald ein Herausgeber seine Abhängigkeiten festgelegt, den Blueprint signiert und im Index angeboten hat, kannst du ihn bei der Vorschau und Freigabe des gesamten Projekts in Schritt 5 mit `--suites checks/project@1.0.0` auswählen. In Schritt 2 fehlt noch Git. Prüfe `behaviorSuites` in der Vorschau. Der manuell erstellte Katalog oben enthält nur die vier ursprünglichen Herausgeber.
 - `design --part` benötigt eine Policy, mindestens einen erforderlichen Anschluss zum übergeordneten Blueprint und einen exportierten Ausgang. Der Baustein ist allein nicht ausführbar. Prüfe das Verhalten am vollständigen Projekt mit einer gesondert freigegebenen [Adapterzuordnung und Prüfliste](pruefliste.md).
 - Für den Betrieb folgst du der [Übernahme mit Adaptern](uebernahme.md) und der [Installation](installation.md). Prüfe die Implementierungen für die tatsächlichen Providernamen. Der Beispielkatalog enthält keine ausführbaren Releases. Die erzeugten Adaptervorlagen haben eigene Namen und benötigen noch Implementierungen, Tests und Signaturen.

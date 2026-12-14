@@ -30,6 +30,8 @@ node bin/orgkit.js find-harnesses ../receiver/tools/draft.json --policy ../recei
 
 Look at `candidates[].tests`. Both readers expose a physical port called `data` under the same contract. The harness calls one export `gitea` and the other `nextcloud`. Both require a local test value named `reported`. Each proof has to identify the right reader. A repeated instance of the same component release can share a proof for a given physical port.
 
+If a checklist row has a `suiteSource`, only its approved signed blueprint and export can match that row. Compare the candidate reference, SHA-256, signer and export with the source. A second blueprint exposing the same contract cannot replace it. If the required release is missing, repeat [intake with the selected suites](intake.md#select-signed-tests) in a fresh directory.
+
 Each page inspects up to eight signed blueprint records in reference order. Large results can shorten a page. Follow `--offset N` with the returned `nextOffset` even if the page was empty. Stop at `null`. Hold the catalog fixed during a search. Select a known exact reference to diagnose an omitted candidate, for example a blueprint that still contains a nested workflow or lacks a dependency.
 
 In Studio choose **Prepare design → Review design → Behavior checks → Find test blueprints**. Expand a match to see the required providers, cases, test value names, read actions, package digest and signer. Studio only looks up candidates on request. If the design changes, repeat the review.
@@ -70,4 +72,8 @@ A selected blueprint can cover a subset of the checklist. The recipient still ne
 
 ## Share a test blueprint
 
-Publish an ordinary [signed Blueprint](design.md) alongside the relevant components. Export each tested port, declare any case inputs, and keep defaults free of sensitive data. Use the contract's [behavior suite](behavior.md#author-a-suite) to name fixture placeholders and explain how to obtain test values. Pin dependencies before publication when possible. Omit workflows, moves and transfers throughout the graph. The recipient needs an approved local catalog containing the blueprint, its dependencies and the selected adapters. Review the [wire rules](spec.md#signed-test-blueprints) and [design decision](decisions/0024-portable-harnesses.md).
+Publish a [signed Blueprint](design.md) alongside the relevant components. Export each tested port, declare any case inputs, and keep defaults free of sensitive data. Omit workflows, moves and transfers throughout the graph. The recipient needs an approved local catalog containing the blueprint, its dependencies and the selected adapters.
+
+For an embedded [behavior suite](behavior.md#author-a-suite), follow its fixture names and explain how to obtain the values. If the contract has no suite, you can [publish the cases with your test blueprint](signed-suites.md) under `metadata["orgkit.suites"]`. In this case you must pin the dependencies before signing. Recipients select the exact release with `intake --suites`. Publishing alone leaves their policy unchanged.
+
+Review the [wire rules](spec.md#signed-test-blueprints) and [design decision](decisions/0024-portable-harnesses.md).

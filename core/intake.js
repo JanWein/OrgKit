@@ -7,13 +7,14 @@ import { checkedDocument, digest, ensure, MAX_BYTES } from './io.js'
 import { intakeIndexes } from './market.js'
 import { dependencies, scopedSelection } from './pins.js'
 import { releaseBindings } from './release-bindings.js'
+import { suiteBindings } from './suite-profiles.js'
 import { materialize, transferSchema } from './transfer.js'
 
 const refOf = (m) => m.name + '@' + m.version
 
 // Follow references in verified manifests only. Keep walking independent
 // branches after a refusal. A missing parent's own children remain unknown.
-async function collect(root, load, issue, catalogOnly = false) {
+async function collect(root, load, issue, mode) {
   let nodes = 1
   const selections = new Map()
   const providers = new Set()
@@ -45,6 +46,7 @@ async function collect(root, load, issue, catalogOnly = false) {
     } catch {
       return issue('invalid-pins', { ref })
     }
+    if (mode === 'suite' && !parent && !own) return issue('invalid-suite', { ref })
     const inherited = own ? [...scopes, own] : scopes
     const ancestors = [...parents, ref]
     nodes += Object.keys(manifest.nodes || {}).length
@@ -54,7 +56,7 @@ async function collect(root, load, issue, catalogOnly = false) {
     for (const node of Object.values(manifest.nodes || {}))
       await visit(node.use, ['Component', 'Blueprint'], ancestors, inherited)
   }
-  await visit(root, catalogOnly ? ['Capability', 'Component', 'Blueprint'] : ['Blueprint'])
+  await visit(root, mode === 'authoring' ? ['Capability', 'Component', 'Blueprint'] : ['Blueprint'])
   return { providers, selections, links: [...links.values()] }
 }
 
@@ -76,9 +78,8 @@ async function readOperator({ anchors, policy, releases }) {
 async function authoring(roots, catalog, load, issues, issue) {
   const links = []
   const plans = []
-  const interfaces = []
   for (const root of roots) {
-    const { selections, links: edges } = await collect(root, load, issue, true)
+    const { selections, links: edges } = await collect(root, load, issue, 'authoring')
     const source = catalog.packages.get(root)?.manifest
     if (!source) continue
     // The same nested request may have two different enclosing pins.
@@ -94,7 +95,8 @@ async function authoring(roots, catalog, load, issues, issue) {
     for (const edge of scoped.values()) links.push({ root, ...edge })
     plans.push({ root, source, selections, scoped })
   }
-  if (!issues.length) {
+  function verify() {
+    const interfaces = []
     for (const { root, source, selections, scoped } of plans) {
       try {
         const { kind } = source
@@ -113,8 +115,9 @@ async function authoring(roots, catalog, load, issues, issue) {
         issue('invalid-composition', { ref: root })
       }
     }
+    return interfaces
   }
-  return { links, interfaces }
+  return { links, interfaces: issues.length ? [] : verify(), verify }
 }
 
 function checkSelections(graph, selections) {
@@ -131,13 +134,16 @@ async function deployment(root, identity, config, catalog, load, issues, issue) 
   const { providers: required, selections, links } = await collect(root, load, issue)
   // The discovery traversal cannot authorize a composition. The shared
   // graph checker must agree on every selection, input, binding and workflow.
+  function verify() {
+    const selected = updateGraph(catalog, catalog.packages.get(root).manifest)
+    checkSelections(selected, selections)
+    return selected
+  }
   let graph
   if (!issues.length) {
     try {
-      graph = updateGraph(catalog, catalog.packages.get(root).manifest)
-      checkSelections(graph, selections)
+      graph = verify()
     } catch {
-      graph = undefined
       issue('invalid-composition', { ref: root })
     }
   }
@@ -173,7 +179,70 @@ async function deployment(root, identity, config, catalog, load, issues, issue) 
       issue('draft-unavailable', { ref: identity })
     }
   }
-  return { links, graph, providers, draft }
+  return { links, graph, providers, draft, verify }
+}
+
+// Only components in the already verified intake are eligible. A test cannot
+// introduce a new implementation, even behind an approved provider name.
+async function profiles(refs, catalog, load, issues, issue, selection) {
+  const intended = new Map()
+  for (const [ref, { manifest }] of catalog.packages)
+    if (manifest.kind === 'Component') intended.set(ref, manifest)
+  const plans = []
+  const suiteLinks = []
+  for (const root of refs) {
+    const { selections, links } = await collect(root, load, issue, 'suite')
+    ensure(selection.links.length + suiteLinks.length + links.length <= 4096, 'Too many suite links')
+    for (const link of links) suiteLinks.push({ root, ...link })
+    plans.push({ root, selections })
+  }
+  if (issues.length) return
+
+  // Repeat the original graph and interface checks on the final catalog.
+  // A test blueprint must not displace a release selected by a range or
+  // occupy the requested name of a local draft.
+  try {
+    selection.verify()
+    if (selection.draft)
+      ensure(!catalog.packages.has(refOf(selection.draft.manifest)), 'Draft identity conflict')
+  } catch {
+    return issue('invalid-composition')
+  }
+  if (issues.length) return
+
+  let behaviorSuites
+  try {
+    behaviorSuites = suiteBindings(catalog, refs)
+  } catch {
+    return issue('invalid-suite')
+  }
+  for (const { root, selections } of plans) {
+    try {
+      const graph = updateGraph(catalog, catalog.packages.get(root).manifest)
+      checkSelections(graph, selections)
+      ensure(!graph.workflows.length, 'Expected a workflow-free test blueprint')
+      const leaves = new Map()
+      for (const resource of graph.resources) {
+        const component = intended.get(resource.package + '@' + resource.version)
+        ensure(component?.provider === resource.provider, 'Unexpected test component')
+        leaves.set(resource.id, component)
+      }
+      let matched = false
+      for (const [contract, { harness, port }] of Object.entries(behaviorSuites)) {
+        if (harness !== root) continue
+        const leaf = graph.outputs[port]
+        ensure(
+          leaf?.contract === contract && leaves.get(leaf.id)?.provides?.[leaf.port] === contract,
+          'Unexpected test output',
+        )
+        matched = true
+      }
+      ensure(matched, 'Expected at least one matching test output')
+    } catch {
+      issue('invalid-suite', { ref: root })
+    }
+  }
+  if (!issues.length) return { behaviorSuites, suiteLinks }
 }
 
 export async function intake(options) {
@@ -205,6 +274,19 @@ export async function intake(options) {
       'Choose an exact blueprint release, indexes and a new destination',
     )
   }
+  let suites
+  if (options.suites !== undefined) {
+    const selected = new Set(roots || [root])
+    ensure(
+      Array.isArray(options.suites) &&
+        options.suites.length >= 1 &&
+        options.suites.length <= 8 &&
+        new Set(options.suites).size === options.suites.length &&
+        [...options.suites].every((ref) => exact(ref) && !selected.has(ref)),
+      'Choose 1 to 8 distinct exact test blueprints separate from the intake roots',
+    )
+    suites = [...options.suites]
+  }
   const target = resolve(destination)
   await separateBaseline([target])
   const config = await readOperator(options)
@@ -217,9 +299,14 @@ export async function intake(options) {
     issues.push({ code, ...fields })
   }
   const { catalog, load, decisions } = intakeCatalog(config, snapshots, issue)
-  const { links, graph, providers, draft, interfaces } = catalogOnly
+  const selection = catalogOnly
     ? await authoring(roots, catalog, load, issues, issue)
     : await deployment(root, identity, config, catalog, load, issues, issue)
+  const { links, graph, providers, draft, interfaces } = selection
+  const tests =
+    suites && !issues.length
+      ? await profiles(suites, catalog, load, issues, issue, selection)
+      : undefined
   const releases = [...catalog.packages.keys()].sort().map((name) => {
     const { manifest, sha256, signer } = catalog.packages.get(name)
     return { name, kind: manifest.kind, sha256, signer }
@@ -234,6 +321,7 @@ export async function intake(options) {
     publishers: decisions,
     releases,
     links,
+    ...tests,
     ...(catalogOnly
       ? {}
       : {
@@ -272,6 +360,7 @@ export async function intake(options) {
     target,
     catalogOnly ? undefined : config.adapters,
     draft?.manifest,
+    tests?.behaviorSuites,
   )
   return { ...result, output }
 }

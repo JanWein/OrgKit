@@ -7,7 +7,8 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { read, write } from '../core/io.js'
-import { publish } from '../core/registry.js'
+import { openCatalog, publish } from '../core/registry.js'
+import { suiteBindings } from '../core/suite-profiles.js'
 import { launch } from './team.js'
 import { scratch } from './support.js'
 
@@ -37,22 +38,123 @@ async function check(client, root, expected, includeChecks = false, harnessOffse
   assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
 }
 
-async function signedHarness(base, team) {
+// Restrict both MCP representations, even when the Hub includes private data
+// alongside valid signatures. A suite's export can differ from the physical port.
+async function checkSuiteProjection(client, root, reply, checked, harnesses, denied) {
+  const saved = { ...reply }
+  const args = { root, includeChecks: true }
+  const find = { ...args, harnessOffset: harnesses.offset }
+  const candidate = { ...harnesses.candidates[0], pinned: true }
+  const selected = { harness: candidate.ref, port: candidate.tests[0].export }
+  const raw = {
+    ...reply.harnesses.candidates[0],
+    pinned: true,
+    sha256: randomBytes(32).toString('hex'),
+  }
+  const secret = raw.signer
+  const source = { ...selected, signer: secret, sha256: raw.sha256, cases: [secret], reviewer: secret }
+  const row = { ...reply.checklist.outputs[0], suiteSource: source }
+  const published = { ...checked.checklist.outputs[0], suiteSource: selected }
+  const expected = { ...checked, checklist: { ...checked.checklist, outputs: [published] } }
+  reply.checklist = { ...reply.checklist, outputs: [row] }
+  reply.harnesses = { ...harnesses, candidates: [raw] }
+  await check(client, root, expected, true)
+  await check(
+    client,
+    root,
+    { ...expected, harnesses: { ...harnesses, candidates: [candidate] } },
+    true,
+    find.harnessOffset,
+  )
+  await denied({ ...args, suites: [selected.harness] })
+  await denied({ ...args, suiteSource: selected })
+  for (const patch of [
+    { pinned: false },
+    { ref: 'desk/other@1.0.0' },
+    { signer: raw.sha256 },
+    { sha256: raw.signer },
+    { tests: [{ ...raw.tests[0], export: 'other' }] },
+  ]) {
+    reply.harnesses.candidates = [{ ...raw, ...patch }]
+    await denied(find, true)
+  }
+  for (const patch of [
+    { suiteSource: null },
+    { suite: null },
+    { suite: 'malformed' },
+    { status: 'invalid-suite', caseCount: 0, readActions: [] },
+    { status: 'missing-suite', caseCount: 0, readActions: [] },
+    ...[
+      { harness: 'desk/harness@^1.0.0' },
+      { port: 'app.inbox' },
+      { sha256: undefined },
+      { signer: 'malformed' },
+    ].map((invalid) => ({ suiteSource: { ...source, ...invalid } })),
+  ]) {
+    reply.checklist.outputs = [{ ...row, ...patch }]
+    await denied(args, true)
+  }
+  // Two components may share one contract and therefore the same suite.
+  const peer = { ...checked.resources[0], id: 'ops/worker', package: 'notice/worker' }
+  const second = { component: peer.package + '@' + peer.version, instances: [peer.id] }
+  const other = { ...row, ...second }
+  reply.resources = [...reply.resources, peer]
+  reply.checklist = { ...reply.checklist, expected: 2, resources: 2, outputs: [row, other] }
+  await check(
+    client,
+    root,
+    {
+      ...expected,
+      resources: [...checked.resources, peer],
+      checklist: {
+        ...expected.checklist,
+        resources: 2,
+        expected: 2,
+        outputs: [published, { ...published, ...second }],
+      },
+    },
+    true,
+  )
+  for (const patch of [{ port: 'backup' }, { sha256: raw.signer }, { signer: raw.sha256 }]) {
+    reply.checklist.outputs[1] = { ...other, suiteSource: { ...other.suiteSource, ...patch } }
+    await denied(args, true)
+  }
+  reply.checklist.outputs[1] = { ...other, suiteSource: undefined }
+  await denied(args, true)
+  reply.checklist.outputs[1] = { ...other, suite: raw.sha256 }
+  await denied(args, true)
+  const contract = 'desk/backup@1.0.0'
+  peer.provides = { queue: contract }
+  reply.checklist.outputs[1] = { ...other, contract }
+  await denied(args, true)
+  // An unrelated embedded test cannot let a candidate reuse another signer's identity.
+  reply.checklist.outputs[1] = { ...other, contract, suiteSource: undefined }
+  reply.harnesses.candidates = [
+    {
+      ...raw,
+      signer: raw.sha256,
+      tests: [{ ...raw.tests[0], component: second.component, contract, export: 'backup' }],
+    },
+  ]
+  await denied(find, true)
+  Object.assign(reply, saved)
+}
+
+async function signedHarness(base, team, separate = false) {
   const put = (manifest) =>
     publish(manifest, resolve(base, 'demo/registries/atlas'), resolve(base, 'demo/keys/atlas.key'))
   const shared = { apiVersion: 'orgkit/v1', title: 'Private test', version: '1.0.0' }
   const provides = { state: 'atlas/status@1.0.0' }
+  const behavior = {
+    apiVersion: 'orgkit/behavior-v1',
+    cases: [{ id: 'check', inputs: {}, expected: { $fixture: 'private-value' } }],
+  }
   await put({
     ...shared,
     kind: 'Capability',
     name: 'atlas/status',
     schema: { type: 'string' },
-    metadata: {
-      'orgkit.behavior': {
-        apiVersion: 'orgkit/behavior-v1',
-        cases: [{ id: 'check', inputs: {}, expected: { $fixture: 'private-value' } }],
-      },
-    },
+    ...(!separate && { metadata: { 'orgkit.behavior': behavior } }),
   })
   await put({
     ...shared,
@@ -70,10 +172,56 @@ async function signedHarness(base, team) {
     nodes: { app: { use: 'atlas/tickets@1.0.0' } },
     exports: { state: 'app.state' },
   }
-  const { manifest } = await team.agent('design', { root })
+  const harness = separate
+    ? {
+        ...root,
+        provides: { ...provides, tested: provides.state },
+        exports: { ...root.exports, tested: 'app.state' },
+        metadata: { 'orgkit.suites': { apiVersion: 'orgkit/suites-v1', ports: { tested: behavior } } },
+      }
+    : root
+  const { manifest } = await team.agent('design', { root: harness })
   await put(manifest)
   return { ...root, name: 'workspace/tickets' }
 }
+
+test('MCP follows local suite selection and removal without exposing signatures or test values', async (t) => {
+  const base = await scratch(t)
+  const team = await launch(base)
+  let client
+  try {
+    const policy = resolve(base, 'demo/policy.json')
+    const { sources } = await read(policy)
+    const inert = { sources, providers: {} }
+    await write(policy, inert)
+    const root = await signedHarness(base, team, true)
+    const args = { root, includeChecks: true, harnessOffset: 0 }
+    client = await connect(team.url, process.env[team.keys.agent])
+    const missing = await call(client, args)
+    assert.equal(missing.structuredContent.checklist.outputs[0].status, 'missing-suite')
+    assert.deepEqual(missing.structuredContent.harnesses.candidates, [])
+    const harness = 'atlas/harness@1.0.0'
+    const behaviorSuites = suiteBindings(await openCatalog(policy), [harness])
+    await write(policy, { ...inert, behaviorSuites })
+    const result = await call(client, args)
+    const { checklist, harnesses } = result.structuredContent
+    assert.equal(checklist.executed, false)
+    assert.equal(checklist.outputs[0].status, 'pending')
+    assert.deepEqual(checklist.outputs[0].suiteSource, { harness, port: 'tested' })
+    assert.equal(harnesses.candidates.length, 1)
+    assert.equal(harnesses.candidates[0].ref, harness)
+    assert.equal(harnesses.candidates[0].tests[0].export, 'tested')
+    assert.deepEqual(result.content, [{ type: 'text', text: JSON.stringify(result.structuredContent) }])
+    assert.doesNotMatch(JSON.stringify(result), /private-value|Private test|[a-f0-9]{64}/)
+    await write(policy, inert)
+    assert.deepEqual(await call(client, args), missing)
+    assert.deepEqual(await team.owner('proposals'), [])
+    assert.deepEqual((await team.owner('history')).revisions, [])
+  } finally {
+    await client?.close()
+    await team.close()
+  }
+})
 
 test('MCP checks a parameterized design through a real Hub without any execution grants', async (t) => {
   const base = await scratch(t)
@@ -424,6 +572,7 @@ test('MCP filters nested design fields and never falls back to planning or actio
     const next = { ...withChecks, harnessOffset: 8 }
     assert.deepEqual(body, next)
     assert.deepEqual(requests, [projects, design])
+    await checkSuiteProjection(client, root, reply, checked, harnesses, denied)
     // Large suites can fill the page after the first scanned blueprint.
     reply.harnesses.nextOffset = 9
     await check(client, root, { ...checked, harnesses: { ...harnesses, nextOffset: 9 } }, true, 8)

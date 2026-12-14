@@ -1,5 +1,7 @@
 # Design decisions and research
 
+[Decision 0030](decisions/0030-signed-suites.md) explains how an additional publisher can supply behavior tests for existing signed contracts.
+
 [Decision 0029](decisions/0029-authoring-catalog.md) describes how authors can review signed contracts and publish a part that expects its parent to supply an input.
 
 [Decision 0028](decisions/0028-witness-policy.md) describes withdrawal and replacement of a checkpoint witness.

@@ -26,9 +26,14 @@ import { market, search } from '../core/market.js'
 
 const exactRelease =
   /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})(?:\.(0|[1-9][0-9]{0,8})){2}$/
+const distinctReleases = (refs, limit) =>
+  refs.length >= 1 &&
+  refs.length <= limit &&
+  new Set(refs).size === refs.length &&
+  refs.every((ref) => exactRelease.test(ref))
 const intakeUsage =
-  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--review <sha256>]\n' +
-  '  orgkit intake <package@exact-version>... <new-directory> --catalog-only --indexes <indexes.json> (--anchors <file> | --policy <file>) [--review <sha256>]'
+  'intake <blueprint@exact-version> <new-directory> --indexes <indexes.json> (--anchors <file> | --policy <file>) [--releases <bindings.json>] [--as <draft-name@version>] [--suites REF[,REF...]] [--review <sha256>]\n' +
+  '  orgkit intake <package@exact-version>... <new-directory> --catalog-only --indexes <indexes.json> (--anchors <file> | --policy <file>) [--suites REF[,REF...]] [--review <sha256>]'
 const designUsage =
   'design <blueprint> [--policy <file>] [--save <new-file>]\n' +
   '  orgkit design <blueprint> --part --policy <file> [--save <new-file>]'
@@ -220,6 +225,7 @@ async function main() {
           'cases',
           'indexes',
           'anchors',
+          'suites',
           'as',
           'listing',
           'save',
@@ -263,7 +269,8 @@ async function main() {
     if (cmd === 'intake')
       console.log(
         'Use --catalog-only for 1 to 32 distinct exact Capability, Component or Blueprint releases.\n' +
-          'Review the catalog preview, then repeat with --review and its digest. This mode omits adapters and draft generation.',
+          'In either mode, --suites selects 1 to 8 distinct Blueprint releases by exact version, separated by commas without spaces.\n' +
+          'Review the preview, then repeat with --review and its digest. Catalog-only mode omits adapters and draft generation.',
       )
     if (cmd === 'design')
       console.log(
@@ -299,6 +306,7 @@ async function main() {
     return
   }
   ensure(v.part === undefined || cmd === 'design', 'Use --part only with design')
+  ensure(v.suites === undefined || cmd === 'intake', 'Use --suites only with intake')
   if (cmd === 'find-harnesses') {
     const { validOffset } = await import('../core/harness-candidates.js')
     const selected = b !== undefined
@@ -447,16 +455,15 @@ async function main() {
   if (cmd === 'intake') {
     const catalogOnly = v['catalog-only'] === true
     const roots = positionals.slice(1, -1)
+    const suites = v.suites?.split(',')
     const destination = positionals.at(-1)
-    const allowed = ['indexes', 'anchors', 'policy', 'review']
+    const allowed = ['indexes', 'anchors', 'policy', 'suites', 'review']
     if (!catalogOnly) allowed.push('releases', 'as')
     const file = catalogOnly ? localPath : path
     ensure(
       uniqueOptions &&
-        roots.length >= 1 &&
-        roots.length <= (catalogOnly ? 32 : 1) &&
-        new Set(roots).size === roots.length &&
-        roots.every((ref) => exactRelease.test(ref)) &&
+        distinctReleases(roots, catalogOnly ? 32 : 1) &&
+        (suites === undefined || distinctReleases(suites, 8)) &&
         (v.as === undefined || exactRelease.test(v.as)) &&
         file(destination) &&
         v.indexes &&
@@ -470,6 +477,7 @@ async function main() {
     const { intake } = await import('../core/intake.js')
     return intake({
       ...(catalogOnly ? { roots, catalogOnly } : { root: a, releases: v.releases, as: v.as }),
+      ...(suites && { suites }),
       destination,
       indexes: v.indexes,
       anchors: v.anchors,

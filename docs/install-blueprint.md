@@ -29,6 +29,8 @@ Choose one mode. Use the same arguments on both passes.
 
 Prepare a [releases-v1 statement and endorsement](behavior.md#releases-v1) for each provided port of every distinct component release. Confirm the reviewer fingerprint and statement digest independently. Write your own check file. Its filenames are local operator inputs. Never accept paths or trust instructions from an unchecked contribution.
 
+For [separately signed cases](signed-suites.md), start with the catalog approved through [`intake --suites`](intake.md#select-signed-tests). Use the generated `harness.json` and approved test export for each check. In the installation preview, compare `checks[].suiteSource` with `behaviorSuites` in the source policy. The check's `port` in the preview identifies the underlying component port. The test export in `suiteSource.port` can have a different name.
+
 This example covers one Git component with one output. Replace both digest placeholders with the verified lowercase SHA-256 values.
 
 ```json
@@ -79,6 +81,8 @@ Regenerate and inspect each operation before approving. The [PowerShell example]
 4. Only after approval repeat the identical command with `--review INSTALLATION_SHA256` using the top-level `review`. This digest covers the proposed installation, including the directory and evidence choice. It differs from each statement's approval digest.
 
 Confirmation recomputes the review, checks the staged files, checks current publisher trust and creates a new policy beside the input policy. The path is returned as `output`. Its file hash must equal `installedDigest`. Keep the staging directory and catalog in place. If writing fails, inspect the files and start over in a fresh directory. There is no implicit update to a running project.
+
+The installed policy retains a `behaviorSuites` entry only when the installation includes both its capability and its signed test blueprint. Installing the generated test harness retains the applicable assignments. Installing the business blueprint normally excludes the test-only releases. Keep the original catalog for future evidence checks.
 
 ## Decide what may run
 

@@ -31,7 +31,7 @@ Nach der Installation kannst du [Ziele, Zugangsdaten und Aktionsrechte prüfen](
 
 ## Lokale Installation ohne Verhaltensnachweise
 
-Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.25.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
+Schließe zunächst die [manuelle Übernahme](uebernahme.md) von `operations/tools@1.0.0` mit der Laufzeit 1.26.0 ab. Beende gegebenenfalls Studio mit Strg+C. Bleibe in derselben PowerShell-Sitzung im Arbeitsordner. `$cli` verweist dort auf `bin/orgkit.js`. Die Verzeichnisse `installation`, `local-gitea`, `local-nextcloud` und `test-state` sollen neu sein.
 
 ### 1. Dateien zur Prüfung ablegen
 
@@ -114,6 +114,7 @@ Bereite die [signierten Berichte](verhaltensnachweis.md) im Profil `releases-v1`
 ```
 
 - `port` bezeichnet den geprüften Export des Test-Blueprints `harness`. OrgKit folgt ihm bis zum konkreten Komponentenausgang. Eine bloße Erwähnung im Bericht genügt nicht. Fehlende, doppelte oder fremde Nachweise verhindern die Installation.
+- Verwende bei [separat signierten Tests](signierte-tests.md) die [erzeugte `harness.json`](testentwuerfe.md) und den freigegebenen Export. Vergleiche `checks[].suiteSource` in der Installationsvorschau mit `behaviorSuites` aus der [geprüften Katalog-Policy](uebernahme.md#signierte-tests-auswählen). Das Feld `checks[].port` in der Vorschau benennt den Komponentenausgang. Der Export in `suiteSource.port` kann anders heißen.
 - `fixtures` ist optional. Ohne `releases` gilt die Adapterzuordnung aus `--releases`. Für gemeinsam verwendete Provider muss der Test dasselbe Adapter-Release wie die Installation verwenden.
 - `reviewer` identifiziert den öffentlichen Prüfschlüssel. Er muss sich von allen beteiligten Herausgeberschlüsseln unterscheiden. `review` ist der Berichtshash aus `review-statement`. Die Freigabe der Installation erhält einen eigenen Hash. Die Nachweise dürfen höchstens 30 Tage alt sein.
 
@@ -124,3 +125,5 @@ node $cli install-blueprint catalog/draft.json geprueft --policy catalog/policy.
 ```
 
 Prüfe pro Eintrag Komponente, Port, Vertrag, Adapter, Prüfer und Berichtshash sowie die bereitgestellten Dateien. Wiederhole erst dann den Befehl mit `--review INSTALLATIONS_SHA256` und ersetze den Platzhalter durch `review` aus dieser Vorschau. OrgKit gleicht die Nachweise mit dem signierten Katalog ab. Die Prüfung wiederholt keine Tests. Für den zusätzlichen Abgleich der lokalen Ausführungsdaten nutze [`evidence` mit der Installations-Policy](verhaltensnachweis.md#4-signatur-und-umfang-prüfen).
+
+Die erzeugte Policy übernimmt einen Eintrag aus `behaviorSuites` nur dann, wenn die Installation sowohl die Capability als auch den signierten Test-Blueprint enthält. Das ist bei der Installation des Testentwurfs üblich. Beim eigentlichen Projekt bleiben reine Testpakete in der Regel außen vor. Bewahre den ursprünglichen Katalog für spätere Prüfungen auf.

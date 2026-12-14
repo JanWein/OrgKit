@@ -1,6 +1,6 @@
 # Portable behavior checks and independent evidence
 
-A provider may return a well-formed response that means the wrong thing. A community can publish reusable, executable expectations as data inside a signed capability. The contract, harness, deployment policy and reviewer remain independent.
+A provider may return a well-formed response that means the wrong thing. A community can publish expectations inside a signed capability. If an existing capability has no suite, a separate publisher can supply [a signed test blueprint](signed-suites.md) without changing the contract. The operator chooses which tests to accept.
 
 To check a component and its adapter before installing either, use [Releases v1](#releases-v1) with OrgKit 1.17 or newer. [Anleitung auf Deutsch](verhaltensnachweis.md).
 
@@ -14,7 +14,11 @@ For [several reports](combine-checks.md), verify the set before installation. A 
 
 ## Author a suite
 
-See [revision](../examples/exchange/vocab/revision.json), [journal](../examples/exchange/vocab/history.json) and the [schema](../spec/behavior.schema.json). Add `orgkit.behavior` to a **new release** of a capability's `metadata`. Keep expectations small and use synthetic, non-secret test fixtures. An example for the Git revision contract follows.
+For an embedded suite, add `orgkit.behavior` to a **new release** of a capability's `metadata`. See [revision](../examples/exchange/vocab/revision.json), [journal](../examples/exchange/vocab/history.json) and the [schema](../spec/behavior.schema.json). An embedded suite takes precedence and cannot be replaced by an external one.
+
+For a separate suite, put the same `orgkit/behavior-v1` object under the tested export name in `metadata["orgkit.suites"].ports` on a dependency-pinned test blueprint. The enclosing object uses `apiVersion: "orgkit/suites-v1"`. The [project example](../examples/projects/blueprints/behavior.json) defines two cases each for a Git revision, ticket queue and team channel. Use [Releases v1](#releases-v1) for this form.
+
+Keep expectations small and use synthetic, non-secret test fixtures. An example for the Git revision contract follows.
 
 ```json
 {
@@ -40,6 +44,8 @@ Each implementation supplies a v1 harness blueprint exposing the required contra
 The [five-repository trial](exchange.md) creates two different reader harnesses against the same commit, runs both cases from the Python publisher, compares the suite digests and runs a separate read test against the journal. Run `npm run exchange` to reproduce it. The [automated negative tests](../tests/behavior.test.js) deliberately supply structurally valid but wrong expected outputs, reads and events.
 
 ## Evaluate a contribution
+
+The commands in this section use an embedded suite. For a test blueprint carrying `orgkit.suites`, follow [Releases v1](#releases-v1) with an adapter release mapping.
 
 Run each implementation with isolated test data, a dedicated policy and a fresh state directory. Review every provider, dependency, destination and action before testing. A test can invoke real software and destroy resources. The test directory protects local deployment selection. It cannot isolate arbitrary native code or undo an external side effect. Keep reviewer private keys away from the test host.
 
@@ -84,6 +90,8 @@ Use this profile when an operator wants to check a review against exact signed p
 | Offline recipient checks the endorsement against an approved statement and digest | [Python reader](../examples/interop/README.md#verify-a-reviewers-endorsement) | No | No |
 
 ### Prepare the test
+
+For a separately signed suite, select its exact test blueprint with [`intake --suites`](intake.md#select-signed-tests). Keep the same `behaviorSuites` assignment in the test and review catalogs. Use the generated `harness.json` from [`find-harnesses`](harnesses.md) and its approved export throughout. This wrapper pins the signed test blueprint as a dependency so the report covers the test author's release and signer. A different blueprint exporting the same contract cannot substitute for it.
 
 Use a dedicated harness with one or more components and an exact exported capability. For the [Git reader](../examples/exchange/gitops/source.json) export `revision` as `vocab/revision@1.0.0`. Use the same harness and synthetic fixture file at every step. Record the expected `commit` with `git rev-parse HEAD` in the test checkout. Keep private repository details out of the report. Low-entropy inputs may be guessed from hashes.
 

@@ -57,6 +57,35 @@ test('intake rejects ambiguous trust, non-exact releases and unrelated options b
   assert.deepEqual(await readdir(dir), [])
 })
 
+test('intake rejects malformed --suites lists in both modes before accessing any files', async (t) => {
+  const dir = await scratch(t)
+  const suite = 'test/queue@1.2.3'
+  const other = 'test/chat@1.0.0'
+  const regular = [...request, ...anchors]
+  const catalog = [...regular, '--catalog-only']
+  for (const args of [
+    [...regular, '--suites='],
+    [...catalog, '--suites', suite + ','],
+    [...regular, '--suites', suite + ',,' + other],
+    [...catalog, '--suites', suite + ', ' + other],
+    [...regular, '--suites', suite + ',' + suite],
+    [...catalog, '--suites', suite, '--suites', other],
+    [...regular, '--suites', 'test/queue@^1.2.3'],
+    [...catalog, '--suites', './private-marker.json'],
+    [...regular, '--suites', Array.from({ length: 9 }, (_, i) => 'test/queue@1.0.' + i).join(',')],
+  ]) {
+    await assert.rejects(cli(dir, ...args), (error) => {
+      assert.equal(error.code, 1)
+      assert.equal(error.stdout, '')
+      assert.match(error.stderr, /Use intake .*--suites/)
+      assert.doesNotMatch(error.stderr, /private-marker/)
+      return true
+    })
+  }
+  await assert.rejects(cli(dir, 'catalog', '--suites', suite), /Use --suites only with intake/)
+  assert.deepEqual(await readdir(dir), [])
+})
+
 test('catalog-only intake accepts only distinct exact roots and excludes deployment options', async (t) => {
   const dir = await scratch(t)
   const options = [target, '--catalog-only', ...indexes, ...anchors]

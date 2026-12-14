@@ -35,7 +35,13 @@ Each output of each distinct component version needs evidence, including interna
 | `readers/gitea@1.0.0` | `data` | `gitea` | `imported/gitservice` | `reported` |
 | `readers/nextcloud@1.0.0` | `data` | `nextcloud` | `imported/cloud` | `reported` |
 
-A `pending` row has a suite that passes static inspection. Check its cases and decide whether those observations cover your use. A `missing-suite` or `invalid-suite` row needs attention from the contract author. A release under `untestable` provides no output. Any of these gaps prevents complete coverage. Review `writeActions` separately, including retry and recovery behavior. `readActions` lists just the reads named in the suite.
+| Status | What to check |
+| --- | --- |
+| `pending` | Static inspection passed. Read the cases and decide whether they cover your use. For a separately signed suite, compare `suiteSource` with the approved `behaviorSuites` entry for this exact contract. |
+| `missing-suite` | The contract has no embedded cases and the policy selects none. You can [import a signed test blueprint](intake.md#select-signed-tests) without changing the contract. |
+| `invalid-suite` | Check the case definitions and any approved test blueprint, export, package digest and signer. A changed assignment needs a fresh review. An invalid embedded suite requires a corrected capability release. |
+
+A release under `untestable` provides no output. Any unresolved row or untestable release prevents complete coverage. Review `writeActions` separately, including retry and recovery behavior. `readActions` lists just the reads named in the suite.
 
 ## Fill a template
 
@@ -49,7 +55,7 @@ node bin/orgkit.js plan-checks ../receiver/tools/draft.json --policy ../receiver
 
 The empty fields deliberately fail [validation](../spec/install-checks.schema.json). Each entry corresponds to one report row in order. Collect reports using the [review and signing procedure](behavior.md#review-and-endorse).
 
-1. Set `harness` to the exact test blueprint. Check its exported `port`. The suggestion uses the only matching root export, or the component port when there are zero or multiple names. A deployment with workflows needs a separate test blueprint.
+1. For a [separately signed suite](signed-suites.md), use the [generated `harness.json`](harnesses.md) for `suiteSource.harness`. The template sets `port` to its approved export. For an embedded suite, supply the exact test blueprint and check the suggested port. The template uses the only matching root export, or the component port when there are zero or multiple names. A deployment with workflows needs a separate test blueprint.
 2. Use `fixtures` for the exact test data file if used. If the harness needs a different provider map, add `releases`. Every provider shared with the deployment must use the same adapter release.
 3. Set `evidence` and `publicKey` to local files. Obtain `reviewer` and `review` through an independent channel. The former pins the reviewer's public key. The latter pins the reviewed statement. Never adopt a publisher's trust decisions by copying a prefilled checklist.
 

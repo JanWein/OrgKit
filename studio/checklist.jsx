@@ -1,10 +1,34 @@
 import React from 'react'
 import { Download } from 'lucide-react'
 import { checkTemplate } from '../core/check-template.js'
+import { validSuiteSource } from './check-identity'
 import { download } from './model'
 
+function SuiteSource({ source }) {
+  return (
+    <div role="region" aria-label="Signed suite source" className="suite-source">
+      <b>Signed suite source</b>
+      <p>
+        The operator selected this signed test blueprint to supply a suite separately from the capability
+        contract. The signature identifies the publisher. Passing the checks still requires independent
+        evidence.
+      </p>
+      <dl>
+        <dt>Test blueprint</dt>
+        <dd>{source.harness}</dd>
+        <dt>Suite export</dt>
+        <dd>{source.port}</dd>
+        <dt>SHA-256</dt>
+        <dd>{source.sha256}</dd>
+        <dt>Signer</dt>
+        <dd>{source.signer}</dd>
+      </dl>
+    </div>
+  )
+}
+
 function CheckOutput({ output }) {
-  const { component, port, status, caseCount } = output
+  const { component, port, status, caseCount, suiteSource } = output
   const label = {
     pending: 'Evidence needed',
     'missing-suite': 'Missing suite',
@@ -16,6 +40,7 @@ function CheckOutput({ output }) {
         <b>{component}</b> · {port}
         <span>
           {caseCount} {caseCount === 1 ? 'case' : 'cases'} · {label}
+          {suiteSource && ' · Signed suite'}
         </span>
       </summary>
       <dl>
@@ -34,7 +59,8 @@ function CheckOutput({ output }) {
         <dt>Test writes separately</dt>
         <dd>{output.writeActions.join(', ') || 'None'}</dd>
       </dl>
-      {status === 'pending' && output.exports.length !== 1 && (
+      {suiteSource && <SuiteSource source={suiteSource} />}
+      {!suiteSource && status === 'pending' && output.exports.length !== 1 && (
         <p>Set the port in the template to the export name in your test blueprint.</p>
       )}
     </details>
@@ -96,6 +122,8 @@ export default function BehaviorChecks({ checklist, children }) {
       <h4>Behavior checks</h4>
       {checklist.unavailable ? (
         <p>This design is too large to list behavior checks. You can still review the release.</p>
+      ) : !checklist.outputs.every(validSuiteSource) ? (
+        <p role="alert">Invalid suite source. You can still review the release.</p>
       ) : (
         <>
           <CheckRequirements checklist={checklist} />

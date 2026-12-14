@@ -18,15 +18,15 @@ The [trial](../qualification/intake.mjs) starts with one trusted namespace. It i
 
 ## Make a workspace to keep
 
-Use the portable runtime or a checkout with dependencies installed. Run the following from the OrgKit root. Keep operator files in a separate writable directory. The examples below use a sibling directory called `receiver`. Create it first. Save the following as `../receiver/indexes.json` if using the local sample from an extracted `orgkit-runtime-1.25.0` directory. Adjust only the paths for a differently named installation.
+Use the portable runtime or a checkout with dependencies installed. Run the following from the OrgKit root. Keep operator files in a separate writable directory. The examples below use a sibling directory called `receiver`. Create it first. Save the following as `../receiver/indexes.json` if using the local sample from an extracted `orgkit-runtime-1.26.0` directory. Adjust only the paths for a differently named installation.
 
 ```json
 {
   "apiVersion": "orgkit/indexes-v1",
   "indexes": {
-    "community": { "file": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/operations/listing.json" },
-    "standards": { "file": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/inventory/listing.json" },
-    "integrations": { "file": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/readers/listing.json" }
+    "community": { "file": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/operations/listing.json" },
+    "standards": { "file": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/inventory/listing.json" },
+    "integrations": { "file": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/readers/listing.json" }
   }
 }
 ```
@@ -45,7 +45,7 @@ Save this starting point as `../receiver/sources.json`. These [sample fingerprin
   "publishers": {
     "operations": {
       "fingerprint": "e7b049539b909f7e324fa965e9856093717f150f32b0813c8d57f66acd184998",
-      "location": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/operations"
+      "location": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/operations"
     }
   }
 }
@@ -65,15 +65,15 @@ After checking the two additional publishers, replace `../receiver/sources.json`
   "publishers": {
     "operations": {
       "fingerprint": "e7b049539b909f7e324fa965e9856093717f150f32b0813c8d57f66acd184998",
-      "location": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/operations"
+      "location": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/operations"
     },
     "inventory": {
       "fingerprint": "2b00a9683e1421cfe8957d639f68d89f6e012e0b1e1ee9f1f1f62c8fd94b3cb1",
-      "location": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/inventory"
+      "location": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/inventory"
     },
     "readers": {
       "fingerprint": "6a4aab3dd5ed0f92052d4fa73d0696f40488b431a100f5d610c3070e0c827add",
-      "location": "../orgkit-runtime-1.25.0/examples/public-catalog/sample/readers"
+      "location": "../orgkit-runtime-1.26.0/examples/public-catalog/sample/readers"
     }
   },
   "adapters": {
@@ -99,9 +99,17 @@ Open the printed local URL. In **Prepare design**, review the two resources and 
 
 - Relative index files resolve beside the indexes file. Local registry locations resolve beside the intake configuration or operator policy. For remote registries supply a canonical HTTPS address matching the signed listing exactly. HTTP is limited to loopback. Registry and index access may use separate `tokenEnv` aliases. The files are operator inputs. Never accept these configurations directly from a publisher.
 - Set a publisher's optional `listing` to the normalized listing digest from `search` to choose between multiple eligible snapshots from that key. Inspect the conflicting publications first. A local mirror can supply the bytes of a signed listing originally advertised elsewhere. Only the operator's location is contacted.
-- Existing operators can replace `--anchors ../receiver/sources.json` with `--policy PATH --releases BINDINGS_FILE`. The bindings file is the flat object shown under `adapters`. Either mode accepts `--releases`. Do not supply mappings twice. Intake uses the active publisher keys and respects policy snapshots, expiry, withdrawals and the configured [revocation baseline](revocation.md). Historical signing allowances and execution rights are excluded. Use a current signed listing and releases for each selected publisher.
+- Existing operators can replace `--anchors ../receiver/sources.json` with `--policy PATH --releases BINDINGS_FILE`. The bindings file is the flat object shown under `adapters`. For deployment intake, either trust source accepts `--releases`. Supply mappings only once and omit them for `--catalog-only`. Intake uses the active publisher keys and respects policy snapshots, expiry, withdrawals and the configured [revocation baseline](revocation.md). Historical signing allowances and execution rights are excluded. Use a current signed listing and releases for each selected publisher.
 - Keep the output directory together. It contains verified package bytes, public keys, a local `policy.json` with empty `providers`, `bindings.json` and the optional `draft.json`. Existing directories remain untouched. If an I/O failure interrupts writing, discard the incomplete destination and review a new directory. No deployment data, private keys or registry credentials are copied.
 - Verify [behavior evidence](behavior.md#releases-v1) for the applicable test harness. Installation, destinations, credentials and actual deployment each remain under operator control. A valid adapter inventory cannot establish the meaning of its behavior. Review native code before granting execution.
+
+## Select signed tests
+
+When a capability has no embedded suite, you can import a [separately signed test blueprint](signed-suites.md) with the deployment or with `--catalog-only`. Include its publisher in the approved sources and indexes. Add `--suites checks/project@1.0.0` to both intake calls for the [Git, tickets and chat example](authoring.md). The two-reader example above uses embedded suites and needs no extra selection.
+
+Supply `--suites` once with 1–8 distinct exact Blueprint references, separated by commas without spaces. Keep them separate from the positional roots. The tests must use components already selected by those roots. OrgKit checks the original package selection again after adding the tests.
+
+Review `suiteLinks` and every entry in `behaviorSuites` before approving. Each exact capability maps to one test blueprint, export, package SHA-256 and signing key fingerprint. The saved `policy.json` records this selection. Intake runs no tests and grants no execution rights.
 
 Use [the checklist](plan-checks.md) to identify the test reports needed for each selected output. Search for [signed test blueprints](harnesses.md) in this catalog to prepare the reports. To stage the reviewed adapters together, continue with [blueprint installation](install-blueprint.md). The recipient keeps the original catalog for future reviews.
 
@@ -115,6 +123,7 @@ Use [the checklist](plan-checks.md) to identify the test reports needed for each
 | `release-missing`, `release-revoked`, `outside-snapshot`, `release-unverified` | Check the selected release, signed listing, current policy, withdrawals and registry availability. A failed selected release never triggers an automatic downgrade. |
 | `wrong-kind`, `cycle`, `invalid-composition` | Check the referenced manifest kinds, graph, inputs, exports, workflow routes and dependency coverage. |
 | `adapter-required`, `adapter-unused`, `invalid-adapter` | Review exactly one mapping for each provider, then check the signed runner, entry and bundle inventory. |
+| `invalid-suite` | Check the test blueprint's dependency pins, exported contracts and cases. Remove workflows and parent requirements. Choose one suite per contract and leave any embedded suite in place. |
 | `draft-unavailable` | Choose a fresh local name and version. Check size, nesting and input limits or omit `--as` to design the parent separately. |
 
 An incomplete preview can exit successfully with diagnostic JSON. Automated consumers must test `ready === true` and keep approval separate. Approval with an incomplete or changed report exits unsuccessfully. See the [wire rules](spec.md#blueprint-intake) and [design decision](decisions/0020-blueprint-intake.md).

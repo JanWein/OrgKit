@@ -50,6 +50,8 @@ Hier enthält `candidates` einen Treffer. `expected` zählt die zwei benötigten
 
 Beide Leser verwenden `inventory/version@1.0.0`. Über den Export wählst du beim Test den richtigen Leser aus. `reported` ist der Name des erwarteten Testwerts. Für jeden Leser kannst du eine eigene Versionsangabe hinterlegen. `readActions` ist hier jeweils leer.
 
+Enthält eine Zeile deiner Prüfliste `suiteSource`, kommt für diesen Ausgang nur der [separat freigegebene Test-Blueprint](signierte-tests.md) mit seinem festgelegten Export infrage. Vergleiche Referenz, Pakethash, Signierer und Export. Ein anderer Blueprint mit demselben Vertrag genügt nicht. Fehlt das Paket im Katalog, wiederhole die [Übernahme mit `--suites`](uebernahme.md#signierte-tests-auswählen) in einem neuen Verzeichnis.
+
 ## 2. Die Auswahl prüfen
 
 Wähle die genaue veröffentlichte Version. Die Vorschau schreibt noch keine Dateien.

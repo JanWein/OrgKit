@@ -78,7 +78,7 @@ export async function verifyCheckDocument(doc, path, catalog, expected, releases
     const fixtures = item.fixtures ? await checkedDocument(local(item.fixtures), 'Fixtures') : {}
     const mapping = item.releases ? await readMappings(local(item.releases)) : releases
     const envelope = await checkedDocument(local(item.evidence), 'Signed evidence')
-    const { report, component, port, provider } = await catalogEvidence(
+    const { report, component, port, provider, suiteSource } = await catalogEvidence(
       envelope,
       local(item.publicKey),
       { root, fixtures, port: item.port, releases: mapping, reviewer: item.reviewer },
@@ -110,6 +110,7 @@ export async function verifyCheckDocument(doc, path, catalog, expected, releases
       contract,
       adapter: releases[provider],
       suite,
+      ...(suiteSource && { suiteSource }),
       cases: cases.length,
       completed,
       reviewer: report.verifier,

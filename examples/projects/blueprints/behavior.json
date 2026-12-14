@@ -1,0 +1,211 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Blueprint",
+  "name": "checks/project",
+  "version": "1.0.0",
+  "title": "IT project behavior checks",
+  "description": "Use a synthetic Git checkout and fresh ticket and channel stores. Verify the revision, first event and read-only views for two project codes.",
+  "icon": "layers",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": [
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "nodes": {
+    "repo": {
+      "use": "forge/git@1.0.0",
+      "inputs": {
+        "project": {
+          "$input": "project"
+        }
+      }
+    },
+    "desk": {
+      "use": "desk/triage@1.0.0",
+      "bindings": {
+        "head": "repo.head"
+      }
+    }
+  },
+  "provides": {
+    "head": "forge/revision@1.0.0",
+    "queue": "forge/queue@1.0.0",
+    "channel": "forge/channel@1.0.0"
+  },
+  "exports": {
+    "head": "repo.head",
+    "queue": "desk.queue",
+    "channel": "desk.channel"
+  },
+  "metadata": {
+    "orgkit.suites": {
+      "apiVersion": "orgkit/suites-v1",
+      "ports": {
+        "head": {
+          "apiVersion": "orgkit/behavior-v1",
+          "cases": [
+            {
+              "id": "alpha",
+              "inputs": {
+                "project": "Billing"
+              },
+              "expected": {
+                "project": "Billing",
+                "commit": {
+                  "$fixture": "commit"
+                }
+              },
+              "reads": [
+                {
+                  "action": "current",
+                  "input": {},
+                  "expected": {
+                    "project": "Billing",
+                    "commit": {
+                      "$fixture": "commit"
+                    }
+                  }
+                }
+              ],
+              "events": [
+                {
+                  "event": "changed",
+                  "data": {
+                    "project": "Billing",
+                    "commit": {
+                      "$fixture": "commit"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "beta",
+              "inputs": {
+                "project": "Stock"
+              },
+              "expected": {
+                "project": "Stock",
+                "commit": {
+                  "$fixture": "commit"
+                }
+              },
+              "reads": [
+                {
+                  "action": "current",
+                  "input": {},
+                  "expected": {
+                    "project": "Stock",
+                    "commit": {
+                      "$fixture": "commit"
+                    }
+                  }
+                }
+              ],
+              "events": [
+                {
+                  "event": "changed",
+                  "data": {
+                    "project": "Stock",
+                    "commit": {
+                      "$fixture": "commit"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "queue": {
+          "apiVersion": "orgkit/behavior-v1",
+          "cases": [
+            {
+              "id": "alpha",
+              "inputs": {
+                "project": "Billing"
+              },
+              "expected": {
+                "opened": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            },
+            {
+              "id": "beta",
+              "inputs": {
+                "project": "Stock"
+              },
+              "expected": {
+                "opened": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            }
+          ]
+        },
+        "channel": {
+          "apiVersion": "orgkit/behavior-v1",
+          "cases": [
+            {
+              "id": "alpha",
+              "inputs": {
+                "project": "Billing"
+              },
+              "expected": {
+                "tickets": 0,
+                "messages": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            },
+            {
+              "id": "beta",
+              "inputs": {
+                "project": "Stock"
+              },
+              "expected": {
+                "tickets": 0,
+                "messages": 0
+              },
+              "reads": [
+                {
+                  "action": "recent",
+                  "input": {},
+                  "expected": []
+                }
+              ],
+              "events": []
+            }
+          ]
+        }
+      }
+    }
+  }
+}

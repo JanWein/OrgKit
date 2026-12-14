@@ -76,7 +76,20 @@ function installation(catalog, graph, bindings, destination) {
       inventory,
     }
   })
-  const policy = validatePolicy({ sources: selectedSources(catalog, bindings), providers: grants })
+  const sources = selectedSources(catalog, bindings)
+  // A test host needs the same approval as the catalog reviewer. A deployment
+  // excludes all test-only dependencies, including the corresponding options.
+  const selected = new Set(bindings.subject.map(({ name }) => name))
+  const behaviorSuites = Object.fromEntries(
+    Object.entries(catalog.policy.behaviorSuites || {}).filter(
+      ([contract, source]) => selected.has(contract) && selected.has(source.harness),
+    ),
+  )
+  const policy = validatePolicy({
+    sources,
+    providers: grants,
+    ...(Object.keys(behaviorSuites).length && { behaviorSuites }),
+  })
   const bytes = pretty(policy)
   ensure(Buffer.byteLength(bytes) <= MAX_BYTES, 'Installed policy exceeds 1 MiB')
   return { providers, policy, bytes }

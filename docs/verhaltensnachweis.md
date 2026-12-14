@@ -4,10 +4,12 @@
 
 Mit OrgKit 1.17.0 bindet das Profil `releases-v1` einen Verhaltenstest an konkrete signierte Versionen von Vertrag, Komponente und Adapter. Im Beispiel muss `gitops/source@1.0.0` für die Projekte `platform` und `analytics` denselben Git-Commit liefern. Der [Vertrag](../examples/exchange/vocab/revision.json) verlangt in beiden Fällen, dass der Port `revision` beim ersten Anwenden keine Ereignisse meldet.
 
-- **Herausgeber** signieren den Vertrag mit seinen Testfällen und die jeweiligen Implementierungen.
+- **Herausgeber** signieren den Vertrag und die jeweiligen Implementierungen. In diesem Git-Beispiel enthält der Vertrag die Testfälle.
 - **Betreiber** prüfen den Code, erteilen lokale Ausführungsrechte und beobachten den Test.
 - **Prüfer** vergleichen den Bericht mit ihrem eigenen Katalog und signieren nach fachlicher Prüfung. Ihr privater Schlüssel bleibt außerhalb der Reichweite aller Adapter und muss sich von jedem beteiligten Herausgeberschlüssel unterscheiden.
 - **Empfänger** wählen zwischen Katalogprüfung und Abgleich mit ihrer Installation. Keine dieser Prüfungen erteilt Rechte oder startet Adapter.
+
+Fehlen im Vertrag Testfälle, kann ein anderer Herausgeber [separat signierte Tests](signierte-tests.md) unter `metadata["orgkit.suites"]` eines Test-Blueprints bereitstellen. Wähle die genaue Version mit [`intake --suites`](uebernahme.md#signierte-tests-auswählen). Testrechner und Prüfer brauchen dieselbe Zuordnung in `behaviorSuites`, die [erzeugte `harness.json`](testentwuerfe.md) und den freigegebenen Export. So erfasst der Bericht auch das signierte Testpaket. Eingebettete Fälle lassen sich auf diesem Weg nicht ersetzen.
 
 ## 1. Übung vorbereiten
 

@@ -65,7 +65,7 @@ New-Item -ItemType File -Path 'checks.vorlage.json' -Value ($template -join "`n"
 
 Die Vorlage im Format [orgkit/install-checks-v1](../spec/install-checks.schema.json) enthält leere Felder. Speichere ausgefüllte Einträge in `checks.json`. Prüfe alle Dateiverweise. Relative Pfade beziehen sich auf das Verzeichnis von `checks.json`.
 
-1. Trage unter `harness` den tatsächlich verwendeten Test-Blueprint ein. `port` muss dessen **Export** bezeichnen. Die Vorlage schlägt bei genau einem Export aus `exports` diesen Namen vor, sonst den Komponentenausgang. Prüfe den Vorschlag. Bei Verwendung von `catalog/draft.json` als Test-Blueprint heißen die beiden Exporte `gitea` und `nextcloud`.
+1. Trage unter `harness` den tatsächlich verwendeten Test-Blueprint ein. `port` muss dessen **Export** bezeichnen. Bei [separat signierten Tests](signierte-tests.md) verwendest du die [erzeugte `harness.json`](testentwuerfe.md) für `suiteSource.harness`. Die Vorlage übernimmt den freigegebenen Export aus `suiteSource.port`. Bei eingebetteten Testfällen schlägt sie den einzigen Namen aus `exports` vor, sonst den Komponentenausgang. Prüfe den Vorschlag. Bei Verwendung von `catalog/draft.json` als Test-Blueprint heißen die beiden Exporte `gitea` und `nextcloud`.
 2. Gib unter `fixtures` die vollständige beim Test verwendete Datei an. Der Bericht nennt hier für beide Leser den Namen `reported`. Die Werte können verschieden sein. Ohne Testwertedatei entfällt das Feld. Ergänze bei Bedarf unter `releases` die Zuordnung für den Test-Blueprint.
 3. Setze `evidence` auf den signierten Nachweis und `publicKey` auf den öffentlichen Prüfschlüssel. Bestätige den Schlüsselfingerabdruck `reviewer` und den Berichtshash `review` unabhängig anhand der [Berichtsprüfung](verhaltensnachweis.md#3-bericht-prüfen-und-gesondert-signieren). Ein beteiligter Herausgeber darf die Prüfung nicht selbst bestätigen.
 
@@ -80,9 +80,10 @@ $result.complete
 
 | Ergebnis | Nächster Schritt |
 | --- | --- |
-| `pending` | Die Testfälle sind strukturell verwendbar. Fordere einen passenden signierten Bericht an. |
+| `pending` | Die Testfälle sind strukturell verwendbar. Falls `suiteSource` vorliegt, vergleiche die Angabe mit `behaviorSuites` für genau diese Vertragsversion in deiner Policy. Fordere einen passenden signierten Bericht an. |
 | `verified` | Der eingereichte Nachweis stimmt mit der geprüften Auswahl überein. Prüfe zusätzlich, welche Testfälle und Leseaktionen er tatsächlich abdeckt. |
-| `missing-suite` oder `invalid-suite` | Bitte den Herausgeber des Vertrags um eine Version mit gültigen Testfällen. |
+| `missing-suite` | Der Vertrag enthält keine Testfälle und die Policy wählt keine aus. Du kannst einen [signierten Test-Blueprint übernehmen](uebernahme.md#signierte-tests-auswählen), ohne den Vertrag zu ändern. |
+| `invalid-suite` | Prüfe die Testfälle und bei separat ausgewählten Tests auch Blueprint, Export, Pakethash und Signierer. Ungültige eingebettete Fälle muss der Herausgeber in einer neuen Vertragsversion korrigieren. |
 | Eintrag in `untestable` | Die Komponente hat keinen prüfbaren Ausgang. Kläre die Schnittstelle, bevor du vollständige Abdeckung verlangst. |
 
 ## Vollständigkeit automatisiert verlangen

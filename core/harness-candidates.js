@@ -1,4 +1,5 @@
 import { checkedSize } from './check-requirements.js'
+import { matchesSuiteSource } from './check-template.js'
 import { ensure, MAX_BYTES } from './io.js'
 import { dependencies } from './pins.js'
 
@@ -17,6 +18,7 @@ export function harnessCandidate(catalog, checklist, ref, makeDraft) {
       /^[a-f0-9]{64}$/.test(record.sha256),
     'Choose an exact signed Blueprint release',
   )
+  const identity = { ref, signer: record.signer, sha256: record.sha256, pinned: !!dependencies(child) }
   const rows = checklist.outputs.filter((row) => row.status === 'pending' && row.caseCount)
   const contracts = new Set(Object.values(child.provides || {}))
   ensure(
@@ -30,10 +32,12 @@ export function harnessCandidate(catalog, checklist, ref, makeDraft) {
   ensure(!workflows.length, 'Test blueprints must be workflow-free')
   const leaves = new Map(resources.map((resource) => [resource.id, resource]))
   const matches = new Map()
+  const sources = new Map(rows.map((row) => [row.component + '#' + row.port, row.suiteSource]))
   for (const name of Object.keys(outputs).sort()) {
     const { id, port, contract } = outputs[name]
     const leaf = leaves.get(id)
     const key = leaf.package + '@' + leaf.version + '#' + port
+    if (!matchesSuiteSource(sources.get(key), identity, name)) continue
     if (!matches.has(key)) matches.set(key, { name, contract, provider: leaf.provider })
   }
   const tests = []
@@ -44,10 +48,7 @@ export function harnessCandidate(catalog, checklist, ref, makeDraft) {
   }
   ensure(tests.length, 'No matching component output with a usable behavior suite')
   const candidate = {
-    ref,
-    signer: record.signer,
-    sha256: record.sha256,
-    pinned: !!dependencies(child),
+    ...identity,
     providers: [...new Set(resources.map((resource) => resource.provider))].sort(),
     resources: resources.length,
     tests,

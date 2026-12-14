@@ -1,17 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import { matchesSuiteSource } from '../core/check-template.js'
+import { portName, signedRecord } from './check-identity'
 import CheckCoverage from './check-coverage'
 import { api } from './model'
 
 const pageSize = 8
 const selectionLimit = 16
-const digest = /^[a-f0-9]{64}$/
-const reference = /^[a-z][a-z0-9-]{0,47}\/[a-z][a-z0-9-]{0,47}@\d+\.\d+\.\d+$/
-const name = /^[a-z][a-z0-9-]{0,47}$/
 const outputKey = ({ component, port }) => component + '#' + port
 
 function validPage(page, offset, checklist) {
   const rows = new Map(checklist.outputs.map((row) => [outputKey(row), row]))
+  function approvedIdentity(item) {
+    const source = checklist.outputs.find((row) => row.suiteSource?.harness === item.ref)?.suiteSource
+    return !source || matchesSuiteSource(source, item, source.port)
+  }
   return (
     page?.offset === offset &&
     Array.isArray(page.candidates) &&
@@ -25,12 +28,8 @@ function validPage(page, offset, checklist) {
         page.nextOffset <= 1_000_000)) &&
     page.candidates.every(
       (item) =>
-        typeof item.ref === 'string' &&
-        reference.test(item.ref) &&
-        typeof item.sha256 === 'string' &&
-        digest.test(item.sha256) &&
-        typeof item.signer === 'string' &&
-        digest.test(item.signer) &&
+        signedRecord(item.ref, item) &&
+        approvedIdentity(item) &&
         typeof item.pinned === 'boolean' &&
         Number.isSafeInteger(item.resources) &&
         Array.isArray(item.providers) &&
@@ -50,8 +49,8 @@ function validPage(page, offset, checklist) {
             row.contract === test.contract &&
             row.caseCount === test.caseCount &&
             item.providers.includes(row.provider) &&
-            typeof test.export === 'string' &&
-            name.test(test.export) &&
+            portName(test.export) &&
+            matchesSuiteSource(row.suiteSource, item, test.export) &&
             JSON.stringify(row.fixtures) === JSON.stringify(test.fixtures) &&
             JSON.stringify(row.readActions) === JSON.stringify(test.readActions)
           )

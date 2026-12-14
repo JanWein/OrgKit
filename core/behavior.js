@@ -10,7 +10,8 @@ import { compose } from './compose.js'
 import { fingerprint, openCatalog, publicFingerprint } from './registry.js'
 import { verifyPlan } from './conformance.js'
 import { conform, validateManifest } from './schema.js'
-import { harnessGraph } from './closure.js'
+import { harnessGraph, makeDraft } from './closure.js'
+import { resolveSuite } from './suite-profiles.js'
 import { releaseBindings } from './release-bindings.js'
 import { id, behaviorSchema, readSuite, transformFixtures } from './behavior-suite.js'
 import { bounded } from './http.js'
@@ -99,7 +100,18 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
   const contract = root.provides?.[port]
   const cap = catalog.packages.get(contract)?.manifest
   ensure(cap?.kind === 'Capability', 'Choose an exact contract exported by the test blueprint')
-  const spec = cap.metadata?.['orgkit.behavior']
+  const { spec, suiteSource } = resolveSuite(catalog, contract)
+  if (suiteSource) {
+    // The test author and the suite bytes must be subjects of this report.
+    // An unrelated use of the harness cannot stand in for its tested export.
+    ensure(releases !== undefined, 'Signed test suites require adapter releases')
+    ensure(
+      port === suiteSource.port && validateManifest(root).kind === 'Blueprint',
+      'Use the approved suite export',
+    )
+    const wrapper = makeDraft(catalog, suiteSource.harness, root.name + '@' + root.version)
+    ensure(isDeepStrictEqual(root, wrapper.manifest), 'Use the approved signed test Blueprint wrapper')
+  }
   const suite = readSuite(spec)
   let graph, bindings, target
   if (releases !== undefined)
@@ -219,7 +231,7 @@ async function prepare({ policy, root, port, fixtures = {}, releases }, catalogO
     return report
   }
   if (bindings && !catalogOnly) statement(new Date().toISOString())
-  return { catalog, cases, contract, statement, target }
+  return { catalog, cases, contract, statement, target, suiteSource }
 }
 
 export async function exercise(options) {
@@ -259,7 +271,26 @@ export async function exercise(options) {
         },
       })
     } catch (error) {
-      throw Error('Behavior case ' + c.id + ' failed. ' + error.message)
+      // Adapters can echo a fixture or local file name in their error.
+      // Never forward their diagnostic text in a release exercise.
+      const detail =
+        options.releases === undefined ||
+        [
+          'Port output differs from expected value',
+          'Unexpected event contract',
+          'Extra event',
+          'Event sequence differs',
+          'Changed desired state on second application',
+          'Outputs changed on identical reapplication',
+          'Repeated apply emitted additional events',
+          'Repeated result differs',
+          'Repeated contract result differs',
+          'Provider health check failed',
+          'Teardown left resources',
+        ].includes(error.message)
+          ? error.message
+          : 'Check the test host, provider and read expectations'
+      throw Error('Behavior case ' + c.id + ' failed. ' + detail)
     }
   }
   return statement(new Date().toISOString())
@@ -315,14 +346,14 @@ function checkReviewer(report, reviewer) {
 }
 
 async function compare(report, options, catalogOnly, catalog) {
-  const { statement, target } = await prepare(options, catalogOnly, catalog)
+  const { statement, target, suiteSource } = await prepare(options, catalogOnly, catalog)
   ensure(
     isDeepStrictEqual(report, statement(report.predicate.completed, report.predicate.cases)),
     catalogOnly
       ? 'Evidence differs from the reviewed releases, suite or inputs'
       : 'Evidence does not match the selected releases, suite, inputs or execution pins',
   )
-  return target
+  return suiteSource ? { ...target, suiteSource } : target
 }
 
 // Before signing, match all public claims against the reviewer's own catalog.
@@ -330,7 +361,7 @@ async function compare(report, options, catalogOnly, catalog) {
 export async function reviewStatement(report, options) {
   ensure(options.releases !== undefined, 'Supply explicit adapter releases')
   checkReleaseReport(report)
-  await compare(report, options, true)
+  const target = await compare(report, options, true)
   return {
     scope: 'catalog',
     executed: false,
@@ -338,6 +369,7 @@ export async function reviewStatement(report, options) {
     signed: false,
     review: digest(report),
     contract: report.predicate.contract,
+    ...(target.suiteSource && { suiteSource: target.suiteSource }),
     subjects: report.subject.length,
     adapters: report.predicate.adapters.length,
     cases: report.predicate.cases.length,
@@ -430,6 +462,7 @@ async function verifyEvidence(envelope, keyFile, options, catalog) {
         executed: false,
         executionPinsChecked: !catalogOnly,
         review: digest(report),
+        ...(target?.suiteSource && { suiteSource: target.suiteSource }),
         ...report,
       },
       ...target,

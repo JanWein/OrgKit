@@ -10,9 +10,27 @@ export function checkTemplate(report) {
   )
     throw Error('A template needs a usable behavior suite for every output and no submitted checks')
   const checks = report.outputs.map((row) =>
-    checkEntry(row.exports.length === 1 ? row.exports[0] : row.port, row.fixtures),
+    checkEntry(
+      row.suiteSource?.port ?? (row.exports.length === 1 ? row.exports[0] : row.port),
+      row.fixtures,
+    ),
   )
   return { apiVersion: 'orgkit/install-checks-v1', checks }
+}
+
+// Compare the raw verified identities before projecting any public summary.
+export function matchesSuiteSource(source, candidate, port) {
+  return (
+    source === undefined ||
+    Boolean(
+      source &&
+      candidate?.pinned === true &&
+      source.harness === candidate.ref &&
+      source.port === port &&
+      source.sha256 === candidate.sha256 &&
+      source.signer === candidate.signer,
+    )
+  )
 }
 
 export function checkEntry(port, fixtures) {

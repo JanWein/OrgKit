@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { readSuite, transformFixtures } from './behavior-suite.js'
-import { digest, ensure, MAX_BYTES } from './io.js'
-import { conform } from './schema.js'
+import { resolveSuite, suiteInfo } from './suite-profiles.js'
+import { ensure, MAX_BYTES } from './io.js'
 
 const ref = (resource) => resource.package + '@' + resource.version
 class ChecklistLimit extends Error {}
@@ -47,60 +46,6 @@ export function requiredOutputs(resources) {
   return { expected, untestable: [...untestable].sort() }
 }
 
-function suiteInfo(cap) {
-  const actions = cap.actions || {}
-  const blank = {
-    suite: null,
-    caseCount: 0,
-    fixtures: [],
-    readActions: [],
-    writeActions: Object.keys(actions)
-      .filter((key) => actions[key].effect !== 'read')
-      .sort(),
-  }
-  const spec = cap.metadata?.['orgkit.behavior']
-  if (spec === undefined) return { ...blank, status: 'missing-suite' }
-  try {
-    const { cases } = readSuite(spec)
-    const fixtures = new Set(),
-      reads = new Set()
-    function inspect(value, schema) {
-      let deferred = false
-      transformFixtures(value, (name) => {
-        fixtures.add(name)
-        deferred = true
-      })
-      // Fixture values and the test harness are available only at verification.
-      if (schema && !deferred) conform(schema, value, 'Test vector')
-    }
-    for (const item of cases) {
-      inspect(item.inputs)
-      inspect(item.expected, cap.schema)
-      for (const example of item.reads || []) {
-        const action = actions[example.action]
-        ensure(action?.effect === 'read', 'Expected read action')
-        reads.add(example.action)
-        inspect(example.input, action.input)
-        inspect(example.expected, action.output)
-      }
-      for (const e of item.events || []) {
-        ensure(Object.hasOwn(cap.events || {}, e.event), 'Unknown event')
-        inspect(e.data, cap.events[e.event])
-      }
-    }
-    return {
-      ...blank,
-      suite: digest(spec),
-      caseCount: cases.length,
-      fixtures: [...fixtures].sort(),
-      readActions: [...reads].sort(),
-      status: 'pending',
-    }
-  } catch {
-    return { ...blank, status: 'invalid-suite' }
-  }
-}
-
 export function checkedSize(report) {
   withinBudget(Buffer.byteLength(JSON.stringify(report)))
   return report
@@ -115,11 +60,22 @@ export function checkRequirements(catalog, graph, blueprint, mapping) {
     row.exports.push(name)
   }
   const suites = new Map()
+  const profiles = new Map()
   let bytes = 0
   const outputs = [...expected.keys()].sort().map((key) => {
     const row = expected.get(key)
     const { contract } = row
-    if (!suites.has(contract)) suites.set(contract, suiteInfo(catalog.packages.get(contract).manifest))
+    if (!suites.has(contract)) {
+      const cap = catalog.packages.get(contract).manifest
+      try {
+        const { spec, suiteSource } = resolveSuite(catalog, contract, profiles)
+        const info = suiteInfo(cap, spec)
+        if (suiteSource && info.status === 'pending') info.suiteSource = suiteSource
+        suites.set(contract, info)
+      } catch {
+        suites.set(contract, suiteInfo(cap, undefined, true))
+      }
+    }
     row.instances.sort()
     row.exports.sort()
     if (mapping) row.adapter = mapping[row.provider]

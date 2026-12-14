@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.26.0
+
+Follow [Signed behavior suites](signed-suites.md) or [Signierte Tests](signierte-tests.md). In the extracted runtime with Git and Node.js 24 run `node qualification/authoring.mjs --verify`. Require 12 signed packages across nine synthetic publisher identities, seven original selections preserved, six cases and three matched proofs. Reject a missing check, a changed signature and a changed Git fixture before staging. Only the test host should run the three known adapters during verification.
+
+Run `node qualification/authoring.mjs --operate` for a fresh exchange followed by installation with all three checks. Require two approvals, a Hub restart with the notice pending, one ticket and one team message after reconciliation. No external service is contacted. Review `tests/suite-intake.test.js`, `tests/signed-suites.test.js` and `tests/mcp-design.test.js` for negative cases. Distinct directories and keys on a controlled host cannot establish independent adoption, reviewer honesty or a security audit. See [decision 0030](decisions/0030-signed-suites.md).
+
 ## Runtime 1.25.0
 
 Follow [Build from signed parts](authoring.md) or [Bausteine aus signierten Katalogen](bausteine.md). From the extracted runtime with Node.js 24 and Git, run `node qualification/authoring.mjs`. Require four controlled publishers, two adapter starters, seven pinned releases, three resources and two approval workflows. The enclosing project supplies the revision port. A wrong binding, a withdrawn dependency and an outdated approval must fail. Expect zero provider grants and no execution.

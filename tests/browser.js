@@ -12,6 +12,7 @@ import { launch } from './team.js'
 import { officeStudio } from '../examples/office/setup.mjs'
 import { projects } from '../examples/projects/setup.mjs'
 import { launchOffice } from './office-stack.js'
+import { browserShutdown } from './browser-fixture.js'
 import { browserTransfer } from './browser-transfer.js'
 import { browserRecovery } from './browser-recovery.js'
 import { browserHistory } from './browser-history.js'
@@ -26,6 +27,48 @@ import { portfolioPage } from './browser-portfolio.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
+// Log only fixed phase names, timings and Node resource counts. Request bodies,
+// login details and page contents must stay out of CI diagnostics.
+const started = performance.now()
+let current = 'Studio setup'
+let since = started
+function phase(name) {
+  const now = performance.now()
+  console.log(
+    `[ui] +${Math.round(now - started)}ms ${name} (after ${current} ${Math.round(now - since)}ms)`,
+  )
+  current = name
+  since = now
+}
+// An unreferenced timer can also report leaked handles after the last test.
+setInterval(() => {
+  const elapsed = Math.round(performance.now() - since)
+  if (elapsed < 30000) return
+  const resources = {}
+  for (const type of process.getActiveResourcesInfo()) resources[type] = (resources[type] || 0) + 1
+  console.log(`[ui] waiting ${elapsed}ms in ${current}`, resources)
+}, 30000).unref()
+
+// Preserve the original assertion even when a shutdown step also fails.
+async function fixture(cleanup, run) {
+  const errors = []
+  try {
+    await run()
+  } catch (error) {
+    errors.push(error)
+  }
+  for (const [name, close] of Object.entries(cleanup)) {
+    phase(name)
+    try {
+      await close()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  if (errors.length > 1) throw new AggregateError(errors, 'Browser test and cleanup errors')
+  if (errors.length) throw errors[0]
+}
+
 const base = await mkdtemp(resolve(tmpdir(), 'orgkit-browser-'))
 const { policy } = await demo(base)
 const indexes = resolve(base, 'indexes.json')
@@ -39,6 +82,7 @@ const server = await serve({
   state: resolve(base, 'state'),
   root: resolve(examples, 'onboarding.json'),
 })
+const closeStudio = browserShutdown(server, 'Studio')
 const executablePath = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -48,7 +92,13 @@ const executablePath = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ].find((p) => p && existsSync(p))
 let browser
-try {
+const cleanup = {
+  'Chromium shutdown': () => browser?.close(),
+  'Studio shutdown': closeStudio,
+  'Temporary files': () => rm(base, { recursive: true, force: true }),
+}
+await fixture(cleanup, async () => {
+  phase('Chromium startup')
   assert(executablePath, 'Set CHROME_PATH to a Chromium browser executable')
   browser = await chromium.launch({ executablePath, headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -128,6 +178,7 @@ try {
       assert.deepEqual(Buffer.from(archive[path]), bytes, path)
     }
   }
+  phase('Studio workflows')
   await open()
   await page.getByText('Blueprint valid').waitFor()
   // React Flow measures node handles and paints the wires after graph validation.
@@ -316,16 +367,22 @@ try {
     ['/api/plan', 400],
   ])
   console.log('Studio passed desktop and mobile workflows')
+  phase('Transfer')
   await browserTransfer(resolve(base, 'transfer'), page, click, shots)
+  phase('Recovery')
   await browserRecovery(resolve(base, 'recovery'), page, click, shots)
+  phase('History')
   await browserHistory(resolve(base, 'portable'), page, click, shots)
   assert.deepEqual(errors, [])
   assert.equal(rejected.length, 2)
+  phase('Hub setup')
   const team = await launch(resolve(base, 'team'), {
     dualControl: true,
     routes: { 'export.file.exported->inbox.queue.open': 'review' },
   })
-  try {
+  const closeTeam = browserShutdown(team.server, 'Hub', team.close)
+  await fixture({ 'Hub shutdown': closeTeam }, async () => {
+    phase('Hub workflows')
     await page.setViewportSize({ width: 1366, height: 840 })
     async function signIn(actor) {
       await page.goto(team.url)
@@ -515,11 +572,12 @@ try {
       ['/api/plan', 400],
     ])
     console.log('Hub passed sign-in, paired review, deployment, event, action and audit workflows')
-  } finally {
-    await team.close()
-  }
+  })
+  phase('Office setup')
   const office = await officeStudio(resolve(base, 'company'), 0)
-  try {
+  const closeOffice = browserShutdown(office, 'Office')
+  await fixture({ 'Office shutdown': closeOffice }, async () => {
+    phase('Office review')
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('http://127.0.0.1:' + office.address().port)
     await page.getByText('Blueprint valid').waitFor()
@@ -533,6 +591,7 @@ try {
     const accessCard = await page.locator('[data-id="access"] .node-card').boundingBox()
     assert(salesCard.y + salesCard.height < accessCard.y)
     await shots('office')
+    phase('Office deployment')
     await click('Deploy')
     await click('Confirm deployment')
     await page.getByText('Deployment complete').waitFor()
@@ -540,6 +599,7 @@ try {
     assert.deepEqual(values, ['3', '2', '3', '2', '1'])
     await shots('overview')
     await click('Done')
+    phase('Office mobile')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.reload()
     await page.getByText('Blueprint valid').waitFor()
@@ -552,11 +612,11 @@ try {
     console.log(
       'Office passed layer selection, blueprint inspection and company deployment on local data',
     )
-  } finally {
-    await new Promise((ok) => office.close(ok))
-  }
+  })
+  phase('Projects setup')
   const project = await launchOffice(resolve(base, 'projects'), undefined, projects)
-  try {
+  await fixture({ 'Projects shutdown': project.close }, async () => {
+    phase('Project workflows')
     await page.setViewportSize({ width: 1440, height: 900 })
     async function signIn(role, name = 'project') {
       await page.goto(project.url)
@@ -639,6 +699,7 @@ try {
     assert.deepEqual(errors, [])
     assert.equal(rejected.length, 2)
     console.log('Git review, ticket approval and team notice verified in Studio')
+    phase('Enterprise metrics')
     const { root } = await project.api('operator', 'enterprise')('workspace')
     await project.apply('enterprise', root)
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -670,16 +731,22 @@ try {
     }
     assert.deepEqual(errors, [])
     console.log('Enterprise action metrics passed on desktop and mobile')
-  } finally {
-    await project.close()
-  }
+  })
+  phase('Destinations')
   await browserDestinations(resolve(base, 'destinations'), page, click, shots)
+  phase('Delivery impact')
   await browserDeliveryImpact(resolve(base, 'impact'), page, click, shots)
+  phase('Activation')
   await browserActivation(page, click, shots)
+  phase('Design')
   await browserDesign(resolve(base, 'design'), page, click, shots)
+  phase('Intake')
   await browserIntake(resolve(base, 'intake'), page, click, shots)
+  phase('Updates')
   await browserUpdates(resolve(base, 'updates'), page, click, shots)
+  phase('Pinned update')
   await browserPinnedUpdate(resolve(base, 'pinned'), page, click, shots)
+  phase('Portfolio')
   await portfolioPage(browser)
   assert.deepEqual(errors, [])
   assert.deepEqual(rejected.slice(2), [
@@ -687,9 +754,7 @@ try {
     ['/api/prepare', 400],
     ['/v1/projects/sales/plan', 400],
   ])
+  phase('Page shutdown')
   await page.close()
-} finally {
-  await browser?.close()
-  server.close()
-  await rm(base, { recursive: true, force: true })
-}
+})
+phase('Process exit')

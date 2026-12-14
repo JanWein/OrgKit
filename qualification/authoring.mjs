@@ -9,8 +9,13 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-assert(process.argv.length <= 3, 'Usage: node qualification/authoring.mjs [runtime]')
-const runtime = resolve(process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url)))
+const args = process.argv.slice(2)
+const mode = ['--verify', '--operate'].includes(args.at(-1)) ? args.pop() : undefined
+assert(
+  args.length <= 1 && (!args.length || (args[0] && !args[0].startsWith('-'))),
+  'Usage: node qualification/authoring.mjs [runtime] [--verify|--operate]',
+)
+const runtime = resolve(args[0] ?? fileURLToPath(new URL('..', import.meta.url)))
 const cli = join(runtime, 'bin/orgkit.js')
 const temporary = resolve(tmpdir())
 const home = await mkdtemp(join(temporary, 'orgkit-authoring-'))
@@ -322,7 +327,29 @@ async function trial() {
   await save(join(operator, 'invalid.json'), broken)
   deny(operator, 'design', 'invalid.json', '--policy', policy, '--save', 'invalid-release.json')
   await absent(join(operator, 'invalid-release.json'))
-  await design(operator, policy, parent, signed, false)
+  const project = await design(operator, policy, parent, signed, false)
+  if (mode) {
+    await publish(operator, 'operator', [project])
+    const { verifiedProject } = await import('./project-checks.mjs')
+    const report = await verifiedProject({
+      runtime,
+      home,
+      run,
+      git,
+      workspace,
+      publish,
+      read,
+      save,
+      hash,
+      indexes,
+      publishers,
+      signed,
+      policy,
+      mode,
+    })
+    console.log(JSON.stringify(report))
+    return
+  }
   console.log(
     JSON.stringify({
       scope: 'authoring',

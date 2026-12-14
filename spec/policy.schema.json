@@ -2,6 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "OrgKit operator policy",
   "$defs": {
+    "exactRelease": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}@(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
+    },
     "connectionDestination": {
       "$ref": "#/properties/providers/additionalProperties/properties/destination",
       "type": "string",
@@ -15,6 +19,23 @@
   },
   "type": "object",
   "properties": {
+    "behaviorSuites": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 256,
+      "propertyNames": { "$ref": "#/$defs/exactRelease" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "harness": { "$ref": "#/$defs/exactRelease" },
+          "port": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "signer": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        },
+        "required": ["harness", "port", "sha256", "signer"],
+        "additionalProperties": false
+      }
+    },
     "traits": {
       "type": "object",
       "maxProperties": 1024,

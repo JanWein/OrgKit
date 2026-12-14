@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { checkedSize, requiredOutputs } from './check-requirements.js'
+import { matchesSuiteSource } from './check-template.js'
 import { compatible } from './compose.js'
 import { digest, ensure, inspect, MAX_BYTES, read } from './io.js'
 import { dependencies } from './pins.js'
@@ -91,7 +92,8 @@ function designSchemas(schema) {
 const designSchema = designSchemas(design)
 
 // This static checklist cannot assert test execution or evidence verification.
-// Ignore suite contents, fixtures, hashes and identities in both MCP formats.
+// Only a separately selected suite's signed blueprint and export are public.
+// Omit vectors, fixtures, digests and signing identities in both MCP formats.
 const sorted = (names) => names.every((name, i) => !i || names[i - 1] < name)
 const labels = z.array(field(label)).max(100).refine(sorted)
 const unavailable = z.strictObject({ unavailable: z.literal(true) })
@@ -113,6 +115,7 @@ const checklist = z.object({
         instances: z.array(field(path)).min(1).max(256),
         exports: labels,
         caseCount: count.max(16),
+        suiteSource: z.object({ harness: exactRef, port: field(label) }).optional(),
         readActions: labels,
         writeActions: labels,
         status: z.enum(['pending', 'missing-suite', 'invalid-suite']),
@@ -206,15 +209,16 @@ function projectHarnesses(requested, checks, raw) {
           nextOffset >= requested + candidates.length)),
     invalid,
   )
-  const rows = new Map(
-    checks.outputs.map((row, i) => [
-      outputKey(row),
-      { ...row, fixtures: raw.checklist.outputs[i].fixtures },
-    ]),
-  )
+  const rows = new Map(checks.outputs.map((row, i) => [outputKey(row), raw.checklist.outputs[i]]))
   ensure(sorted(result.candidates.map((c) => c.ref)), invalid)
   for (const [i, candidate] of result.candidates.entries()) {
     const { providers, tests, resources } = candidate
+    const signed = raw.checklist.outputs.find((row) => row.suiteSource?.harness === candidate.ref)
+    if (signed)
+      ensure(
+        matchesSuiteSource(signed.suiteSource, page.candidates[i], signed.suiteSource.port),
+        invalid,
+      )
     ensure(
       providers.length <= resources &&
         new Set(tests.map((test) => test.component)).size <= resources &&
@@ -230,6 +234,7 @@ function projectHarnesses(requested, checks, raw) {
           row.contract === test.contract &&
           row.caseCount === test.caseCount &&
           providers.includes(row.provider) &&
+          matchesSuiteSource(row.suiteSource, page.candidates[i], test.export) &&
           isDeepStrictEqual(row.readActions, test.readActions) &&
           isDeepStrictEqual(row.fixtures, names),
         invalid,
@@ -265,8 +270,15 @@ function projectChecklist(root, resources, raw) {
     invalid,
   )
   const exports = new Set(Object.keys(root.exports || {}))
+  const sources = new Map()
+  const identities = new Map()
+  const suites = new Map()
+  function consistent(map, key, value) {
+    if (map.has(key)) ensure(isDeepStrictEqual(map.get(key), value), invalid)
+    else map.set(key, value)
+  }
   let previous = ''
-  for (const row of report.outputs) {
+  for (const [index, row] of report.outputs.entries()) {
     const key = outputKey(row)
     const output = expected.get(key)
     ensure(
@@ -284,6 +296,19 @@ function projectChecklist(root, resources, raw) {
         !row.readActions.some((name) => row.writeActions.includes(name)),
       invalid,
     )
+    // Several components can share one capability. Its selected suite and the
+    // signed blueprint's identity must agree wherever either appears.
+    consistent(sources, row.contract, row.suiteSource)
+    if (row.suiteSource) {
+      const { harness, port } = row.suiteSource
+      const { suite, suiteSource } = raw.outputs[index]
+      ensure(row.status === 'pending', invalid)
+      fingerprint.parse(suite)
+      const sha256 = fingerprint.parse(suiteSource.sha256)
+      const signer = fingerprint.parse(suiteSource.signer)
+      consistent(identities, harness, { sha256, signer })
+      consistent(suites, harness + '#' + port, { contract: row.contract, suite })
+    }
     for (const name of row.exports) {
       ensure(exports.delete(name) && root.provides?.[name] === row.contract, invalid)
       // Only a direct component exposes its physical port in the caller's root.
@@ -549,7 +574,8 @@ export async function bridge(api, project) {
                 includeChecks: {
                   type: 'boolean',
                   const: true,
-                  description: 'List required output checks without running or verifying tests.',
+                  description:
+                    'List required output checks and separately selected suite sources without running or verifying tests.',
                 },
               }),
               ...(find && {

@@ -138,6 +138,8 @@ To support [blueprint installation](docs/install-blueprint.md), provide a review
 
 Need a contract or a component from someone else's registry? [Build a local authoring catalog](docs/authoring.md) with `intake --catalog-only`. Use the same signed releases with the adapter starter and Studio. A reusable blueprint can leave an input for the parent project with `design --part`. [Deutsche Anleitung](docs/bausteine.md).
 
+Can you test an existing capability? [Contribute a signed test Blueprint](docs/signed-suites.md) with read examples, expected events and synthetic inputs. Consumers can verify your test release separately and keep the original contract bytes. [Deutsche Anleitung](docs/signierte-tests.md).
+
 Publishing a blueprint across several registries? Publish detailed signed listings for each selected namespace and share the root reference, intended provider mappings and any pinned dependency requirements. Recipients can [review your blueprint across indexes](docs/intake.md) with their own trust configuration. They should obtain publisher fingerprints separately. Keep service addresses, credentials and execution grants in operator-controlled files.
 
 * Define one small business contract before designing product-specific settings. Specify units, cardinality, ownership of IDs, missing values and side effects in the contract description or linked metadata.

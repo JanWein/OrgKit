@@ -5,6 +5,7 @@ import { baselineSchema } from '../core/baseline.js'
 import { requestSchema } from '../core/revocation.js'
 import { transferSchema } from '../core/transfer.js'
 import { behaviorSchema, statementSchema, releaseStatementSchema } from '../core/behavior.js'
+import { suitesSchema } from '../core/suite-profiles.js'
 import { requirementsSchema } from '../core/recommend.js'
 import { hubSchema } from '../core/identity.js'
 import { profileSchema, listingSchema } from '../core/ecosystem.js'
@@ -29,6 +30,7 @@ for (const [name, schema] of Object.entries({
   revocation: requestSchema,
   revocations: baselineSchema,
   behavior: behaviorSchema,
+  suites: suitesSchema,
   statement: statementSchema,
   'release-statement': releaseStatementSchema,
   registry: registrySchema,

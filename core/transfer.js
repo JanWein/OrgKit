@@ -121,7 +121,7 @@ export async function packBlueprint(policyFile, root, destination, adapters = []
 
 // Write only v1 registry files, re-encoded public keys and an inert policy.
 // Filenames use verified digests or prefixed namespace slugs, never sender paths.
-export async function materialize(catalog, destination, bindings, draft) {
+export async function materialize(catalog, destination, bindings, draft, behaviorSuites) {
   const sources = {}
   const registries = []
   for (const [ns, key] of catalog.publishers) {
@@ -149,7 +149,10 @@ export async function materialize(catalog, destination, bindings, draft) {
       ...(revoked ? { revoked } : {}),
     }
   }
-  const policy = pretty(validatePolicy({ sources, providers: {} }))
+  const policy = pretty(
+    validatePolicy({ sources, providers: {}, ...(behaviorSuites && { behaviorSuites }) }),
+  )
+  if (behaviorSuites) ensure(Buffer.byteLength(policy) <= MAX_BYTES, 'Suite policy exceeds 1 MiB')
   // Validate all output before reserving a new directory. No activation
   // policy exists until the complete set of verified bytes has been saved.
   await mkdir(destination, { mode: 0o700 })

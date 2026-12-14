@@ -270,7 +270,13 @@ A ticket author needed a deployment blueprint and an adapter decision to bring a
 
 The controlled four-publisher trial reaches a complete pinned design with two approval workflows. Its adapter starters still need implementations. The connected IT portfolio continues to use the established publisher profile. A trial with separate keys under one operator establishes neither independent maintenance nor independent adoption.
 
-## Next evidence after 1.25 and Portfolio Audit 1.2
+## Iteration 41 · Test the original signed releases
+
+The trial in iteration 40 could finish a design without supplying any data for the required behavior checks. Reissuing the contracts would have broken existing pins. A new [test Blueprint](../examples/projects/blueprints/behavior.json) carries the Git, ticket and team channel vectors. Selecting it leaves seven original pins intact. The policy records the test issuer and export. A test publisher cannot introduce another component or replace an embedded suite. A failing native provider could also echo test inputs through its error text. A regression case now checks redaction on release exercises.
+
+The [controlled exchange](signed-suites.md) separates test execution, endorsement and receipt. It exercises read operations and initial events. A separate activation checks the two writes and restart behavior. All roles use the same local operator and the native implementations share source. An approved read example says nothing about write safety or different implementations. The current one-assignment-per-contract rule needs evaluation with multiple implementations deployed together.
+
+## Next evidence after 1.26 and Portfolio Audit 1.2
 
 Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Bind the read-only observer's identity across a token change and repeat the handoff with independent operators.
 
