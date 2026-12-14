@@ -1,0 +1,1023 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Configure a project · OrgKit</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f7f2;
+        color: #132f32;
+        font:
+          16px/1.53 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      header,
+      footer,
+      .line,
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header {
+        border-bottom: 1px solid #d5ded9;
+        background: #fff;
+        padding: 19px max(5%, (100vw - 1180px)/2);
+        justify-content: space-between;
+      }
+      main,
+      footer {
+        width: min(90%, 1180px);
+        margin: auto;
+      }
+      footer {
+        margin: 26px auto 36px;
+        color: #4a6364;
+        font-size: 14px;
+        justify-content: space-between;
+      }
+      a {
+        color: #006652;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.18em;
+      }
+      a:focus-visible,
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #cf7e24;
+        outline-offset: 3px;
+      }
+      nav {
+        font-size: 14px;
+        gap: 20px;
+      }
+      nav a {
+        text-decoration: none;
+        font-weight: 600;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .logo {
+        font-size: 23px;
+        letter-spacing: -0.7px;
+        font-weight: 750;
+      }
+      .mark {
+        width: 24px;
+        height: 24px;
+        display: inline-block;
+        border: 6px solid #006a58;
+        border-radius: 7px;
+        transform: rotate(30deg);
+        box-shadow: 4px 2px #e6b153;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(34px, 4.2vw, 56px);
+        line-height: 1.04;
+        letter-spacing: -0.045em;
+        margin: 8px 0 15px;
+      }
+      h2 {
+        font-size: 24px;
+        line-height: 1.23;
+        letter-spacing: -0.03em;
+      }
+      h3 {
+        font-size: 18px;
+      }
+      p {
+        max-width: 76ch;
+      }
+      p + p {
+        margin-top: 10px;
+      }
+      .intro {
+        padding: 42px 0 27px;
+      }
+      .intro p {
+        font-size: 17px;
+        color: #465e60;
+      }
+      .cap {
+        font-size: 12px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        font-weight: 750;
+        color: #006653;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1.1fr;
+        gap: 22px;
+        align-items: start;
+      }
+      .panel {
+        padding: clamp(20px, 2.7vw, 34px);
+        border: 1px solid #d6dfd8;
+        border-radius: 18px;
+        background: white;
+        min-width: 0;
+      }
+      form h2 {
+        margin-bottom: 20px;
+      }
+      label,
+      legend {
+        font-size: 15px;
+        font-weight: 650;
+      }
+      label {
+        display: block;
+        margin: 18px 0 5px;
+      }
+      select,
+      input:not([type='checkbox']) {
+        width: 100%;
+        padding: 11px 12px;
+        border: 1px solid #9db3ac;
+        color: #12383a;
+        background: white;
+        border-radius: 8px;
+        min-width: 0;
+        font: inherit;
+      }
+      input::placeholder {
+        color: #617175;
+      }
+      input[type='checkbox'] {
+        width: 19px;
+        height: 19px;
+        accent-color: #006653;
+        flex-shrink: 0;
+      }
+      .choice {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .help,
+      small {
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        color: #496567;
+        display: block;
+        margin-top: 6px;
+      }
+      .live {
+        background: #0e3436;
+        color: #f4fffc;
+        border-color: #0e3436;
+      }
+      .live .cap {
+        color: #88ddc5;
+      }
+      .live h2 {
+        margin-top: 5px;
+      }
+      .live .desc {
+        font-size: 14px;
+        color: #bedfda;
+        margin-top: 8px;
+      }
+      .live .line {
+        justify-content: space-between;
+        align-items: start;
+      }
+      .stack {
+        margin-top: 22px;
+      }
+      .tile {
+        border: 1px solid #4d7674;
+        background: #184648;
+        border-radius: 11px;
+        display: flex;
+        gap: 14px;
+        padding: 14px;
+        align-items: center;
+      }
+      .tile b {
+        display: block;
+        font-size: 16px;
+      }
+      .tile svg {
+        flex-shrink: 0;
+        color: #a8e7d4;
+        width: 24px;
+        height: 24px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+      }
+      .tile code {
+        display: block;
+        color: #b8dcd4;
+        margin-top: 2px;
+      }
+      .path {
+        min-height: 33px;
+        display: flex;
+        align-items: center;
+        padding: 6px 0 6px 26px;
+        gap: 13px;
+        font-size: 13px;
+        color: #f3ca84;
+      }
+      .path:before {
+        content: '↓';
+        font-size: 18px;
+        line-height: 1;
+      }
+      .wrap {
+        border: 1px dashed #7eb6a7;
+        border-radius: 15px;
+        padding: 13px;
+      }
+      .wrap .cap {
+        margin: 0 0 10px 3px;
+      }
+      .flat {
+        display: contents;
+      }
+      .flat .cap,
+      .flat #deskpin {
+        display: none;
+      }
+      #deskpin {
+        display: block;
+        color: #b8dcd4;
+        margin: 0 0 12px 3px;
+      }
+      .chip {
+        display: inline-block;
+        border: 1px solid #498075;
+        font-size: 12px;
+        padding: 4px 9px;
+        border-radius: 16px;
+        color: #d4ede6;
+      }
+      .file {
+        margin-top: 20px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+      }
+      code,
+      pre {
+        font:
+          14px/1.5 Consolas,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        padding: 14px;
+        border-radius: 10px;
+        white-space: pre-wrap;
+        background: #f0f3ef;
+        color: #143a39;
+        max-width: 100%;
+      }
+      button,
+      .button {
+        font-weight: 650;
+        font-size: 15px;
+        line-height: 1.4;
+        border-radius: 9px;
+        padding: 12px 17px;
+        border: none;
+        cursor: pointer;
+        background: #006853;
+        color: white;
+        text-decoration: none;
+      }
+      button {
+        color: #0e3436;
+        background: #a0e3c9;
+      }
+      button:hover {
+        background: #ccf7df;
+      }
+      .button:hover {
+        background: #164838;
+        text-decoration: none;
+      }
+      button:disabled {
+        background: #547977;
+        color: white;
+        cursor: not-allowed;
+      }
+      .actions {
+        margin-top: 20px;
+      }
+      .actions .msg {
+        color: #fff3cd;
+        font-size: 14px;
+        margin: 10px 0 0;
+      }
+      .next {
+        margin-top: 22px;
+      }
+      .next ol {
+        padding-left: 22px;
+        margin-bottom: 0;
+      }
+      li {
+        padding-left: 4px;
+        margin-bottom: 10px;
+      }
+      .next h2 {
+        margin: 6px 0 16px;
+      }
+      .next .line {
+        justify-content: space-between;
+      }
+      .next pre {
+        margin: 10px 0;
+      }
+      #approval {
+        border-top: 1px solid #4f7772;
+        padding-top: 13px;
+        margin-top: 18px;
+      }
+      .note {
+        border-left: 3px solid #e6b153;
+        padding: 0 0 0 12px;
+        margin: 18px 0 0;
+        font-size: 14px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 820px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .intro {
+          padding-top: 27px;
+        }
+        .line {
+          gap: 10px;
+        }
+        nav {
+          gap: 14px;
+        }
+        .intro p {
+          font-size: 16px;
+        }
+      }
+      @media (max-width: 480px) {
+        .panel {
+          padding: 17px;
+        }
+        .tile {
+          padding: 10px;
+          gap: 9px;
+        }
+        .tile svg {
+          width: 19px;
+        }
+        .wrap {
+          padding: 8px;
+        }
+        code {
+          font-size: 12px;
+        }
+        .path {
+          padding-left: 16px;
+        }
+        .intro {
+          padding: 24px 0;
+        }
+        main,
+        footer {
+          width: 92%;
+        }
+        h2 {
+          font-size: 22px;
+        }
+        .button,
+        button {
+          width: 100%;
+          text-align: center;
+        }
+        .next ol {
+          padding-left: 17px;
+        }
+      }
+      #language {
+        width: auto;
+        padding: 7px 10px;
+        font-size: 14px;
+      }
+      #name,
+      .next li,
+      .live .line > div {
+        overflow-wrap: anywhere;
+      }
+      .tile > div {
+        min-width: 0;
+      }
+      [aria-invalid='true'] {
+        outline: 2px solid #b3512a;
+      }
+      #status {
+        overflow-wrap: anywhere;
+      }
+      nav label {
+        margin: 0;
+      }
+      nav .line {
+        gap: 7px;
+      }
+      @media (max-width: 480px) {
+        nav {
+          gap: 12px;
+        }
+        nav label,
+        #language {
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="line logo"><i class="mark"></i> OrgKit</div>
+      <nav>
+        <a href="../../docs/projects.md" data-de="Projekte">Projects</a>
+        <a href="../../docs/commit-status.md" data-de="CI-Prüfung">CI checks</a>
+        <a href="../../docs/git-nachlauf.md" lang="de">Git-Nachlauf</a>
+        <div class="line">
+          <label for="language" data-de="Sprache">Language</label>
+          <select id="language">
+            <option lang="en" value="en">English</option>
+            <option lang="de" value="de">Deutsch</option>
+          </select>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div class="cap" data-de="OrgKit 1.30.0 · Projekt einrichten">OrgKit 1.30.0 · Project setup</div>
+        <h1 data-de="Vom Commit zur Teamnachricht">From commit to team notice</h1>
+        <p
+          data-de="Wähle die Bausteine für dein Projekt. Die Vorschau zeigt beide Freigaben. Dein Browser erstellt die Verbindungsdatei lokal."
+        >
+          Choose your project components and preview both approvals. Your browser creates the connection
+          file locally.
+        </p>
+      </section>
+      <noscript
+        >Enable JavaScript to configure a project. Bitte aktiviere JavaScript für die
+        Einrichtung.</noscript
+      >
+      <div class="grid">
+        <form class="panel" id="setup" autocomplete="off">
+          <h2 data-de="Bausteine auswählen">Choose components</h2>
+          <label for="source" data-de="1 · Git und Tickets">1 · Git and issues</label>
+          <select id="source">
+            <option value="ordered" data-de="Git &amp; SQLite · Nachlauf">
+              Git &amp; SQLite · ordered
+            </option>
+            <option value="tip" data-de="Git &amp; SQLite · aktuell">Git &amp; SQLite · latest</option>
+            <option value="gitea" data-de="Gitea mit Issues">Gitea with issues</option>
+          </select>
+          <div id="local">
+            <label for="checkout" data-de="Pfad zur vollständigen Arbeitskopie"
+              >Full Git checkout path</label
+            >
+            <input id="checkout" value="../my-app" spellcheck="false" aria-describedby="modeHelp" />
+            <p id="modeHelp" class="help"></p>
+          </div>
+          <div id="remote" hidden>
+            <label for="giturl" data-de="Gitea-API des Repositorys">Gitea repository API URL</label>
+            <input
+              id="giturl"
+              type="text"
+              inputmode="url"
+              placeholder="https://git.example.org/api/v1/repos/org/app/"
+              spellcheck="false"
+              aria-describedby="gitHint"
+            />
+            <small
+              id="gitHint"
+              data-de="Der Pfad endet auf /api/v1/repos/Organisation/Projekt/. Der Leser beobachtet den Standardzweig."
+              >End the path with /api/v1/repos/owner/repository/. The reader observes the default
+              branch.</small
+            >
+            <label class="choice"
+              ><input type="checkbox" id="ci" checked /><span data-de="Erfolgreiche CI-Prüfung abwarten"
+                >Require a passing CI check</span
+              ></label
+            >
+            <div id="rule">
+              <label for="context" data-de="Name des Checks">Check context</label
+              ><input id="context" value="verify" spellcheck="false" />
+              <label for="creator" data-de="Konto, das den Status setzt">Status publisher login</label
+              ><input id="creator" value="build-bot" spellcheck="false" />
+              <small
+                data-de="Beide Angaben müssen genau mit Gitea übereinstimmen. Ein erfolgreicher Status führt zur Ticketprüfung. Vor dem ersten Schreibversuch prüft der Adapter den Commit und die CI erneut."
+                >Match both values exactly in Gitea. A passing status opens a review. The issue writer
+                checks the latest commit and CI again before the first write.</small
+              >
+            </div>
+          </div>
+          <label for="channel" data-de="2 · Teamkommunikation">2 · Team communication</label>
+          <select id="channel">
+            <option value="local" data-de="Lokales Teamprotokoll">Local team log</option>
+            <option value="matrix" data-de="Matrix-Raum">Matrix room</option>
+          </select>
+          <div id="room" hidden>
+            <label for="matrixurl" data-de="Matrix-API des Raums">Matrix room API URL</label>
+            <input
+              id="matrixurl"
+              type="text"
+              inputmode="url"
+              placeholder="https://chat.example.org/_matrix/client/v3/rooms/%21room%3Aexample.org/"
+              spellcheck="false"
+              aria-describedby="roomHint"
+            />
+            <small
+              id="roomHint"
+              data-de="Nutze einen eigenen unverschlüsselten Testraum. Der Pfad endet auf /_matrix/client/v3/rooms/%21raum%3Aexample.org/."
+              >Use a dedicated unencrypted test room. End the path with
+              /_matrix/client/v3/rooms/%21room%3Aexample.org/.</small
+            >
+          </div>
+          <label for="layout" data-de="3 · Aufbau in Studio">3 · Studio layout</label>
+          <select id="layout">
+            <option value="engineering" data-de="Team-Blueprint mit Desk">
+              Team blueprint with desk
+            </option>
+            <option value="project" data-de="Einzelne Komponenten">Individual components</option>
+          </select>
+          <p class="help" id="shape"></p>
+          <p
+            class="note"
+            data-de="Gib hier keine Tokens oder Passwörter ein. Das Speichern der Datei verbindet keine Dienste."
+          >
+            Keep tokens and passwords out of this form. Saving the file does not contact any services.
+          </p>
+        </form>
+        <section class="panel live">
+          <div class="line">
+            <div>
+              <div class="cap" data-de="Vorschau">Preview</div>
+              <h2 id="title"></h2>
+            </div>
+            <span class="chip" id="count"></span>
+          </div>
+          <p class="desc" id="name"></p>
+          <div class="stack">
+            <div class="tile">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="6" cy="5" r="3" />
+                <circle cx="6" cy="19" r="3" />
+                <circle cx="18" cy="5" r="3" />
+                <path d="M6 8v8m12-8q0 6-12 6" />
+              </svg>
+              <div><b id="gitlabel"></b><code id="gitpin"></code></div>
+            </div>
+            <div id="checkcard" hidden>
+              <div class="path" data-de="Commit und Prüfregel">Commit and rule</div>
+              <div class="tile">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="m7 12 3 3 7-7" />
+                </svg>
+                <div>
+                  <b data-de="CI-Status bestätigen">Verify CI status</b
+                  ><code>forge/gitea-status@1.0.0</code>
+                </div>
+              </div>
+            </div>
+            <div class="path" id="review"></div>
+            <div class="wrap" id="desk">
+              <div class="cap" data-de="Desk · Team-Blueprint">Desk · Team blueprint</div>
+              <code id="deskpin"></code>
+              <div class="tile">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M7 10h10M7 14h6" />
+                </svg>
+                <div><b id="ticket"></b><code id="ticketpin"></code></div>
+              </div>
+              <div class="path" data-de="Nachricht einzeln freigeben">Approve the notice separately</div>
+              <div class="tile">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3V6q0-2 1-2Z" />
+                  <path d="M8 9h9m-9 4h6" />
+                </svg>
+                <div><b id="message"></b><code id="msgpin"></code></div>
+              </div>
+            </div>
+          </div>
+          <p id="approval" class="desc"></p>
+          <details class="file">
+            <summary data-de="Verbindungsdatei prüfen">Inspect connection file</summary>
+            <pre id="preview"></pre>
+          </details>
+          <div class="actions">
+            <button type="button" id="download" disabled data-de="verbindungen.json speichern ↓">
+              Save connections.json ↓
+            </button>
+            <p class="msg" role="status" id="status"></p>
+          </div>
+        </section>
+      </div>
+      <section class="panel next">
+        <div class="cap" data-de="Nächster Schritt">Next step</div>
+        <h2 data-de="Projekt lokal einrichten">Set up the project locally</h2>
+        <p
+          data-de="Nutze die entpackte OrgKit-Laufzeit mit Node.js 24. Für lokale Arbeitskopien brauchst du auch Git. Native Adapter laufen mit deinen Benutzerrechten."
+        >
+          Use the extracted OrgKit runtime with Node.js 24. Local checkouts also require Git. Native
+          adapters run with your user permissions.
+        </p>
+        <ol>
+          <li
+            data-de="Lege verbindungen.json neben den Laufzeitordner. Verwende einen privaten Bereich außerhalb der Versionsverwaltung und der Cloud-Synchronisierung."
+          >
+            Place connections.json next to the runtime folder. Keep the directory private and outside
+            version control and cloud sync.
+          </li>
+          <li id="files"></li>
+          <li>
+            <span data-de="Öffne ein Terminal im Laufzeitordner. Erstelle einen neuen Projektbereich."
+              >Open a terminal in the runtime folder. Create a fresh stack.</span
+            >
+            <pre
+              id="create"
+              data-de="node examples/projects/setup.mjs ../betrieb ../verbindungen.json 4350"
+            >
+node examples/projects/setup.mjs ../stack ../connections.json 4350</pre>
+          </li>
+          <li>
+            <span id="inspect"></span>
+            <pre id="launch" data-de="node bin/orgkit.js team ../betrieb">
+node bin/orgkit.js team ../stack</pre>
+          </li>
+          <li id="open"></li>
+        </ol>
+        <p class="note" id="warning"></p>
+      </section>
+    </main>
+    <footer>
+      <span data-de="Lokale Einrichtung · Keine Übertragung durch diese Seite"
+        >Local setup · This page sends no data</span
+      ><a href="../../START.md" data-de="Laufzeit prüfen">Verify the runtime</a>
+    </footer>
+    <script>
+      'use strict'
+
+      const el = (id) => document.getElementById(id)
+      const show = (id, value) => (el(id).hidden = !value)
+      const put = (id, text) => (el(id).textContent = text)
+      const val = (id) => el(id).value
+      const german = () => val('language') === 'de'
+      const t = (en, de) => (german() ? de : en)
+      const translated = [...document.querySelectorAll('[data-de]')].map((item) => [
+        item,
+        item.textContent,
+      ])
+
+      function reject(id, en, de) {
+        el(id).setAttribute('aria-invalid', 'true')
+        throw new Error(t(en, de))
+      }
+
+      // Validate the exact destination. Rewriting an address could change who receives the request.
+      function destination(id) {
+        const raw = val(id)
+        const matrix = id === 'matrixurl'
+        const service = matrix ? 'Matrix' : 'Gitea'
+        if (raw.length > 512)
+          reject(
+            id,
+            'Use an API URL of at most 512 characters.',
+            'Die API-Adresse darf höchstens 512 Zeichen haben.',
+          )
+        const shape = matrix
+          ? /\/_matrix\/client\/v3\/rooms\/([^/]+)\/$/
+          : /\/api\/v1\/repos\/([^/]+)\/([^/]+)\/$/
+        try {
+          const url = new URL(raw)
+          const parts = url.pathname.match(shape)
+          if (
+            !parts ||
+            url.username ||
+            url.password ||
+            url.hostname.endsWith('.') ||
+            url.port === '0' ||
+            raw !== url.origin + url.pathname ||
+            url.pathname.includes('//') ||
+            !(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1'))
+          )
+            throw Error()
+          for (const segment of url.pathname.split('/')) {
+            const decoded = decodeURIComponent(segment)
+            if (/[%/\\?#@\s\u0000-\u001f\u007f]/u.test(decoded)) throw Error()
+          }
+          if (matrix) {
+            // Room IDs may omit the homeserver. Aliases cannot identify a fixed room.
+            const room = decodeURIComponent(parts[1])
+            const match = /^![\w.~-]+(?::([\w.-]+)(?::(\d{1,5}))?)?$/.exec(room)
+            if (!match || (match[2] && (Number(match[2]) < 1 || Number(match[2]) > 65535))) throw Error()
+            if (
+              match[1] &&
+              match[1].split('.').some((label) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label))
+            )
+              throw Error()
+          } else {
+            for (const part of parts.slice(1)) {
+              if (!/^[\p{L}\p{N}_.~-]+$/u.test(decodeURIComponent(part))) throw Error()
+            }
+          }
+          return raw
+        } catch {
+          reject(
+            id,
+            'Check the ' +
+              service +
+              ' API URL. Use HTTPS, the full path and a trailing slash. Omit credentials and parameters.',
+            'Prüfe die ' +
+              service +
+              '-Adresse. Verwende HTTPS und den vollständigen API-Pfad mit abschließendem Schrägstrich, ohne Zugangsdaten oder Parameter.',
+          )
+        }
+      }
+
+      function refresh() {
+        const hosted = val('source') === 'gitea'
+        const ordered = val('source') === 'ordered'
+        const ci = hosted && el('ci').checked
+        const matrix = val('channel') === 'matrix'
+        const layout = val('layout')
+        const nested = layout === 'engineering'
+        show('local', !hosted)
+        show('remote', hosted)
+        show('rule', ci)
+        show('room', matrix)
+        show('checkcard', ci)
+        const repo = hosted ? 'gitea' : ordered ? 'git-cursor' : 'git'
+        const tracker = hosted ? 'gitea-issues' : 'tickets'
+        const channel = matrix ? 'matrix' : 'channel-log'
+        put(
+          'modeHelp',
+          ordered
+            ? t(
+                'Start at the current commit. Each reconciliation follows one first-parent commit. The maximum backlog is 1,024 commits.',
+                'Start am aktuellen Commit. Pro Abgleich folgt ein weiterer Commit der Hauptlinie. Der Rückstand darf höchstens 1.024 Commits betragen.',
+              )
+            : t(
+                'Each reconciliation reads the latest commit. Intermediate commits can be skipped.',
+                'Pro Abgleich wird nur der neueste Stand gelesen. Zwischenstände können entfallen.',
+              ),
+        )
+        put(
+          'shape',
+          nested
+            ? t(
+                'Use the tracker and team channel together as one reusable blueprint.',
+                'Tickets und Teamkanal bilden einen gemeinsam nutzbaren Blueprint.',
+              )
+            : t(
+                'Show the tracker and team channel on separate cards.',
+                'Tickets und Teamkanal sind getrennte Karten.',
+              ),
+        )
+        put('title', nested ? 'Engineering' : t('Project', 'Projekt'))
+        put('count', (ci ? '4' : '3') + t(' components', ' Komponenten'))
+        put('name', 'forge/' + layout + '-' + (ci ? 'gitea-ci' : repo) + '-' + channel + '@1.0.0')
+        put(
+          'gitlabel',
+          hosted
+            ? t('Gitea · Default branch', 'Gitea · Standardzweig')
+            : ordered
+              ? t('Git · Ordered revisions', 'Git · Geordneter Nachlauf')
+              : t('Git · Current tip', 'Git · Aktueller Stand'),
+        )
+        put('gitpin', 'forge/' + repo + '@1.0.0')
+        put(
+          'review',
+          ci
+            ? t('Approve the issue, then recheck', 'Ticket freigeben, dann erneut prüfen')
+            : t('Approve the issue', 'Ticket einzeln freigeben'),
+        )
+        el('desk').className = nested ? 'wrap' : 'flat'
+        put(
+          'deskpin',
+          (!hosted && !matrix ? 'forge/triage' : 'forge/desk-' + tracker + '-' + channel) + '@1.0.0',
+        )
+        put('ticket', hosted ? 'Gitea Issues' : t('Local issues · SQLite', 'Lokale Tickets · SQLite'))
+        put('ticketpin', 'forge/' + tracker + '@1.0.0')
+        put(
+          'message',
+          matrix ? t('Matrix room', 'Matrix-Raum') : t('Local team log', 'Lokales Teamprotokoll'),
+        )
+        put('msgpin', 'forge/' + channel + '@1.0.0')
+        put(
+          'approval',
+          ci
+            ? t(
+                'A new tip or a missing CI pass blocks creation. The failed job requires manual review and retry. After an uncertain write the adapter only looks up the original issue.',
+                'Ein neuer Commit oder ein fehlender CI-Erfolg blockiert die Erstellung. Prüfe den fehlgeschlagenen Auftrag vor der manuellen Wiederholung. Bei unklarem Schreibausgang sucht der Adapter nur nach dem ursprünglichen Ticket.',
+              )
+            : ordered
+              ? t(
+                  'A pending issue review holds the reader at the confirmed revision. The notice needs its own approval.',
+                  'Eine offene Ticketfreigabe hält den Leser am bestätigten Stand. Die Teamnachricht hat eine eigene Freigabe.',
+                )
+              : t(
+                  'The operator reviews each action separately. Rejecting a notice leaves the issue in place.',
+                  'Der Operator entscheidet für beide Aktionen getrennt. Bei einer abgelehnten Nachricht bleibt das Ticket bestehen.',
+                ),
+        )
+
+        const files = []
+        if (!hosted)
+          files.push(
+            t(
+              'Check the local Git path relative to the configuration file.',
+              'Prüfe den Git-Pfad relativ zur Verbindungsdatei.',
+            ),
+          )
+        files.push(
+          hosted || matrix
+            ? t(
+                'Create a secrets directory beside the configuration file. Restrict access to each token file.',
+                'Lege neben der Verbindungsdatei den Ordner secrets an. Beschränke den Zugriff auf jede Token-Datei.',
+              )
+            : t('No tokens are needed.', 'Du brauchst keine Token-Dateien.'),
+        )
+        if (hosted)
+          files.push(
+            t(
+              'git.secret needs repository read and issue write access.',
+              'git.secret braucht Leserechte für das Repository und Schreibrechte für Tickets.',
+            ),
+          )
+        if (ci)
+          files.push(
+            t(
+              'Both readers use the separate read-only ci.secret. Only the issue writer gets git.secret.',
+              'Beide Leser nutzen den getrennten Lesezugang ci.secret. Nur der Ticketadapter erhält git.secret.',
+            ),
+          )
+        if (matrix)
+          files.push(
+            t(
+              'Use matrix.secret for a room member who can read room state and send messages.',
+              'Verwende für matrix.secret ein Raumkonto, das dem Raum beigetreten ist, den Raumstatus lesen und Nachrichten senden darf.',
+            ),
+          )
+        put('files', files.join(' '))
+        put(
+          'inspect',
+          t('In the new stack directory, review ', 'Prüfe im neuen Ordner betrieb die Dateien ') +
+            layout +
+            '.json, hub.json, policy.json' +
+            (ci ? ', publisher/check/rule.json, publisher/issues/rule.json ' : ' ') +
+            t(
+              'and publisher/policy.json before starting the services.',
+              'und publisher/policy.json. Starte die Dienste erst danach.',
+            ),
+        )
+        put(
+          'open',
+          t(
+            'Open the displayed address in two tabs. Sign in as planner and operator separately. Choose ',
+            'Öffne die angezeigte Adresse in zwei Tabs. Melde dich getrennt als Planner und Operator an. Wähle ',
+          ) +
+            layout +
+            t(
+              ' and set the project code on repo before the first proposal. Keep the terminal credentials private.',
+              ' und lege vor dem ersten Vorschlag den Projektcode bei repo fest. Die Zugangsdaten aus dem Terminal sind privat.',
+            ),
+        )
+        put(
+          'warning',
+          hosted || matrix
+            ? t(
+                'Approved deliveries can write to external services. Verify the destination before each decision.',
+                'Freigegebene Zustellungen können in externen Diensten sichtbar werden. Überprüfe die Zieladresse vor jeder Entscheidung.',
+              )
+            : t(
+                'Issues and messages stay local. The first deployment observes the current commit and skips earlier history.',
+                'Tickets und Nachrichten bleiben lokal. Beim ersten Start zählt der aktuelle Commit. Die Einrichtung importiert keine Altbestände.',
+              ),
+        )
+
+        for (const input of document.querySelectorAll('[aria-invalid]'))
+          input.removeAttribute('aria-invalid')
+        const result = { layout }
+        try {
+          if (hosted) {
+            result.gitea = { url: destination('giturl'), credentialFile: 'secrets/git.secret' }
+            if (ci) {
+              const context = val('context')
+              const creator = val('creator')
+              if (!/^[\x20-\x7e]{1,100}$/.test(context) || context.trim() !== context)
+                reject(
+                  'context',
+                  'Use 1–100 printable ASCII characters without outer spaces.',
+                  'Nutze 1–100 druckbare ASCII-Zeichen ohne äußere Leerzeichen.',
+                )
+              if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(creator))
+                reject(
+                  'creator',
+                  'Check the Gitea login of the status publisher.',
+                  'Prüfe den Gitea-Kontonamen für den Status.',
+                )
+              result.commitStatus = { context, creator, credentialFile: 'secrets/ci.secret' }
+            }
+          } else {
+            const path = val('checkout')
+            if (
+              !path ||
+              path.trim() !== path ||
+              /[\u0000-\u001f\u007f"]|:\/\//.test(path) ||
+              /^[^/\\]+@[^/\\]+:|^[\\/]{2}/.test(path)
+            )
+              reject(
+                'checkout',
+                'Use a local checkout path without quotes or a URL.',
+                'Gib einen lokalen Git-Pfad ohne URL oder Anführungszeichen ein.',
+              )
+            result.checkout = path
+            if (ordered) result.ordered = true
+          }
+          if (matrix)
+            result.matrix = { url: destination('matrixurl'), credentialFile: 'secrets/matrix.secret' }
+          put('preview', JSON.stringify(result, null, 2))
+          el('download').disabled = false
+          put(
+            'status',
+            hosted || matrix
+              ? t('Check destinations before saving.', 'Prüfe die Zieladressen vor dem Speichern.')
+              : t('Check the path before saving.', 'Prüfe den Pfad vor dem Speichern.'),
+          )
+          return result
+        } catch (error) {
+          put('preview', t('Complete the fields first.', 'Vervollständige zuerst die Eingaben.'))
+          el('download').disabled = true
+          put('status', error.message)
+        }
+      }
+
+      function language() {
+        document.documentElement.lang = val('language')
+        document.title = t('Configure a project', 'IT-Projekt einrichten') + ' · OrgKit'
+        for (const [item, english] of translated) item.textContent = t(english, item.dataset.de)
+        refresh()
+      }
+
+      el('language').addEventListener('change', language)
+      el('setup').addEventListener('input', refresh)
+      el('setup').addEventListener('submit', (event) => event.preventDefault())
+      el('download').addEventListener('click', () => {
+        const data = refresh()
+        if (!data) return
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }),
+        )
+        link.download = t('connections.json', 'verbindungen.json')
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 3000)
+        put(
+          'status',
+          t(
+            'Download requested. Check the file name and location.',
+            'Download angefordert. Prüfe den Dateinamen und den Speicherort.',
+          ),
+        )
+      })
+      if (location.hash === '#de') el('language').value = 'de'
+      language()
+    </script>
+  </body>
+</html>

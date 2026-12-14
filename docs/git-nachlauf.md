@@ -42,7 +42,7 @@ Prüfe unter **Actions** die vier Tickets mit `tracker · queue.recent` und die 
 
 ## Eigenes Projekt mit Ticketdienst und Teamprotokoll
 
-Die erweiterte [Projekteinrichtung](projects.md#choose-one-project-and-keep-intermediate-revisions) auf diesem Entwicklungszweig verwendet den Leser auch mit deiner eigenen Arbeitskopie. Lege eine private Datei `../verbindungen.json` außerhalb des Quellordners an. Der Pfad gilt relativ zu dieser Datei.
+Öffne in der entpackten Laufzeit 1.30.0 den [Projektkonfigurator](../examples/projects/configure.html) und wähle Deutsch. Er erstellt eine Verbindungsdatei im Browser. Deine Zugangsdaten bleiben in eigenen Dateien auf dem Worker. Für den lokalen Git-Leser brauchst du keine Zugangsdaten. Alternativ kannst du die [Projekteinrichtung](projects.md#choose-one-project-and-keep-intermediate-revisions) von Hand vorbereiten. Lege eine private Datei `../verbindungen.json` außerhalb des Quellordners an. Der Pfad gilt relativ zu dieser Datei.
 
 ```json
 {
@@ -56,9 +56,19 @@ Die erweiterte [Projekteinrichtung](projects.md#choose-one-project-and-keep-inte
 node examples/projects/setup.mjs ../betrieb ../verbindungen.json 4350
 ```
 
-Prüfe im neuen Ordner `betrieb` die Dateien `engineering.json`, `hub.json`, `policy.json` und `publisher/policy.json`. Starte mit `node bin/orgkit.js team ../betrieb`. Öffne **engineering**. Lege vor dem ersten Vorschlag den Projektcode bei **repo** fest. **desk** enthält die Bausteine für Tickets und Teamkommunikation. Prüfe jede Freigabe und vergleiche die Ergebnisse mit **desk · queue.recent** und **desk · channel.recent**. Nur der Modus `ordered` arbeitet einzelne Zwischenstände ab.
+Prüfe im neuen Ordner `betrieb` die Dateien `engineering.json`, `hub.json`, `policy.json` und `publisher/policy.json`. Starte mit `node bin/orgkit.js team ../betrieb`. Öffne **engineering**. Lege vor dem ersten Vorschlag den Projektcode bei **repo** fest. Er muss mit einem ASCII-Buchstaben oder einer Ziffer beginnen. Insgesamt sind 1 bis 48 Zeichen erlaubt, einschließlich Punkt, Unterstrich und Bindestrich ab der zweiten Stelle. **desk** enthält die Bausteine für Tickets und Teamkommunikation. Prüfe jede Freigabe und vergleiche die Ergebnisse mit **desk · queue.recent** und **desk · channel.recent**. Nur der Modus `ordered` arbeitet einzelne Zwischenstände ab.
 
 Der Standardaufbau verwendet lokale SQLite-Datenbanken. Matrix kann das Teamprotokoll ersetzen. Gitea ersetzt Git und den Ticketdienst gemeinsam und benötigt einen Aufbau ohne `ordered` und `checkout`. Für getrennte Karten wähle `"layout": "project"`. Diese Optionen gelten für neue Einrichtungen. Der Ticketwechsel der Übung oben verwendet einen anderen Tracker mit zusätzlicher Schnittstelle zur Datenübernahme.
+
+## Gitea mit CI vor der Ticketerstellung
+
+Mit `commitStatus` gilt die zusätzliche Prüfung für **neu eingerichtete** Einzelprojekte ab 1.30.0. Der Git-Leser und der CI-Monitor erhalten den getrennten Lesezugang. Nur der Ticketadapter bekommt den Zugang mit Schreibrechten für Issues. Prüfe in `publisher/check/rule.json` und `publisher/issues/rule.json` den Kontext und das CI-Konto. Die zweite Datei legt auch Repository und Ressourcenpfad fest. Für getrennte Karten ist der Pfad `tracker`, für den gemeinsamen Desk `desk/tracker`.
+
+Ein erfolgreicher Status führt zur Freigabeanfrage. Direkt vor dem ersten Anlegen des Issues prüft der Ticketadapter den Standardzweig und die CI für genau diesen Commit erneut. Ein neuer Stand, eine fehlgeschlagene Prüfung oder eine unvollständige Antwort sperren den Schreibversuch. Der bisherige Status in Studio kann noch den früheren Erfolg zeigen. Die Abfragen und das Schreiben bilden keine gemeinsame Transaktion.
+
+Prüfe bei einer fehlgeschlagenen Zustellung zuerst den Auftrag und das Ziel in Gitea. Verwirf einen überholten Auftrag. Wenn der gleiche Commit weiterhin aktuell ist und die Prüfung wieder besteht, kannst du als Operator denselben Auftrag über **Retry** erneut anstoßen. Falls bereits ein Schreibversuch begonnen hat, sucht der Adapter ausschließlich nach dessen Kennung. Er erstellt dafür kein zweites Issue. Das gilt auch bei verlorener Antwort. Die Teamnachricht braucht weiterhin eine eigene Freigabe.
+
+Bereits eingerichtete Projekte behalten ihre freigegebenen Programme. Überschreibe weder Dateien im Worker noch vorhandene Bestätigungen. Prüfe ausstehende Aufträge und sichere die zusammengehörigen Daten vor einer getrennten Neueinrichtung. Die erste Beobachtung kann erneut einen Vorschlag für denselben Commit auslösen. [Details und Tests](commit-status.md#before-the-first-issue-write).
 
 ## Für den eigenen Betrieb
 

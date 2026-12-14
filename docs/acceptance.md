@@ -1,8 +1,10 @@
 # Verification and release scope
 
-## Single project setups under development
+## Runtime 1.30.0
 
-Follow the [project setup](projects.md#choose-one-project-and-keep-intermediate-revisions). Run `node --test tests/project-ordered.test.js tests/project-layout.test.js tests/project-checked.test.js`. Require three ordered deliveries of each kind, an unchanged checkout, refusal of teardown with a pending review, no delivery for failed CI and separate ticket and notification approvals on success. Run `python3 qualification/projects.py` against its temporary services. Require the first result to include `nestedDesk`, one issue and one verified message after teardown. The checked desk test uses local HTTP fixtures. The container trial uses shared administration.
+1. Follow [project setup](projects.md#choose-one-project-and-keep-intermediate-revisions). Run `node --test tests/project-ordered.test.js tests/project-layout.test.js tests/project-checked.test.js tests/checked-issues.test.js tests/ci-status.test.js`. Require ordered delivery, a held checkout while a review is open, refusal of teardown with a pending review, rejection of a modified issue rule and separate ticket and notification approvals. The HTTP fixtures exercise a newer commit and a changed status between proposal and delivery.
+2. Run the [browser suite](../tests/browser.js) with its development dependencies. The [offline exercise](../tests/browser-projects.js) compares both languages, blocks unexpected HTTP requests and installs all 16 exported combinations. Match every signed root and, where present, its nested desk to the preview.
+3. Run `python3 qualification/projects.py` against its temporary services. Check `singleProjectDispatch`, zero issues and notices during a regression, retry of the same delivery after recovery and one issue and one verified Matrix message after teardown. The Gitea and Matrix services share test administration. Read [the dispatch limitations](decisions/0035-project-dispatch.md) before using an existing repository.
 
 ## Runtime 1.29.1
 

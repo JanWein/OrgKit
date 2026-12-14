@@ -5,7 +5,11 @@ import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { authorize } from '../core/compose.js'
 import { executeLocal } from '../core/execute.js'
+import { write } from '../core/io.js'
+import { openCatalog } from '../core/registry.js'
+import { projects } from '../examples/projects/setup.mjs'
 import { scratch } from './support.js'
 
 const id = 'projects/billing/desk/tracker'
@@ -22,18 +26,7 @@ const firstWrite = [readHead, readStatus, 'POST issues']
 const receipt = { ...head, number: 1 }
 const success = { context: expected.context, creator: { login: expected.creator }, status: 'success' }
 
-async function fixture(t) {
-  const dir = await scratch(t)
-  const bundle = resolve(dir, 'bundle')
-  const state = resolve(dir, 'state')
-  const monitor = resolve(dir, 'reader')
-  await mkdir(resolve(bundle, 'status'), { recursive: true })
-  await mkdir(state)
-  await mkdir(monitor)
-  await copyFile(resolve('sdk/provider.mjs'), resolve(bundle, 'sdk.mjs'))
-  for (const name of ['checked-issues.mjs', 'status/provider.mjs']) {
-    await copyFile(new URL('../examples/projects/' + name, import.meta.url), resolve(bundle, name))
-  }
+async function issueServer(t) {
   const calls = []
   const service = { sha: head.commit, statuses: [success], issues: [] }
   const server = createServer(async (req, res) => {
@@ -66,6 +59,22 @@ async function fixture(t) {
   await once(server, 'listening')
   t.after(() => new Promise((done) => server.close(done)))
   const destination = 'http://127.0.0.1:' + server.address().port + prefix
+  return { calls, service, destination }
+}
+
+async function fixture(t) {
+  const dir = await scratch(t)
+  const bundle = resolve(dir, 'bundle')
+  const state = resolve(dir, 'state')
+  const monitor = resolve(dir, 'reader')
+  await mkdir(resolve(bundle, 'status'), { recursive: true })
+  await mkdir(state)
+  await mkdir(monitor)
+  await copyFile(resolve('sdk/provider.mjs'), resolve(bundle, 'sdk.mjs'))
+  for (const name of ['checked-issues.mjs', 'status/provider.mjs']) {
+    await copyFile(new URL('../examples/projects/' + name, import.meta.url), resolve(bundle, name))
+  }
+  const { calls, service, destination } = await issueServer(t)
   const rule = { project: head.project, destination, ...expected }
   const ruleFile = resolve(bundle, 'rule.json')
   const configure = (rules) => writeFile(ruleFile, JSON.stringify({ rules }))
@@ -143,12 +152,12 @@ test('a prior pass cannot authorize a different project, stale revision or non-p
   assert.equal((await apply()).events.length, 0)
 })
 
-test('a lost POST response permits only readback, even after HEAD and CI have changed', async (t) => {
-  const { calls, service, open } = await fixture(t)
+async function recoverLostResponse({ calls, service, open }) {
   service.disconnect = true
   await assert.rejects(open())
   assert.deepEqual(calls.splice(0), firstWrite)
   assert.equal(service.issues.length, 1)
+  service.disconnect = false
   service.sha = changed
   service.statuses = [{ ...success, status: 'failure' }]
   assert.deepEqual((await open()).output, receipt)
@@ -156,6 +165,51 @@ test('a lost POST response permits only readback, even after HEAD and CI have ch
   assert.deepEqual((await open()).output, receipt)
   assert.deepEqual(calls, [])
   assert.equal(service.issues.length, 1)
+}
+
+test('a lost POST response permits only readback, even after HEAD and CI have changed', async (t) => {
+  await recoverLostResponse(await fixture(t))
+})
+
+test('an installed single-project writer binds its route and recovers a lost issue response', async (t) => {
+  const dir = await scratch(t)
+  const { calls, service, destination } = await issueServer(t)
+  const state = resolve(dir, 'state')
+  const stack = resolve(dir, 'stack')
+  const settings = resolve(dir, 'connections.json')
+  await mkdir(state)
+  service.token = 'writer'
+  await writeFile(resolve(dir, 'issues.secret'), service.token, { mode: 0o600 })
+  await writeFile(resolve(dir, 'ci.secret'), 'reader', { mode: 0o600 })
+  await write(settings, {
+    gitea: { url: destination, credentialFile: 'issues.secret' },
+    commitStatus: { ...expected, credentialFile: 'ci.secret' },
+  })
+  await projects(stack, settings)
+  const catalog = await openCatalog(resolve(stack, 'publisher/policy.json'))
+  const name = 'forge/gitea-issues'
+  const writer = await authorize(catalog, name, name, 'tracker')
+  assert.deepEqual(writer.releases, [catalog.packages.get(name + '@1.0.0').sha256])
+  const request = { apiVersion: 'orgkit/provider-v1', version: '1.0.0', package: name, id: 'tracker' }
+  await executeLocal(
+    writer,
+    { ...request, op: 'apply', operationId: randomUUID(), inputs: {}, dependencies: { head } },
+    state,
+  )
+  assert.deepEqual(calls.splice(0), ['GET issues?limit=1&type=issues'])
+  const action = { ...request, op: 'invoke', port: 'queue', action: 'open', delivery, input: head }
+  await assert.rejects(executeLocal(writer, { ...action, id: 'desk/tracker' }, state))
+  const other = { ...writer, destination: destination.replace('/billing/', '/other/') }
+  await assert.rejects(executeLocal(other, action, state))
+  assert.deepEqual(calls, [])
+  const open = () => executeLocal(writer, action, state)
+  for (const wrong of [{ creator: { login: 'other' } }, { context: 'other' }]) {
+    service.statuses = [{ ...success, ...wrong }]
+    await assert.rejects(open())
+    assert.deepEqual(calls.splice(0), [readHead, readStatus])
+  }
+  service.statuses = [success]
+  await recoverLostResponse({ calls, service, open })
 })
 
 test('a failed POST with no matching issue is never reissued, even if CI still passes', async (t) => {

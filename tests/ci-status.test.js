@@ -49,11 +49,12 @@ async function installation(t) {
       res.writeHead(endpoint.code || 200, endpoint.headers)
       return res.end(JSON.stringify(endpoint.page))
     }
-    if (req.method === 'GET' && auth === 'token ' + git) {
+    if (req.method === 'GET') {
       const prefix = '/api/v1/repos/' + repo + '/'
-      if (req.url === prefix + 'commits?limit=1&page=1')
+      if (auth === 'token ' + ci && req.url === prefix + 'commits?limit=1&page=1')
         return res.end(JSON.stringify([{ sha: head.commit }]))
-      if (req.url === prefix + 'issues?limit=1&type=issues') return res.end('[]')
+      if (auth === 'token ' + git && req.url === prefix + 'issues?limit=1&type=issues')
+        return res.end('[]')
     }
     endpoint.denied++
     res.writeHead(403).end()

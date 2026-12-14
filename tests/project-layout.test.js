@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { authorize } from '../core/compose.js'
 import { read, sha, write } from '../core/io.js'
 import { executionPin, openCatalog } from '../core/registry.js'
 import { projects } from '../examples/projects/setup.mjs'
@@ -40,6 +41,13 @@ async function fixture(t) {
 
 test('invalid project options fail before stack creation', async (t) => {
   const { dir, configure } = await fixture(t)
+  for (const connection of [gitea, matrix]) {
+    const url = connection.url.replace('.org/', '.org/' + 'x'.repeat(500) + '/')
+    const entry = { ...connection, url }
+    const options = connection === gitea ? { gitea: entry } : { checkout, matrix: entry }
+    await assert.rejects(configure(options), /512/)
+    await assert.rejects(stat(dir), { code: 'ENOENT' })
+  }
   for (const options of [
     { ordered: true },
     { ordered: true, gitea },
@@ -52,6 +60,15 @@ test('invalid project options fail before stack creation', async (t) => {
     { layout: null, checkout },
   ]) {
     await assert.rejects(configure(options), /ordered|checkout|layout|commit status/i)
+    await assert.rejects(stat(dir), { code: 'ENOENT' })
+  }
+})
+
+test('checked projects reject ambiguous repository names before provisioning', async (t) => {
+  const { dir, configure } = await fixture(t)
+  for (const name of ['repo%2Fname', 'repo%5Cname', 'repo%00name', 'repo%XY']) {
+    const url = gitea.url.replace('/repo/', '/' + name + '/')
+    await assert.rejects(configure({ gitea: { ...gitea, url }, commitStatus }), /repository URL/)
     await assert.rejects(stat(dir), { code: 'ENOENT' })
   }
 })
@@ -110,7 +127,7 @@ test('only the pinned Git reader has checkpoint access in an ordered Matrix proj
 
 test('nested Gitea and Matrix route ticket approval exclusively through the CI result', async (t) => {
   const options = { layout: 'engineering', gitea, commitStatus, matrix }
-  const { base, config, root, packages, worker } = await install(t, options, [
+  const { base, dir, config, root, packages, worker } = await install(t, options, [
     'forge/gitea',
     'forge/gitea-issues',
     'forge/gitea-status',
@@ -134,7 +151,36 @@ test('nested Gitea and Matrix route ticket approval exclusively through the CI r
   assert.equal(desk.nodes.team.use, 'forge/matrix@1.0.0')
   const reader = worker['forge/gitea-status']
   assert.equal(reader.secretFiles.TOKEN, resolve(base, commitStatus.credentialFile))
-  assert.equal(worker['forge/gitea-issues'].secretFiles.TOKEN, resolve(base, gitea.credentialFile))
+  assert.equal(worker['forge/gitea'].secretFiles.TOKEN, reader.secretFiles.TOKEN)
+  const writer = worker['forge/gitea-issues']
+  assert.equal(writer.secretFiles.TOKEN, resolve(base, gitea.credentialFile))
+  assert.equal(writer.file, 'issues/checked-issues.mjs')
+  assert.equal(writer.inventoryRoot, 'issues')
+  assert.notEqual(writer.inventory, reader.inventory)
+  assert.deepEqual(await read(resolve(dir, 'publisher/issues/rule.json')), {
+    id: 'desk/tracker',
+    destination: gitea.url,
+    context: commitStatus.context,
+    creator: commitStatus.creator,
+  })
+  const assembled = await readFile(resolve(dir, 'publisher', writer.file), 'utf8')
+  const portfolio = await readFile(
+    new URL('../examples/projects/checked-issues.mjs', import.meta.url),
+    'utf8',
+  )
+  const boundary = "const file = 'project.sqlite'"
+  assert.ok(assembled.includes(boundary))
+  assert.equal(
+    assembled.slice(assembled.indexOf(boundary)),
+    portfolio.slice(portfolio.indexOf(boundary)),
+  )
+  assert.doesNotMatch(assembled, /private-/)
+  const catalog = await openCatalog(resolve(dir, 'publisher/policy.json'))
+  const verify = () => authorize(catalog, 'forge/gitea-issues', 'forge/gitea-issues', 'desk/tracker')
+  await verify()
+  const rule = resolve(dir, 'publisher/issues/rule.json')
+  await write(rule, { ...(await read(rule)), creator: 'another-ci' })
+  await assert.rejects(verify(), /Provider inventory changed/)
 })
 
 test('legacy checkout still provisions both views using the current Git tip', async (t) => {

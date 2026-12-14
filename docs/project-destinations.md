@@ -1,6 +1,6 @@
 # Run several Gitea projects with separate Matrix rooms
 
-[Deutsch](projektziele.md) · OrgKit 1.29.1
+[Deutsch](projektziele.md) · OrgKit 1.30.0
 
 One Studio workspace, `portfolio`, manages **1–12 teams**. Each team has a Gitea repository, a required CI check, an issue tracker in that repository and a Matrix room. A successful check requests approval for a real issue. After Gitea confirms the issue, a second approval controls the room message. Start with private test destinations.
 
@@ -10,9 +10,9 @@ To add teams in two stages, [publish both versions and adopt them on a separate 
 
 ## Prepare the operator files
 
-**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.29.1` directory. Studio and dependencies are included. Skip the npm steps.
+**Runtime ZIP.** Install Node.js 24 and follow the [download and verification instructions](../START.md#verify-and-open). Run the portfolio commands from the extracted `orgkit-runtime-1.30.0` directory. Studio and dependencies are included. Skip the npm steps.
 
-**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.29.1 source root.
+**Optional source build.** With Node.js 24 and npm, build Studio once from the OrgKit 1.30.0 source root.
 
 ```sh
 npm ci --ignore-scripts
@@ -113,7 +113,7 @@ Reconciliation and dispatch are manual by default. The operator can approve deli
 
 ### If an approved ticket fails
 
-Shortly before the first issue POST, `worker/issues/checked-issues.mjs` uses only the issue account to fetch the default branch head and verify `success` again for the approved commit, context and creator. Each read has a two-second timeout. The regular reader keeps its separate token. This extra check applies only to portfolios created or adopted here. The single-project setup retains its existing behavior.
+Shortly before the first issue POST, `worker/issues/checked-issues.mjs` uses only the issue account to fetch the default branch head and verify `success` again for the approved commit, context and creator. Each read has a two-second timeout. The regular reader keeps its separate token. The portfolio pins a separate rule and project code for every team. [New single-project installations with CI](commit-status.md#before-the-first-issue-write) also recheck before creation, with a planner-selected project code.
 
 The reads and POST cannot be atomic. Keep checking the live commit and CI result before approval.
 

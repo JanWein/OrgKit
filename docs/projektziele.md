@@ -1,6 +1,6 @@
 # Mehrere Gitea-Projekte mit eigenen Matrix-Räumen betreiben
 
-[English](project-destinations.md) · OrgKit 1.29.1
+[English](project-destinations.md) · OrgKit 1.30.0
 
 Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team hat ein Gitea-Repository mit eigener Ticketverwaltung, eine verbindliche CI-Prüfung und einen Matrix-Raum. Bei erfolgreicher Prüfung bittet OrgKit um die Freigabe für ein echtes Ticket. Sobald Gitea das Ticket bestätigt hat, entscheidest du gesondert über die Nachricht im Raum. Beginne mit privaten Testprojekten.
 
@@ -10,9 +10,9 @@ Für die Aufnahme weiterer Teams in zwei Stufen kannst du [beide Versionen getre
 
 ## Dateien für den Betrieb vorbereiten
 
-**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.29.1` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
+**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.30.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
 
-**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.29.1.
+**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.30.0.
 
 ```sh
 npm ci --ignore-scripts
@@ -113,7 +113,7 @@ Abgleich und Verarbeitung erfolgen standardmäßig manuell. Der Operator darf Au
 
 ### Wenn ein freigegebener Ticketauftrag fehlschlägt
 
-Kurz vor dem ersten POST an Gitea liest `worker/issues/checked-issues.mjs` den aktuellen Stand des Standardzweigs und prüft erneut, ob für den freigegebenen Commit, den Kontext und das Konto `success` vorliegt. Dafür nutzt der Adapter ausschließlich das Ticketkonto. Pro Abfrage gilt ein Zeitlimit von zwei Sekunden. Der reguläre Lesezugriff behält sein eigenes Token. Diese Zusatzprüfung gilt nur für die hier erstellten oder übernommenen Portfolios. Die Einrichtung für Einzelprojekte bleibt unverändert.
+Kurz vor dem ersten POST an Gitea liest `worker/issues/checked-issues.mjs` den aktuellen Stand des Standardzweigs und prüft erneut, ob für den freigegebenen Commit, den Kontext und das Konto `success` vorliegt. Dafür nutzt der Adapter ausschließlich das Ticketkonto. Pro Abfrage gilt ein Zeitlimit von zwei Sekunden. Der reguläre Lesezugriff behält sein eigenes Token. Im Portfolio sind Projektcode und Regel pro Team festgelegt. [Neue Einzelprojekte mit CI](git-nachlauf.md#gitea-mit-ci-vor-der-ticketerstellung) prüfen ebenfalls vor dem Anlegen des Tickets. Bei ihnen wählt der Planner den Projektcode.
 
 Zwischen den Abfragen und dem POST können sich die Daten ändern. Kontrolliere daher Commit und CI-Status vor der Freigabe weiterhin direkt in Gitea.
 

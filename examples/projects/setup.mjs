@@ -8,7 +8,8 @@ import { ensure, optional, read, write, sha } from '../../core/io.js'
 import { serviceURL } from '../../core/http.js'
 import { keygen, publish, executionPin } from '../../core/registry.js'
 import { validatePolicy, validateManifest } from '../../core/schema.js'
-import { treeDigest } from '../../core/artifacts.js'
+import { checkedPrograms } from './status/bundle.mjs'
+import { repositoryAt } from './status/project-rule.mjs'
 
 const asset = (path) => new URL('./' + path, import.meta.url)
 const types = {
@@ -75,14 +76,20 @@ async function config(file) {
       name === 'matrix' ? /\/_matrix\/client\/v3\/rooms\/[^/]+\/$/ : /\/api\/v1\/repos\/[^/]+\/[^/]+\/$/
     ensure(
       url.href === value.url &&
+        value.url.length <= 512 &&
         shape.test(url.pathname) &&
         (url.protocol === 'https:' || url.hostname === '127.0.0.1'),
-      'Use a canonical repository or room URL with trailing slash',
+      'Use a canonical repository or room URL with trailing slash (maximum 512 characters)',
     )
     value.credentialFile = resolve(dirname(file), value.credentialFile)
     ensure((await stat(value.credentialFile)).isFile(), 'Missing project credential file')
   }
   if (values.commitStatus) {
+    try {
+      repositoryAt(values.gitea.url)
+    } catch {
+      throw Error('Use an unambiguous Gitea repository URL for CI checks')
+    }
     const identity = (entry) => stat(entry.credentialFile, { bigint: true })
     const reader = await identity(values.commitStatus)
     const writer = await identity(values.gitea)
@@ -162,29 +169,14 @@ export async function projects(dir, file, port = 4344) {
   const sha256 = sha(await readFile(entry))
   await copyFile(entry, path('publisher/project.mjs'))
   // Only the worker gets the checkout path. Bind the selected reader's bytes on both sides.
-  let reader
+  const programs = options.commitStatus ? await checkedPrograms(path('publisher'), options) : {}
   if (options.ordered) {
     const code = await readFile(asset('../git-cursor/provider.mjs'))
     await writeFile(path('publisher/cursor.mjs'), code, { flag: 'wx', mode: 0o600 })
-    reader = {
+    programs['git-cursor'] = {
       file: 'cursor.mjs',
       sha256: sha(code),
       secretFiles: { REPOSITORY: '../checkout.path' },
-    }
-  }
-  if (options.commitStatus) {
-    const { context, creator } = options.commitStatus
-    const code = await readFile(asset('status/provider.mjs'))
-    // Keep the operator's CI choice in the reviewed bundle, outside editable inputs.
-    const folder = path('publisher/check')
-    await write(resolve(folder, 'rule.json'), { context, creator })
-    await writeFile(resolve(folder, 'provider.mjs'), code, { flag: 'wx', mode: 0o600 })
-    reader = {
-      file: 'check/provider.mjs',
-      sha256: sha(code),
-      inventory: await treeDigest(folder),
-      inventoryRoot: 'check',
-      secretFiles: { TOKEN: options.commitStatus.credentialFile },
     }
   }
   async function release(m) {
@@ -195,9 +187,13 @@ export async function projects(dir, file, port = 4344) {
     const [cap, readOp, writeOp] = types[id]
     const key = 'forge/' + cap + '#'
     const source = id.startsWith('gitea') ? options.gitea : id === 'matrix' ? options.matrix : null
-    const dedicated = id === 'git-cursor' || id === 'gitea-status'
+    // Checked projects use the read-only account for both repository observers.
+    // Only the issue adapter needs the issue account, including its pre-write reads.
+    const account =
+      options.commitStatus && (id === 'gitea' || id === 'gitea-status') ? options.commitStatus : source
+    const dedicated = programs[id]
     const shared = {
-      sha256: dedicated ? reader.sha256 : sha256,
+      sha256: dedicated?.sha256 ?? sha256,
       ...(id === 'git-cursor' && { checkpointSources: [m.name] }),
       packages: [m.name],
       releases: [signed.sha256],
@@ -211,9 +207,9 @@ export async function projects(dir, file, port = 4344) {
       ...shared,
       file: 'project.mjs',
       runner: 'node',
-      ...(source && id !== 'gitea-status' && { secretFiles: { TOKEN: source.credentialFile } }),
+      ...(account && { secretFiles: { TOKEN: account.credentialFile } }),
       ...(id === 'git' && { secretFiles: { REPOSITORY: '../checkout.path' } }),
-      ...(dedicated && reader),
+      ...dedicated,
     }
     worker.providers[m.provider] = grant
     operator.providers[m.provider] = {

@@ -261,6 +261,85 @@ def project_checkpoint(root, trial, name):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def single_project_dispatch(root, gp, basic, mp, bearer):
+    """Regress an already approved single-project review, then verify the exact retry."""
+    created = request(gp, "/api/v1/user/repos", {
+        "name": "dispatch", "private": True, "auto_init": True}, basic)
+    assert created["private"] and created["full_name"] == f"{USER}/dispatch"
+    repo = f"/api/v1/repos/{USER}/dispatch/"
+    commit = request(gp, repo + "commits?limit=1&page=1", auth=basic)[0]["sha"]
+    # Reuse the fixture account but keep issue and message histories separate.
+    room_id = request(mp, "/_matrix/client/v3/createRoom", {
+        "name": "Dispatch check", "preset": "private_chat",
+        "creation_content": {"m.federate": False}}, bearer)["room_id"]
+    room = "/_matrix/client/v3/rooms/" + quote(room_id, safe="") + "/"
+    context = "orgkit/verify"
+    settings = {
+        "layout": "engineering",
+        "gitea": {"url": f"http://127.0.0.1:{gp}{repo}", "credentialFile": "gitea.secret"},
+        "matrix": {"url": f"http://127.0.0.1:{mp}{room}", "credentialFile": "matrix.secret"},
+        "commitStatus": {"context": context, "creator": USER, "credentialFile": "ci.secret"},
+    }
+    (root / "dispatch.json").write_text(json.dumps(settings), encoding="utf-8")
+
+    def publish(state):
+        assert request(gp, repo + "commits?limit=1&page=1", auth=basic)[0]["sha"] == commit
+        request(gp, repo + "statuses/" + commit, {"state": state, "context": context}, basic)
+        status = request(gp, repo + f"commits/{commit}/status?limit=50&page=1", auth=basic)
+        assert status["sha"] == commit and len(status["statuses"]) == 1
+        entry = status["statuses"][0]
+        assert entry["creator"]["login"] == USER and entry["context"] == context
+        assert entry["status"] == state
+
+    def readback():
+        issues = request(gp, repo + "issues?state=all&type=issues", auth=basic)
+        events = request(mp, room + "messages?dir=b&limit=100", auth=bearer)["chunk"]
+        return issues, [event for event in events if event["type"] == "m.room.message"]
+
+    publish("success")
+    with subprocess.Popen(["node", "examples/projects/status-trial.mjs", str(root), "--dispatch"],
+                          stdin=subprocess.PIPE) as trial:
+        try:
+            approval = project_checkpoint(root, trial, "dispatch-approved")
+            assert approval["commit"] == commit and re.fullmatch("[a-f0-9]{64}", approval["id"])
+            assert readback() == ([], [])
+            publish("failure")
+            trial.stdin.write(b"regressed\n")
+            trial.stdin.flush()
+            assert project_checkpoint(root, trial, "dispatch-blocked") == approval
+            assert readback() == ([], [])
+            publish("success")
+            trial.stdin.write(b"restored\n")
+            trial.stdin.flush()
+            ticket = project_checkpoint(root, trial, "dispatch-ticket")
+            issues, messages = readback()
+            assert len(issues) == 1 and not messages
+            issue = issues[0]
+            assert ticket == {**approval, "number": issue["number"]}
+            assert issue["user"]["login"] == USER
+            assert issue["title"] == f"Review project-demo at {commit[:12]}"
+            assert issue["body"] == f"Review Git commit {commit}.\n\norgkit-delivery-{approval['id']}"
+            trial.communicate(input=b"notify\n", timeout=180)
+            if trial.returncode:
+                raise RuntimeError("Single-project dispatch trial failed after ticket recovery")
+        finally:
+            if trial.poll() is None:
+                trial.kill()
+                trial.wait()
+
+    issues, messages = readback()
+    assert len(issues) == len(messages) == 1
+    for field in ("id", "number", "body", "title"):
+        assert issues[0][field] == issue[field]
+    reference = json.loads((root / "dispatch-event.json").read_text(encoding="utf-8"))
+    assert messages[0]["event_id"] == reference and messages[0]["sender"] == f"@{USER}:localhost"
+    text = f"project-demo · Review ticket #{issue['number']} opened for commit {commit}."
+    assert messages[0]["content"] == {"body": text, "msgtype": "m.text", "m.mentions": {}}
+    print(json.dumps({"singleProjectDispatch": True, "regressedIssues": 0, "regressedNotices": 0,
+                      "retriedSameDelivery": True, "giteaIssues": 1, "matrixNotices": 1,
+                      "readbackAfterTeardown": True}))
+
+
 def project_destinations(root, git, gp, matrix, mp):
     """Regress and restore an approved check, then verify both projects after teardown."""
     commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkit")
@@ -413,6 +492,7 @@ def run():
         print(json.dumps({"giteaIssues": len(issues), "matrixNotices": len(messages),
                           "nestedDesk": True, "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
+        single_project_dispatch(root, gp, basic, mp, bearer)
         project_destinations(root, git, gp, matrix, mp)
     # Do not share earlier messages or exhaust the first Synapse login budget
     # when setting up a second group of service and observer accounts.

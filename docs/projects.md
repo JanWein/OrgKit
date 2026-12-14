@@ -35,7 +35,9 @@ The independent **engineering** project shows the same steps with tickets and me
 
 ## Choose one project and keep intermediate revisions
 
-This option is available in the project setup on this branch. Start from a fresh stack. To try the nested project with a checkout you own, save the following as `../connections.json` outside the source tree. Point `checkout` to the root of a complete, trusted working copy with an initial commit. The path is relative to that JSON file.
+In OrgKit 1.30.0 open [the offline configurator](../examples/projects/configure.html) from the extracted runtime or write the settings by hand. The page shows the signed blueprint names that setup will create. It never opens your checkout or credentials. The downloaded JSON can contain private paths and destinations. Save it outside source control.
+
+Start from a fresh stack. To try the nested project with a checkout you own, save the following as `../connections.json` outside the source tree. Point `checkout` to the root of a complete, trusted working copy with an initial commit. The path is relative to that JSON file. When choosing the project code, use 1–48 ASCII letters, digits, periods, underscores or hyphens, beginning with a letter or digit.
 
 ```json
 {
@@ -55,7 +57,7 @@ While the first review is pending, add two commits on the same branch and restar
 
 | Connection option | Result |
 | --- | --- |
-| `"layout": "engineering"` | One project with a signed, reusable ticket and channel desk. Gitea supplies both repository and issues when selected. A configured CI gate uses `check.result.passed` for the desk. |
+| `"layout": "engineering"` | One project with a signed, reusable ticket and channel desk. Gitea supplies both repository and issues when selected. A configured CI gate uses `check.result.passed` for the desk and [rechecks before creation](commit-status.md#before-the-first-issue-write). |
 | `"layout": "project"` | One project with separate tracker and team cards. Both layouts keep ticket and notice approvals separate. |
 | `"ordered": true` | Select the [checkpoint reader](git-cursor.md) for a local checkout, optionally with Matrix. Defaults to the single flat project when layout is omitted. Incompatible with Gitea and its CI gate. |
 | Neither option | Existing setup behavior, including two views for a local checkout. The default reader samples the current tip. |

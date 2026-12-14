@@ -308,15 +308,17 @@ A local 1.29.0 reader stopped after at least 384 verified commits in a 1,024-com
 
 The [reader now shares one retry across its Git commands](decisions/0034-git-read-timeouts.md) and records recoveries with the original operation. A [stalled command test](../tests/git-cursor-timeouts.test.js) moves the tip before retrying the walk. A [storage test](../tests/git-cursor-diagnostics.test.js) checks retained state and rejects damaged statistics. The [portable trial](../qualification/portable/git-cursor.mjs) compares Git's first-parent list to the adapter's output and events without retrying rejected calls. The original, unspecific failures cannot be classified retrospectively.
 
-## Project setup after 1.29.1
+## Project setup in 1.30.0
 
-The [optional project setup](projects.md#choose-one-project-and-keep-intermediate-revisions) selects one flat or nested project. The [checkout test](../tests/project-ordered.test.js) covers a stopped controller, two commits during an open review and a refused teardown. [Configuration tests](../tests/project-layout.test.js) check signing, policy and the worker pin. [The checked desk](../tests/project-checked.test.js) uses HTTP fixtures. The [hosted trial](../qualification/projects.py) checks a separate nested Gitea and Matrix project without that CI gate.
+The [offline configurator](../examples/projects/configure.html) selects a single flat or nested project. The [browser suite](../tests/browser-projects.js) compares signed roots to all 16 previews and installs their local policies. The [checkout test](../tests/project-ordered.test.js) covers a stopped controller, two commits during an open review and a refused teardown. [Configuration tests](../tests/project-layout.test.js) check signing, credential separation and refusal of a changed rule.
 
-The single-project CI rule evaluates the observed commit when proposing the ticket. A status can change before delivery. Use the separate portfolio exercise for dispatch-time checks. The local ordered reader does not follow a Gitea webhook or grant permission to migrate ticket history. Test the combination of an ordered checkout and an independently operated room over a sustained backlog.
+The [checked project](../tests/project-checked.test.js) rechecks the default branch and the selected CI result before the first issue write. The [hosted trial](../qualification/projects.py) exercises recovery after a failed check in a nested desk under shared administration. A change can still land between the last read and the write. A prior write with an unknown outcome requires reconciliation. [Review the limits](decisions/0035-project-dispatch.md) before adopting a new worker. Existing installations retain their own policies.
 
-## Next evidence after 1.29.1 and Portfolio Audit 1.2
+## Next evidence after 1.30.0 and Portfolio Audit 1.2
 
-Measure a sustained backlog with live ticket approvals and notifications. Exercise simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
+The ordered reader follows a local checkout. Exercise it with an independently operated Matrix room and moderate interruptions over a sustained backlog. Rehearse a project handover while reviews are pending. Keep the approved ticket destination and retained history verifiable through the transition.
+
+Exercise simultaneous updates to upstream ticket data, remote administration and a jointly rolled-back queue and cursor. Exercise controlled resynchronization after a history rewrite or a repository move. First-parent traversal is not a record of every push or side-branch commit.
 
 Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.
 
