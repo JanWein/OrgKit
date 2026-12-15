@@ -1,8 +1,8 @@
-# Portfolio Audit 1.2.0 · Signaturschlüssel für Prüfstände verwalten
+# Portfolio Audit 1.3.0 · Signaturschlüssel für Prüfstände verwalten
 
-[English](KEYS.md) · [Ablauf in zwei Stufen](STUFEN.md)
+[English](KEYS.md) · [Ablauf in zwei Stufen](STUFEN.md) · [Lesekonten bestätigen](LESEKONTEN.md)
 
-Verwende für alle Stufenbefehle Node.js 24 und das Prüfwerkzeug 1.2.0. Mit einer lokalen Richtlinie kann der Betrieb einen Prüfschlüssel sperren, auch wenn seine Ed25519-Signatur weiterhin gültig ist. Verwalte Richtlinie, freigegebene Prüfsumme und den Aufruf des Werkzeugs unabhängig von der signierenden Person, dem Portfolio-Herausgeber und der Registry.
+Verwende für alle Stufenbefehle Node.js 24 und das Prüfwerkzeug 1.3.0. Mit einer lokalen Richtlinie kann der Betrieb einen Prüfschlüssel sperren, auch wenn seine Ed25519-Signatur weiterhin gültig ist. Verwalte Richtlinie, freigegebene Prüfsumme und den Aufruf des Werkzeugs unabhängig von der signierenden Person, dem Portfolio-Herausgeber und der Registry.
 
 ## 1. Lokale Richtlinie freigeben
 
@@ -24,27 +24,28 @@ Beschaffe die freigegebene Prüfsumme getrennt. Leite den Sollwert niemals aus e
 
 ## 2. Beide Einstellungen bei jedem Aufruf verlangen
 
-Hinterlege `ORGKIT_WITNESS_POLICY` und `ORGKIT_WITNESS_POLICY_SHA256` im geschützten Startskript. Jeder Stufenbefehl liest die Datei erneut. Bei nur einer gesetzten Variable, ungültiger Richtlinie, abweichender Prüfsumme oder fehlender Schlüsselfreigabe bricht er vor der Verarbeitung der Belege und vor Dienstanfragen ab. **Fehlen beide Variablen, gelten die bisherigen Signatur- und Prüfsummenkontrollen ohne Richtlinie.** Der reguläre Befehl `verify` ignoriert beide Einstellungen.
+Hinterlege `ORGKIT_WITNESS_POLICY` und `ORGKIT_WITNESS_POLICY_SHA256` im geschützten Startskript. Jeder Stufenbefehl liest die Datei erneut. Bei nur einer gesetzten Variable, ungültiger Richtlinie, abweichender Prüfsumme oder fehlender Schlüsselfreigabe bricht er vor der Verarbeitung der Belege und vor Dienstanfragen ab. **Fehlen beide Variablen, gelten die bisherigen Signatur- und Prüfsummenkontrollen ohne Richtlinie.** `verify`, `verify-as` und `check-readers` ignorieren beide Einstellungen. Eine Kontoprüfung erteilt keine Freigabe für Prüfschlüssel.
 
 | Befehl | Revision 1 | Revision 2 |
 | --- | --- | --- |
 | `plan-stage` und `capture-stage` | Nur Richtlinie prüfen, noch keine Signatur | Ersten Prüfschlüssel prüfen |
-| `verify-stage` | Ersten Prüfschlüssel prüfen | Beide Prüfschlüssel prüfen |
+| `verify-stage` und `verify-stage-as` | Ersten Prüfschlüssel prüfen | Beide Prüfschlüssel prüfen |
 
 Bei leerer Liste `allowed` sind die erste Planung und Erfassung weiter möglich. Auch bei leerer Liste `revoked` muss jeder verwendete Prüfschlüssel in `allowed` stehen.
 
-Öffne für diese Nachprüfung eine eigene PowerShell-7-Sitzung im privaten Ordner der Prüfperson neben `orgkit-portfolio-audit-1.2.0`. Gib die freigegebene Prüfsumme der Richtlinie und die unabhängig protokollierten [Prüfsummen und Fingerabdrücke](STUFEN.md#2-signatur-und-lesekonten-vorbereiten) ein. Schließe die Sitzung danach, da die Einstellungen darin aktiv bleiben.
+Öffne für diese Nachprüfung eine eigene PowerShell-7-Sitzung im privaten Ordner der Prüfperson neben `orgkit-portfolio-audit-1.3.0`. Bereite [readers.json](LESEKONTEN.md) separat vor. Gib die freigegebenen Prüfsummen der Richtlinie und der Zugangsdatei sowie die unabhängig protokollierten [Prüfsummen und Fingerabdrücke](STUFEN.md#2-signatur-und-lesekonten-vorbereiten) ein. Schließe die Sitzung danach, da die Einstellungen darin aktiv bleiben.
 
 ```powershell
 & {
   $env:ORGKIT_WITNESS_POLICY = Join-Path $PWD '../policy/witnesses.json'
   $env:ORGKIT_WITNESS_POLICY_SHA256 = Read-Host 'Freigegebene SHA-256 der Richtlinie'
+  $AccessHash = Read-Host 'ACCESS_SHA256'
   $C2 = Read-Host 'C2_SHA256'
   $K2 = Read-Host 'K2_SHA256'
   $R2 = Read-Host 'R2_SHA256'
   $C1 = Read-Host 'C1_SHA256'
   $K1 = Read-Host 'K1_SHA256'
-  node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify-stage checkpoint-2.json "$C2" checkpoint-2.pub "$K2" checkpoint-2.sig access.json "$R2" checkpoint-1.json "$C1" checkpoint-1.pub "$K1" checkpoint-1.sig
+  node ../orgkit-portfolio-audit-1.3.0/audit.mjs verify-stage-as checkpoint-2.json "$C2" checkpoint-2.pub "$K2" checkpoint-2.sig readers.json "$AccessHash" "$R2" checkpoint-1.json "$C1" checkpoint-1.pub "$K1" checkpoint-1.sig
   if ($LASTEXITCODE -ne 0) { throw 'Prüfung abgebrochen.' }
 }
 ```

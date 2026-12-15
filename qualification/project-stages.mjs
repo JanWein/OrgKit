@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { read, sha, write } from '../core/io.js'
 import { launchOffice } from '../tests/office-stack.js'
+import { preflightReaders } from './project-destinations.mjs'
 import { adoptStages } from './stage-handoff.mjs'
 import { witnessSettings } from './stage-policy.mjs'
 
@@ -31,7 +32,8 @@ function audit(command, args, refuse = false, policy) {
   if (refuse) {
     assert.equal(result.stdout, '')
     assert.match(result.stderr, /Portfolio audit failed\./)
-    if (policy)
+    if (typeof refuse === 'string') assert.equal(result.stderr.trim(), refuse)
+    else if (policy)
       assert.match(result.stderr, /check the local witness policy and approved signer fingerprints/)
     return
   }
@@ -97,6 +99,8 @@ async function trial() {
   const base = file('installation')
   const teams = await checkFixture(file)
   const [billing, stock] = teams
+  phase = 'check observer identities before deployment'
+  const observers = await preflightReaders(resolve(process.argv[2]), teams, audit)
   phase = 'adopt two signed releases without the issuer key'
   let handoffSource
   const { api, apply, close, whileStopped } = await launchOffice(
@@ -279,6 +283,10 @@ async function trial() {
     const prior = await capture(first)
     phase = 'verify initial checkpoint'
     counts(audit('verify-stage', prior.args), 1)
+    phase = 'verify the completed ticket without a waiting Matrix notice'
+    const partial = audit('verify-stage-as', [...prior.report, ...observers.pinned, first.digest])
+    counts(partial, 1)
+    assert.deepEqual(partial.readers, { gitea: 1, matrix: 0 })
     assert.deepEqual(await owner('deliveries'), original)
     await signal('billing-waiting', { id: ticket.id, commit: current.commit }, 'upgrade')
 
@@ -341,6 +349,20 @@ async function trial() {
     audit('verify-stage', final.args, true, withdrawn)
     phase = 'observer readback after teardown'
     counts(audit('verify-stage', final.args, false, allowed), 2)
+    phase = 'enforce witness approval with pinned observer accounts'
+    const readerArgs = (reader) => [...final.report, ...reader, second.digest, ...prior.report]
+    audit('verify-stage-as', readerArgs(observers.pinned), true, withdrawn)
+    phase = 'recheck signed stages across reader token renewal'
+    await observers.rotate(
+      'verify-stage-as',
+      (reader, refuse) => {
+        const command = reader.length === 2 ? 'verify-stage-as' : 'verify-stage'
+        const result = audit(command, readerArgs(reader), refuse, allowed)
+        if (!refuse) counts(result, 2)
+        return result
+      },
+      partial.readers,
+    )
     await write(file('stock-delivered.json'), delivered)
     console.log(
       JSON.stringify({
@@ -368,7 +390,7 @@ async function trial() {
 try {
   await trial()
 } catch (error) {
-  const line = error.stack?.match(/project-stages\.mjs:(\d+):/)?.[1]
+  const line = error.stack?.match(/project-(?:stages|destinations)\.mjs:(\d+):/)?.[1]
   console.error('Staged portfolio trial failed at ' + phase + (line ? ' (line ' + line + ')' : ''))
   process.exitCode = 1
 }

@@ -366,7 +366,13 @@ Two implementations can agree on the latest messages while losing earlier receip
 
 The next evidence is a change between independently operated providers with verifiable data ownership and a tested recovery path. Measure failure and retry against a hosted destination. Validate authenticated distribution, freshness and rollback protection of the reviewer list at disconnected recipients. The bounded snapshot supports 512 local receipts and requires both implementations to support the history profile from the start. A legacy store, external message log and independently authorised policy refresh each need separate evidence.
 
-## Next evidence after 1.36.0, Adapter Checks 1.3 and Portfolio Audit 1.2
+## Verify the accounts reading the tickets and notices
+
+Previously a token file could be replaced by a writer's token and still read every expected record. [Portfolio Audit 1.3.0](../examples/portfolio-audit/READERS.md) adds an operator-approved mapping from service destinations to Gitea and Matrix reader accounts, an offline editor and separate verification commands. The [qualification](acceptance.md#portfolio-audit-130) checks that writer access and same-account token renewal have different outcomes. It covers the original portfolio and the two-stage portfolio. The [decision](decisions/0045-reader-accounts.md) records why a witness key or successful GET alone cannot establish reader identity.
+
+Next, independently verify service privileges and account continuity after a host migration. Test recovery of the local reader list and how quickly withdrawn credentials stop working. An independently administered deployment must establish provenance and separation of duties outside the controlled trials.
+
+## Next evidence after 1.36.0, Adapter Checks 1.3 and Portfolio Audit 1.3
 
 Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.
 
@@ -379,7 +385,7 @@ Exercise simultaneous updates to upstream ticket data, remote administration and
 
 Test the same handoff across separate worker operators with distinct client identities. Check tenant separation where resource names coincide and ensure that an approved source cannot be redirected by a compromised controller. Measure recovery under concurrent upstream events. A private team log cannot establish end-to-end deduplication at a hosted destination.
 
-Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Bind the read-only observer's identity across a token change and repeat the handoff with independent operators.
+Have independently managed providers implement the imported contracts and verify the resulting behavior against a common suite. Evaluate an opt-in connected portfolio with several publishers while preserving existing signer and destination checks. Repeat the reader check with separately managed accounts and extend it to nested organisation receipts.
 
 Collect a handoff between independent operators with separately managed credentials. Check observer identity after a service migrates, distribution of a new witness policy to a disconnected reader and recovery of an uncertain write. Restoring a policy and its old digest together can restore access. A local list alone cannot prevent that rollback. Replacing a team destination or adding a third revision requires a different migration procedure.
 

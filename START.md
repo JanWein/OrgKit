@@ -1,5 +1,7 @@
 # Run OrgKit from one download
 
+**Checking Gitea tickets and Matrix notices?** The separate [Portfolio Audit 1.3.0 ZIP](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.3.0) includes `accounts.html` and the commands for verifying reader identities with Node.js 24. Use [the reader guide](examples/portfolio-audit/READERS.md) or [die Anleitung für Lesekonten](examples/portfolio-audit/LESEKONTEN.md). No runtime upgrade is required.
+
 **Upgrading an existing Hub?** Read the [delivery migration guide](docs/deliveries.md#upgrade-to-15) before switching versions. Finish interrupted workflow applies and reconcile outstanding work with the receiver first.
 
 Upgrading an existing deployment? Read the [1.7 recovery notes](docs/revocation.md#upgrading-to-17) before starting services. New local demos require no additional policy settings.

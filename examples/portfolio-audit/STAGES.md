@@ -1,6 +1,6 @@
-# Portfolio Audit 1.2.0 · Add teams in two stages
+# Portfolio Audit 1.3.0 · Add teams in two stages
 
-[Deutsch](STUFEN.md) · [Standalone release and checksums](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.2.0) · [Single deployment](README.md) · [Withdraw a witness key](KEYS.md)
+[Deutsch](STUFEN.md) · [Standalone release and checksums](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.3.0) · [Single deployment](README.md) · [Withdraw a witness key](KEYS.md) · [Confirm reader accounts](READERS.md)
 
 Start with Billing, keep its decisions and add Stock. An offline witness signs a checkpoint of the stopped installation **before anyone requests the expansion**. The second review and checkpoint refer back to that signed file. A reader can later check completed tickets and messages even after the installation has gone away, provided the services still retain the records.
 
@@ -8,11 +8,11 @@ This procedure covers exactly two successive revisions of one generated `portfol
 
 ## 1. Prepare the installation and independent expectations
 
-Use Node.js 24 and the [OrgKit source tagged for Portfolio Audit 1.2.0](https://github.com/JanWein/OrgKit/tree/portfolio-audit-v1.2.0). You can also use the OrgKit 1.24.0 runtime for the installation. Use the separate 1.2.0 auditor for the optional witness policy. Compare the standalone ZIP's SHA-256 with the release checksum before extracting. The auditor needs no npm packages. The witness needs OpenSSL 3.
+Use Node.js 24 and the [OrgKit source tagged for Portfolio Audit 1.3.0](https://github.com/JanWein/OrgKit/tree/portfolio-audit-v1.3.0). You can also use the OrgKit 1.24.0 runtime for the installation. Use the separate 1.3.0 auditor for the optional witness policy. Compare the standalone ZIP's SHA-256 with the release checksum before extracting. The auditor needs no npm packages. The witness needs OpenSSL 3.
 
-Keep separate private working directories outside the source tree, version control and synced folders. In this example `orgkit-source`, `orgkit-portfolio-audit-1.2.0` and `private` are siblings. Use fresh filenames and UTF-8 JSON with unique keys. Stop on any error or mismatch and keep generated files unchanged, including line endings.
+Keep separate private working directories outside the source tree, version control and synced folders. In this example `orgkit-source`, `orgkit-portfolio-audit-1.3.0` and `private` are siblings. Use fresh filenames and UTF-8 JSON with unique keys. Stop on any error or mismatch and keep generated files unchanged, including line endings.
 
-- The **installer** prepares `private/connections.json` for **all** teams using the [operator configuration](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/project-destinations.md#prepare-the-operator-files). Provide separate protected files for CI reads, issue creation and Matrix delivery per team. Protect `live/catalog/forge.key`.
+- The **installer** prepares `private/connections.json` for **all** teams using the [operator configuration](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/project-destinations.md#prepare-the-operator-files). Provide separate protected files for CI reads, issue creation and Matrix delivery per team. Protect `live/catalog/forge.key`.
 - The **planner** submits each proposal. A separate **operator** reviews and approves it, decides each delivery and stops the installation for capture. Use separate Hub sessions. The local launcher runs under one OS account, so also restrict host and file access.
 - The **witness** controls a separate offline signing key. The **reader** uses independently confirmed URLs and read accounts. Keep operator credentials, original proposals and the installation local. Treat reviews and checkpoints as confidential.
 
@@ -67,7 +67,7 @@ Before either proposal, confirm the publisher's Ed25519 fingerprint, both signed
 }
 ```
 
-Keep the same approved file for both proposals. Check `policy.json`, `worker/policy.json`, `hub.json` and the reader and writer rules under `worker/check` and `worker/issues` against the [generated configuration](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/project-destinations.md#review-the-installation-and-deploy). Preserve the installation at its original path.
+Keep the same approved file for both proposals. Check `policy.json`, `worker/policy.json`, `hub.json` and the reader and writer rules under `worker/check` and `worker/issues` against the [generated configuration](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/project-destinations.md#review-the-installation-and-deploy). Preserve the installation at its original path.
 
 ## 2. Prepare the witness and reader
 
@@ -92,7 +92,13 @@ openssl dgst -sha256 -r "checkpoint-$n.der"
 
 Register the printed fingerprint through the separate trusted channel. Keep the canonical [SPKI public key in PEM format](https://docs.openssl.org/3.5/man1/openssl-pkey/) as `checkpoint-1.pub` or `checkpoint-2.pub`. Hashing the PEM text gives the wrong fingerprint. The private key stays offline.
 
-**Reader.** Prepare `access.json` as in the [reader example](README.md#3-check-the-live-records-with-separate-accounts). Include **every team from the start**, even Stock in stage 1. Each entry contains only `id`, `gitea` and `matrix`. Each service has only its independently confirmed `url` and `credentialFile`. Use a distinct regular file and distinct token for every service and team. Supply one printable ASCII token without spaces per file, up to 8 KiB. Relative paths start at `access.json`. The reader needs repository and issue read access and room history.
+**Reader.** Prepare the [versioned file](READERS.md) with separate reader accounts for **every team from the start**, including Stock. Confirm service URLs and account details independently. Keep `readers.json` and the separate token files private. Record the approved SHA-256 of the exact `readers.json` separately as `ACCESS_SHA256`. The following command checks accounts for all teams without reading tickets or messages.
+
+```sh
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs check-readers approved-targets.json readers.json ACCESS_SHA256
+```
+
+Existing installations can still use `verify-stage` with an [unversioned access file](README.md#3-check-the-live-records-with-separate-accounts) and no `ACCESS_SHA256`. This skips reader identity checks. The following example uses `verify-stage-as` and the versioned file.
 
 ## 3. Approve and capture the first revision
 
@@ -107,15 +113,15 @@ node bin/orgkit.js team ../private/live
 3. In a separate terminal in `private`, run the following command **before** choosing **Approve deployment**. Save the printed `R1_SHA256` separately and confirm `revision: 1` and the initial team count. Proposals expire after five minutes. If one expires or changes, repeat the review with fresh files.
 
 ```sh
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs plan-stage proposal-1.json approved-targets.json review-1.json
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs plan-stage proposal-1.json approved-targets.json review-1.json
 ```
 
-Approve only that proposal. Follow the [separate ticket and message decisions](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/project-destinations.md#approve-the-two-writes-separately). Under **Deliveries**, check the repository, commit and CI result before approving a ticket. **Process due deliveries** may dispatch work for other teams too. Confirm the issue in Gitea, then choose **Revisions → Reconcile now** so the notice request exists, even if it should wait. Check the room and message before approving it separately. Leave legitimate rejections intact.
+Approve only that proposal. Follow the [separate ticket and message decisions](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/project-destinations.md#approve-the-two-writes-separately). Under **Deliveries**, check the repository, commit and CI result before approving a ticket. **Process due deliveries** may dispatch work for other teams too. Confirm the issue in Gitea, then choose **Revisions → Reconcile now** so the notice request exists, even if it should wait. Check the room and message before approving it separately. Leave legitimate rejections intact.
 
 Stop Hub, worker and registry with **Ctrl+C**. Keep resources intact. Capture checks the stopped stores, approved revision, audit chain, signed catalog, adapters, rules, events and worker receipts. Run this command from `private`.
 
 ```sh
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs capture-stage live review-1.json R1_SHA256 checkpoint-1.json
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs capture-stage live review-1.json R1_SHA256 checkpoint-1.json
 ```
 
 Record `C1_SHA256` and compare the totals with operator records. Keep the installation stopped until the witness has signed. **From this checkpoint through the second deployment, leave delivery decisions unchanged.** Pause dispatch, retries and reconciliation throughout this interval.
@@ -135,10 +141,10 @@ openssl pkeyutl -sign -rawin -inkey "witness-$n.key" -in "checkpoint-$n.json" -o
 openssl pkeyutl -verify -rawin -pubin -inkey "checkpoint-$n.pub" -in "checkpoint-$n.json" -sigfile "checkpoint-$n.sig"
 ```
 
-Give the authorized operator and reader the exact checkpoint, public key and signature. Keep the first set for all subsequent commands. The reader works in a separate private directory beside their copy of the auditor. Only `verify-stage` among the three staged audit commands makes network requests.
+Give the authorized operator and reader the exact checkpoint, public key and signature. Keep the first set for all subsequent commands. The reader works in a separate private directory beside their copy of the auditor. Planning and capture work offline. Record verification contacts services for completed deliveries.
 
 ```sh
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify-stage checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig access.json R1_SHA256
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs verify-stage-as checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig readers.json ACCESS_SHA256 R1_SHA256
 ```
 
 ## 5. Add the remaining teams and verify the link
@@ -148,7 +154,7 @@ Restart the same stack. As planner open **Code**, replace the entire draft with 
 As operator, save `proposal-2.json` as before. Expect base revision 1, `check` for retained resources and `create` for new ones. Confirm the original endpoints and bindings. Each of the next three audit commands requires the five arguments for the signed first checkpoint in the order shown. Run the review in `private`.
 
 ```sh
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs plan-stage proposal-2.json approved-targets.json review-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs plan-stage proposal-2.json approved-targets.json review-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 Confirm revision 2 and the full team count. Record `R2_SHA256` **before approval**. Approve the reviewed proposal. Confirm revision 2 and preserved decisions before processing any new work. Recheck each waiting delivery separately. Stop all three services again.
@@ -159,18 +165,18 @@ Only after successful deployment, compare `next-company.json` with the reviewed 
 cp live/company.json company-initial.json
 cp live/next-company.json live/company.json
 cmp live/company.json live/next-company.json
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs capture-stage live review-2.json R2_SHA256 checkpoint-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs capture-stage live review-2.json R2_SHA256 checkpoint-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 Record `C2_SHA256`. Repeat the offline signature step with `n=2`. The reader checks the second checkpoint first in the argument list, with the original first checkpoint last.
 
 ```sh
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify-stage checkpoint-2.json C2_SHA256 checkpoint-2.pub K2_SHA256 checkpoint-2.sig access.json R2_SHA256 checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs verify-stage-as checkpoint-2.json C2_SHA256 checkpoint-2.pub K2_SHA256 checkpoint-2.sig readers.json ACCESS_SHA256 R2_SHA256 checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 ## Interpret the results
 
-Run `node qualification/staged-audit.mjs` from the prepared source tree to reproduce the [local trial](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/qualification/staged-audit.mjs). It uses a real Hub, registry and worker with simulated Gitea and Matrix endpoints and local test identities. Billing rejects the first ticket request. A later successful commit gets a ticket and a waiting notice. After expansion the original notice completes and Stock gets a ticket and notice following CI success.
+Run `node qualification/staged-audit.mjs` from the prepared source tree to reproduce the [local trial](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/qualification/staged-audit.mjs). It uses a real Hub, registry and worker with simulated Gitea and Matrix endpoints and local test identities. Billing rejects the first ticket request. A later successful commit gets a ticket and a waiting notice. After expansion the original notice completes and Stock gets a ticket and notice following CI success.
 
 | revision | teams | pairs | waiting | rejected |
 | -------- | ----- | ----- | ------- | -------- |
@@ -178,7 +184,7 @@ Run `node qualification/staged-audit.mjs` from the prepared source tree to repro
 | 2        | 2     | 2     | 0       | 1        |
 
 - `teams` counts active teams, `pairs` counts completed ticket and notice pairs. `waiting` and `rejected` count individual jobs. Totals are cumulative. A pristine waiting request or a rejection before approval and dispatch is admissible. A failed, in-flight, approved but undispatched or ambiguous write requires investigation. Never replay a delivery to improve the report.
-- Verification checks the Gitea repository and issue for each completed ticket, including tickets whose notice waits or was rejected. Only completed notices cause a Matrix event lookup. A waiting or rejected ticket causes no request. With no completed tickets there are no remote requests. All reader settings still need to validate.
+- Verification checks the Gitea repository and issue for each completed ticket, including tickets whose notice waits or was rejected. Only completed notices cause a Matrix event lookup. A waiting or rejected ticket causes no request. With no completed tickets there are no remote requests. All reader settings still need to validate. `verify-stage-as` adds `readers` with account counts for Gitea and Matrix. With the decisions above, expect one Gitea reader and no Matrix readers at revision 1, then two readers per service at revision 2.
 - Limits apply across all teams. Allow 1,000 records including waiting and rejected ticket requests, 2,000 jobs, 20,000 events, 100,000 audit rows, 1 MiB per JSON file and the original SQLite `delete` journal mode. GETs have a five-second timeout and 1 MiB response limit. Redirects, missing records, redactions or visible Matrix replacements prevent confirmation.
 - Capture requires an uninterrupted history with no failed deployment, paused recovery, teardown or third revision. The second capture rechecks the first audit chain prefix, original routes, resources, requests and receipts. Only requests that were waiting can progress.
 - A witness signature binds the recorded bytes to a trusted key. It cannot prove who controlled the key, whether storage was truthful before signing, continuous execution, independent CI results, absence of duplicate writes or that a message was read. Preserve mismatches and escalate them to the operator.

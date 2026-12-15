@@ -75,10 +75,14 @@ Der Empfänger prüft beide Übertragungsdateien, Signaturen, gemeinsame Pakete 
 
 ## 4. Betrieb · Die bestehende Installation vor den Freigaben prüfen
 
-Setze [Portfolio Audit 1.2.0, Schritt 1](../examples/portfolio-audit/STUFEN.md#1-installation-und-unabhängige-vergleichswerte-vorbereiten) **beim Vergleich mit `live/staged-targets.json`** fort. Überspringe den dortigen Befehl zum Erstellen der Installation. Sie ist bereits eingerichtet.
+Setze [Portfolio Audit 1.3.0, Schritt 1](../examples/portfolio-audit/STUFEN.md#1-installation-und-unabhängige-vergleichswerte-vorbereiten) **beim Vergleich mit `live/staged-targets.json`** fort. Überspringe den dortigen Befehl zum Erstellen der Installation. Sie ist bereits eingerichtet.
 
 1. Vergleiche `publisher`, `initial` und beide Werte unter `versions` mit dem unabhängigen Protokoll. Ergänze die unabhängig freigegebene vollständige Liste `teams` für `approved-targets.json`. Behalte deren Reihenfolge und alle Ziele bei.
 2. Prüfe `live/company.json` für den ersten Vorschlag. Führe vor der Freigabe `plan-stage` aus. Erfasse die gestoppte erste Revision und lass den Prüfstand vor dem Antrag auf Erweiterung offline signieren.
 3. Reiche `live/next-company.json` für alle Teams ein. Verwende den signierten ersten Prüfstand für jedes Prüfkommando der zweiten Stufe. Prüfe den zweiten Vorschlag vor der Freigabe. Aktualisiere nach erfolgreicher zweiter Bereitstellung gemäß der Anleitung `company.json` für die Erfassung im gestoppten Zustand und prüfe beide Prüfstände. Gib Tickets und Raumnachrichten einzeln frei.
 
 Für einen lokalen Probelauf starte `node qualification/staged-audit.mjs --adopt` im passenden Quellverzeichnis mit installierten Abhängigkeiten. Der Test übt die Übernahme und beide Prüfstufen mit simulierten HTTP-Endpunkten. Prüfe die realen Zugriffsrechte, das Verhalten der Dienste und die unabhängige Verwahrung der Schlüssel zusätzlich.
+
+## Lesekonten
+
+[Lege die erwarteten Konten fest](../examples/portfolio-audit/LESEKONTEN.md), bevor du Belege annimmst. Nutze `verify-stage-as` für beide Stufen. Das Token eines genehmigten Kontos darf sich zwischen Prüfungen ändern. Verwahre die freigegebene Liste der Lesekonten getrennt von der Richtlinie für Signaturschlüssel.

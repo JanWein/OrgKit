@@ -1,0 +1,965 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-fVMqjHpr1awbbB8YMc4/i/2DKdWf7O5+xsyaizveOUY='; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Reader accounts · OrgKit</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        color: #142d32;
+        background: #f4f6f5;
+        --green: #006954;
+        --line: #cbd9d5;
+        --muted: #496168;
+        --tint: #e5f4ed;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      input {
+        color: inherit;
+        font: inherit;
+      }
+      button,
+      .button {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 16px;
+        font-weight: 650;
+        font-size: 0.925rem;
+        background: #fff;
+        cursor: pointer;
+        line-height: 1.35;
+        text-align: center;
+        min-height: 44px;
+      }
+      button:hover,
+      .button:hover {
+        background: #edf4f2;
+      }
+      .primary {
+        background: var(--green);
+        color: white;
+        border-color: transparent;
+      }
+      .primary:enabled:hover,
+      .button.primary:hover {
+        background: #00523e;
+      }
+      button:disabled {
+        background: #dce4e1;
+        color: #566b67;
+        cursor: not-allowed;
+      }
+      :focus-visible,
+      .button:focus-within {
+        outline: 3px solid #2273bc;
+        outline-offset: 3px;
+      }
+      header {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+      }
+      nav,
+      main,
+      footer {
+        width: min(1090px, 100% - 56px);
+        margin: auto;
+      }
+      nav,
+      .brand,
+      .languages,
+      .row,
+      .actions,
+      .step,
+      .lock,
+      summary {
+        display: flex;
+        align-items: center;
+      }
+      nav,
+      .row {
+        justify-content: space-between;
+        gap: 16px;
+      }
+      nav {
+        min-height: 74px;
+      }
+      .brand {
+        gap: 10px;
+        font-weight: 740;
+        font-size: 1.2rem;
+        letter-spacing: -0.03em;
+      }
+      .brand small {
+        border-left: 1px solid var(--line);
+        margin-left: 7px;
+        padding-left: 17px;
+        font-size: 0.875rem;
+        letter-spacing: 0.01em;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .languages {
+        gap: 4px;
+        padding: 4px;
+        background: #eef3f1;
+        border-radius: 9px;
+      }
+      .languages button {
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 0.82rem;
+        background: transparent;
+        border-color: transparent;
+      }
+      .languages [aria-pressed='true'] {
+        color: var(--green);
+        background: #fff;
+        box-shadow: 0 1px 3px #142d321a;
+      }
+      main {
+        padding-block: 46px 32px;
+      }
+      .lock {
+        color: var(--green);
+        gap: 7px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-size: clamp(2rem, 4vw, 2.9rem);
+        line-height: 1.14;
+        letter-spacing: -0.045em;
+        margin: 10px 0 14px;
+      }
+      p,
+      footer {
+        color: var(--muted);
+      }
+      .lead {
+        max-width: 740px;
+        font-size: 1.06rem;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 22px;
+        margin-top: 30px;
+      }
+      section,
+      aside {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 26px;
+        box-shadow: 0 2px 6px #143d3405;
+      }
+      section + section {
+        margin-top: 20px;
+      }
+      aside {
+        border-top: 4px solid var(--green);
+      }
+      .step {
+        gap: 12px;
+      }
+      .step span {
+        font-size: 0.87rem;
+        font-weight: 700;
+        color: var(--green);
+        background: var(--tint);
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        border-radius: 9px;
+      }
+      h2 {
+        font-size: 1.17rem;
+        line-height: 1.26;
+        letter-spacing: -0.02em;
+      }
+      .help,
+      aside p {
+        font-size: 0.92rem;
+        margin: 14px 0 18px;
+      }
+      .actions {
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .button {
+        position: relative;
+      }
+      #targets {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      #clear {
+        font-size: 0.85rem;
+        color: var(--green);
+        padding: 4px 10px;
+      }
+      #info {
+        color: var(--green);
+        margin-top: 12px;
+        font-weight: 650;
+      }
+      #error,
+      .problem {
+        color: #a0391f;
+        font-size: 0.93rem;
+        margin-top: 12px;
+      }
+      :empty:is(#info, #error, .problem) {
+        display: none;
+      }
+      article {
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-top: 20px;
+      }
+      h3 {
+        font-size: 1.1rem;
+        letter-spacing: -0.02em;
+        overflow-wrap: anywhere;
+      }
+      h3 small {
+        font-weight: 500;
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-left: 10px;
+      }
+      h4 {
+        margin: 0 0 6px;
+        font-size: 0.95rem;
+        color: var(--green);
+      }
+      .service {
+        border: 1px solid #dae4e0;
+        background: #f8faf9;
+        padding: 16px;
+        margin-top: 12px;
+        border-radius: 11px;
+      }
+      .service p,
+      .hint {
+        font-size: 0.84rem;
+        margin-top: 6px;
+        overflow-wrap: anywhere;
+      }
+      label:not(.button) {
+        display: block;
+        font-size: 0.86rem;
+        font-weight: 650;
+        margin-top: 12px;
+      }
+      input:not([type='file']) {
+        min-width: 0;
+        width: 100%;
+        margin-top: 6px;
+        padding: 10px 12px;
+        background: white;
+        border: 1px solid #aebfba;
+        border-radius: 7px;
+        line-height: 1.4;
+        font-weight: 450;
+        font-size: 1rem;
+      }
+      [aria-invalid='true'] {
+        border-color: #b55032 !important;
+      }
+      aside button {
+        width: 100%;
+        margin-top: 10px;
+      }
+      code {
+        font:
+          0.84rem/1.52 ui-monospace,
+          Consolas,
+          monospace;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+      #sha,
+      #command {
+        display: block;
+        background: #edf3f0;
+        color: #153a34;
+        padding: 12px;
+        border-radius: 8px;
+        user-select: all;
+        min-height: 68px;
+        margin-top: 6px;
+      }
+      #command {
+        background: #162e32;
+        color: #e3faf0;
+      }
+      aside h3 {
+        font-size: 0.89rem;
+        letter-spacing: 0;
+        margin-top: 22px;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 12px;
+      }
+      .diagram {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 0.88rem;
+        margin-top: 20px;
+      }
+      .diagram b {
+        border-radius: 8px;
+        background: #edf3f0;
+        padding: 8px 12px;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+      }
+      .diagram i {
+        flex: 1;
+        background: repeating-linear-gradient(90deg, #85ad9c 0 4px, transparent 4px 8px);
+        height: 2px;
+      }
+      footer {
+        padding-bottom: 40px;
+        font-size: 0.85rem;
+      }
+      a {
+        color: var(--green);
+        text-underline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 850px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding-top: 34px;
+        }
+      }
+      @media (max-width: 575px) {
+        nav,
+        main,
+        footer {
+          width: calc(100% - 28px);
+        }
+        nav {
+          min-height: 64px;
+        }
+        .brand small {
+          display: none;
+        }
+        main {
+          padding-top: 24px;
+        }
+        .grid {
+          gap: 16px;
+          margin-top: 24px;
+        }
+        section,
+        aside {
+          padding: 17px;
+        }
+        .columns {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        .row {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .actions > * {
+          width: 100%;
+        }
+        .diagram {
+          gap: 7px;
+        }
+        .diagram b {
+          padding: 7px 8px;
+          font-size: 0.78rem;
+        }
+        .service {
+          padding: 12px;
+        }
+        .lead {
+          font-size: 1rem;
+        }
+        h2 {
+          font-size: 1.06rem;
+        }
+        .step {
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <div class="brand">
+          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32">
+            <rect width="32" height="32" rx="9" fill="#006954" />
+            <path d="M9 10h14v12H9z" fill="none" stroke="#90d5af" stroke-width="2" />
+            <g fill="#fff">
+              <rect x="6" y="7" width="7" height="7" rx="2" />
+              <rect x="19" y="7" width="7" height="7" rx="2" />
+              <rect x="6" y="19" width="7" height="7" rx="2" />
+              <rect x="19" y="19" width="7" height="7" rx="2" />
+            </g></svg
+          >OrgKit <small>Portfolio Audit 1.3.0</small>
+        </div>
+        <div class="languages">
+          <button id="en" aria-pressed="true" lang="en" aria-label="English">EN</button
+          ><button id="de" aria-pressed="false" lang="de" aria-label="Deutsch">DE</button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <div class="lock">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <rect x="2.5" y="7" width="11" height="8" rx="2" />
+          <path d="M5 7V4a3 3 0 016 0v3M8 10v2" /></svg
+        ><span data-i="local"></span>
+      </div>
+      <h1 data-i="title"></h1>
+      <p class="lead" data-i="intro"></p>
+      <noscript
+        >Enable JavaScript locally to build a reader file. Für die lokale Erstellung der Datei wird JavaScript
+        benötigt.</noscript
+      >
+      <div class="grid">
+        <div>
+          <section>
+            <div class="row">
+              <div class="step">
+                <span>1</span>
+                <h2 data-i="dest"></h2>
+              </div>
+              <button id="clear" hidden data-i="reset"></button>
+            </div>
+            <p class="help" data-i="source"></p>
+            <div class="actions">
+              <label class="button primary"
+                ><svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M2 16V4h6l2 2h8v10H2zM2 9h16" /></svg
+                ><span data-i="choose"></span><input id="targets" type="file" accept=".json,application/json"
+              /></label>
+              <button id="sample" data-i="demo"></button>
+            </div>
+            <p id="info" role="status"></p>
+            <p id="error" role="alert"></p>
+          </section>
+          <section>
+            <div class="step">
+              <span>2</span>
+              <h2 data-i="acc"></h2>
+            </div>
+            <p class="help" data-i="auth"></p>
+            <div id="blank" class="diagram" aria-hidden="true">
+              <b>Gitea</b><i></i><b data-i="team"></b><i></i><b>Matrix</b>
+            </div>
+            <div id="teams"></div>
+          </section>
+        </div>
+        <aside>
+          <div class="step">
+            <span>3</span>
+            <h2 data-i="export"></h2>
+          </div>
+          <p data-i="protect"></p>
+          <button id="download" class="primary" disabled data-i="save"></button>
+          <h3>SHA-256 · readers.json</h3>
+          <code id="sha"></code>
+          <p class="hint" data-i="shaHelp"></p>
+          <h3 data-i="test"></h3>
+          <code id="command"></code>
+          <button id="copy" disabled data-i="copy"></button>
+          <p id="copied" role="status" class="hint"></p>
+          <p class="hint" data-i="run"></p>
+        </aside>
+      </div>
+    </main>
+    <footer><a id="guide" href="READERS.md" data-i="guide"></a> · OrgKit 1.36.0 · MIT</footer>
+    <script>
+      'use strict'
+      const $ = (id) => document.getElementById(id)
+      const messages = {
+        local: ['Offline setup', 'Lokale Einrichtung'],
+        title: ['Set up reader accounts', 'Lesekonten einrichten'],
+        intro: [
+          'Choose who can verify Gitea tickets and Matrix notices for each team. This page stays offline. Never enter access tokens here.',
+          'Lege fest, mit welchen Konten die Tickets in Gitea und die Nachrichten in Matrix geprüft werden. Die Seite arbeitet offline. Gib hier keine Zugangstokens ein.',
+        ],
+        dest: ['Load destinations', 'Ziele laden'],
+        reset: ['Clear', 'Leeren'],
+        source: [
+          'Choose your own approved targets.json for up to 12 teams. Check each repository and room against your records before continuing.',
+          'Wähle deine freigegebene targets.json für bis zu 12 Teams. Prüfe jedes Repository und jeden Raum anhand deiner eigenen Unterlagen.',
+        ],
+        choose: ['Open targets.json', 'targets.json öffnen'],
+        demo: ['Try sample data', 'Beispiel laden'],
+        acc: ['Assign readers', 'Lesekonten zuordnen'],
+        team: ['Team', 'Team'],
+        auth: [
+          'Use separate accounts for each team. Ask the service operators for the exact reader IDs. Keep the token files outside version control and synced folders.',
+          'Verwende pro Team eigene Konten. Lass dir die genauen Benutzerkennungen von den Betreibern bestätigen. Bewahre Tokendateien außerhalb der Versionsverwaltung und synchronisierter Ordner auf.',
+        ],
+        export: ['Review and save', 'Prüfen und speichern'],
+        protect: [
+          'The private file contains service addresses, account IDs and filenames. Store it beside the credential files in a protected directory.',
+          'Die private Datei enthält Dienstadressen, Kontokennungen und Dateinamen. Lege sie neben den Tokendateien in einem geschützten Ordner ab.',
+        ],
+        save: ['Save readers.json', 'readers.json speichern'],
+        shaHelp: [
+          'Keep the approved digest separately. If a browser adds a number to the filename, check the exact file before using it.',
+          'Bewahre die bestätigte Prüfsumme getrennt auf. Ergänzt der Browser den Dateinamen um eine Nummer, prüfe die Datei vor der Verwendung.',
+        ],
+        test: ['Check accounts with Node.js 24', 'Konten mit Node.js 24 prüfen'],
+        copy: ['Copy command', 'Befehl kopieren'],
+        copied: ['Copied.', 'Kopiert.'],
+        manual: [
+          'Command selected. Copy it using your keyboard.',
+          'Befehl markiert. Kopiere ihn mit der Tastatur.',
+        ],
+        run: [
+          'This command contacts both services. Use only approved destinations. Adjust the tool and file paths for your private working directory.',
+          'Dieser Befehl fragt beide Dienste ab. Verwende nur bestätigte Ziele. Passe die Pfade zum Programm und zu den Dateien an deinen privaten Arbeitsordner an.',
+        ],
+        guide: ['Token changes and verification', 'Tokenwechsel und Prüfung'],
+        sample: [
+          'Example only · fictitious accounts and addresses',
+          'Nur als Beispiel · fiktive Konten und Adressen',
+        ],
+        count: ['Teams loaded', 'Geladene Teams'],
+        invalid: [
+          'Could not open these targets. Check the original file, team IDs and destinations.',
+          'Ziele konnten nicht geladen werden. Prüfe die Originaldatei, die Teamkennungen und die Adressen.',
+        ],
+        git: ['Gitea login', 'Gitea-Anmeldename'],
+        number: ['Numeric user ID', 'Numerische Benutzer-ID'],
+        matrix: ['Matrix user ID', 'Matrix-Benutzerkennung'],
+        file: ['Token file', 'Tokendatei'],
+        writer: ['Ticket author', 'Ticketautor'],
+        sender: ['Sender', 'Absender'],
+        incomplete: ['Complete the account details first.', 'Bitte fülle zuerst die Kontodaten aus.'],
+        conflict: [
+          'Check the marked fields. Use different readers for each team and keep writer accounts separate.',
+          'Prüfe die markierten Felder. Wähle je Team eigene Lesekonten und trenne diese von den Schreibkonten.',
+        ],
+        digestFail: [
+          'SHA-256 unavailable. Use a current browser locally.',
+          'SHA-256 nicht verfügbar. Verwende lokal einen aktuellen Browser.',
+        ],
+      }
+      let language = 'en',
+        targetName = 'targets.json',
+        example = false,
+        list = [],
+        current = null,
+        revision = 0,
+        loading = 0
+      const t = (key) => messages[key][language === 'de' ? 1 : 0]
+      function node(tag, text, cls) {
+        const element = document.createElement(tag)
+        if (text !== undefined) element.textContent = text
+        if (cls) element.className = cls
+        return element
+      }
+      function translate(lang) {
+        const old = values()
+        const failed = Boolean($('error').textContent)
+        language = lang
+        document.documentElement.lang = lang
+        document.title = t('title') + ' · OrgKit'
+        for (const control of ['en', 'de']) $(control).setAttribute('aria-pressed', String(control === lang))
+        for (const element of document.querySelectorAll('[data-i]'))
+          element.textContent = t(element.dataset.i)
+        $('guide').href = lang === 'de' ? 'LESEKONTEN.md' : 'READERS.md'
+        if (failed) $('error').textContent = t('invalid')
+        draw(old)
+      }
+      function values() {
+        return Array.from($('teams').children, (card) =>
+          Object.fromEntries(
+            Array.from(card.querySelectorAll('input'), (input) => [input.name, input.value]),
+          ),
+        )
+      }
+      function input(name, caption, value) {
+        const label = node('label', t(caption))
+        const field = node('input')
+        field.name = name
+        field.value = value || ''
+        field.type = 'text'
+        field.maxLength = name === 'gitId' ? 16 : name === 'login' ? 100 : 255
+        if (name === 'gitId') field.inputMode = 'numeric'
+        field.autocomplete = 'off'
+        field.spellcheck = false
+        field.autocapitalize = 'none'
+        field.setAttribute('autocorrect', 'off')
+        field.addEventListener('input', refresh)
+        label.append(field)
+        return label
+      }
+      function draw(defaults = []) {
+        $('teams').replaceChildren()
+        $('blank').hidden = list.length > 0
+        $('clear').hidden = !list.length
+        $('info').textContent = !list.length ? '' : example ? t('sample') : t('count') + ' · ' + list.length
+        for (const [index, team] of list.entries()) {
+          const entry = defaults[index] || {}
+          const card = node('article')
+          card.dataset.id = team.id
+          const heading = node('h3', team.project)
+          heading.append(node('small', team.id))
+          card.append(heading)
+          const service = (title, data, file, writer, caption) => {
+            const box = node('div', undefined, 'service')
+            box.append(
+              node('h4', title),
+              node('code', data.url),
+              node('p', t(caption) + ' · ' + writer),
+              node('p', t('file') + ' · ' + team.id + '-' + file + '.secret'),
+            )
+            card.append(box)
+            return box
+          }
+          const git = service(
+            'Gitea',
+            team.gitea,
+            'audit',
+            team.gitea.author + ' · CI ' + team.commitStatus.creator,
+            'writer',
+          )
+          const fields = node('div', undefined, 'columns')
+          fields.append(input('login', 'git', entry.login), input('gitId', 'number', entry.gitId))
+          git.append(fields)
+          const chat = service('Matrix', team.matrix, 'observer', team.matrix.sender, 'sender')
+          chat.append(input('matrixId', 'matrix', entry.matrixId))
+          const problem = node('p', '', 'problem')
+          problem.setAttribute('role', 'status')
+          card.append(problem)
+          $('teams').append(card)
+        }
+        refresh()
+      }
+
+      function expect(ok) {
+        if (!ok) throw Error('Invalid input')
+      }
+      function fields(value, ...names) {
+        expect(
+          value &&
+            typeof value === 'object' &&
+            !Array.isArray(value) &&
+            Object.keys(value).length === names.length &&
+            names.every((k) => Object.hasOwn(value, k)),
+        )
+      }
+      const matches = (v, re) => typeof v === 'string' && re.test(v)
+      const validLogin = (v) => matches(v, /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/)
+      const validChat = (v) => {
+        if (!matches(v, /^@[a-z0-9_.=\/+-]+:[a-zA-Z0-9.-]+(?::\d{1,5})?$/) || v.length > 255) return false
+        const [, host, port] = v.split(':')
+        return (
+          host.split('.').every((label) => label && !label.startsWith('-') && !label.endsWith('-')) &&
+          (!port || (/^[1-9]\d*$/.test(port) && Number(port) <= 65535))
+        )
+      }
+      function targets(raw) {
+        // Reject duplicate object keys even if an escaped spelling shadows a value.
+        const doc = JSON.parse(raw)
+        let count = 0
+        function visit(value, depth) {
+          expect(depth < 48)
+          if (value && typeof value === 'object') {
+            if (!Array.isArray(value)) count += Object.keys(value).length
+            for (const child of Object.values(value)) visit(child, depth + 1)
+          }
+        }
+        visit(doc, 0)
+        expect(raw.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length === count + 1)
+        if (Object.hasOwn(doc, 'initial')) {
+          fields(doc, 'teams', 'publisher', 'initial', 'versions')
+          fields(doc.versions, '0.9.0', '1.0.0')
+          expect([doc.publisher, ...Object.values(doc.versions)].every((v) => matches(v, /^[a-f0-9]{64}$/)))
+          expect(doc.versions['0.9.0'] !== doc.versions['1.0.0'])
+          expect(
+            Array.isArray(doc.initial) && doc.initial.length > 0 && doc.initial.length < doc.teams.length,
+          )
+          expect(doc.teams.filter((x) => doc.initial.includes(x.id)).length === doc.initial.length)
+        } else fields(doc, 'teams')
+        expect(Array.isArray(doc.teams) && doc.teams.length >= 1 && doc.teams.length <= 12)
+        const names = new Set()
+        function keep(name) {
+          expect(!names.has(name))
+          names.add(name)
+        }
+        for (const item of doc.teams) {
+          fields(item, 'id', 'project', 'commitStatus', 'gitea', 'matrix')
+          const { id, project, commitStatus, gitea, matrix } = item
+          expect(matches(id, /^[a-z][a-z0-9-]{0,47}$/) && !['constructor', 'prototype'].includes(id))
+          expect(matches(project, /^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$/))
+          keep('team/' + id)
+          keep('project/' + project)
+          fields(commitStatus, 'context', 'creator')
+          fields(gitea, 'url', 'repositoryId', 'author')
+          fields(matrix, 'url', 'sender')
+          expect(
+            matches(commitStatus.context, /^[\x20-\x7e]{1,100}$/) &&
+              commitStatus.context.trim() === commitStatus.context,
+          )
+          expect(
+            validLogin(commitStatus.creator) &&
+              validLogin(gitea.author) &&
+              Number.isSafeInteger(gitea.repositoryId) &&
+              gitea.repositoryId > 0 &&
+              validChat(matrix.sender),
+          )
+          for (const service of [gitea, matrix]) {
+            const u = new URL(service.url)
+            expect(
+              service.url.length <= 512 && u.href === service.url && u.origin + u.pathname === service.url,
+            )
+            expect(
+              !u.hostname.endsWith('.') &&
+                u.port !== '0' &&
+                (u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === '127.0.0.1')),
+            )
+            if (service === gitea) {
+              const [, prefix, path] = /^((?:\/[\w.~-]+)*\/api\/v1\/repos\/)([\w.-]+\/[\w.-]+)\/$/.exec(
+                u.pathname,
+              )
+              keep(u.origin + prefix + path.toLowerCase())
+            } else {
+              const [, prefix, room, host, port] =
+                /^((?:\/[\w.~-]+)*\/_matrix\/client\/v3\/rooms\/)((?:!|%21)[\w.~-]+)(?:(?::|%3A)([\w.-]+)(?:(?::|%3A)(\d{1,5}))?)?\/$/.exec(
+                  u.pathname,
+                )
+              expect(!host || (!host.endsWith('.') && !host.startsWith('.') && !host.includes('..')))
+              expect(!port || (/^[1-9]\d*$/.test(port) && Number(port) <= 65535))
+              keep(
+                u.origin +
+                  prefix +
+                  decodeURIComponent(room) +
+                  (host ? ':' + host.toLowerCase() : '') +
+                  (port ? ':' + port : ''),
+              )
+            }
+          }
+        }
+        targetName = Object.hasOwn(doc, 'initial') ? 'approved-targets.json' : 'targets.json'
+        return doc.teams
+      }
+      function draft() {
+        const reserved = new Set()
+        for (const { gitea, matrix, commitStatus } of list) {
+          const origin = new URL(gitea.url).origin
+          for (const writer of [gitea.author, commitStatus.creator])
+            reserved.add('git/' + origin + '/' + writer.toLowerCase())
+          reserved.add('chat/' + matrix.sender.toLowerCase())
+        }
+        let ready = list.length > 0
+        const teams = values().map(({ login, gitId, matrixId }, i) => {
+          const { id, gitea, matrix } = list[i]
+          const origin = new URL(gitea.url).origin
+          const card = $('teams').children[i]
+          let invalid = false
+          function mark(name, value, valid, key) {
+            const ok = valid && !reserved.has(key)
+            if (ok) reserved.add(key)
+            if (!ok) ready = false
+            const err = value !== '' && !ok
+            card.querySelector('[name="' + name + '"]').setAttribute('aria-invalid', String(err))
+            if (err) invalid = true
+          }
+          mark('login', login, validLogin(login), 'git/' + origin + '/' + login.toLowerCase())
+          mark(
+            'gitId',
+            gitId,
+            /^[1-9]\d*$/.test(gitId) && Number.isSafeInteger(Number(gitId)),
+            'id/' + origin + '/' + gitId,
+          )
+          mark('matrixId', matrixId, validChat(matrixId), 'chat/' + matrixId.toLowerCase())
+          card.querySelector('.problem').textContent = invalid ? t('conflict') : ''
+          return {
+            id,
+            gitea: { url: gitea.url, credentialFile: id + '-audit.secret', login, userId: Number(gitId) },
+            matrix: { url: matrix.url, credentialFile: id + '-observer.secret', userId: matrixId },
+          }
+        })
+        return ready
+          ? JSON.stringify({ apiVersion: 'orgkit/portfolio-readers-v1', teams }, null, 2) + '\n'
+          : null
+      }
+
+      async function refresh() {
+        const mine = ++revision
+        current = null
+        $('download').disabled = $('copy').disabled = true
+        $('sha').textContent = $('command').textContent = t('incomplete')
+        $('copied').textContent = ''
+        const content = draft()
+        if (!content) return
+        try {
+          const bytes = new TextEncoder().encode(content)
+          const result = await crypto.subtle.digest('SHA-256', bytes)
+          if (mine !== revision) return
+          const hash = Array.from(new Uint8Array(result), (byte) => byte.toString(16).padStart(2, '0')).join(
+            '',
+          )
+          current = content
+          $('sha').textContent = hash
+          $('command').textContent =
+            'node ../orgkit-portfolio-audit-1.3.0/audit.mjs check-readers ' +
+            targetName +
+            ' readers.json ' +
+            hash
+          $('download').disabled = $('copy').disabled = false
+        } catch {
+          if (mine === revision) $('sha').textContent = t('digestFail')
+        }
+      }
+      function reset() {
+        ++loading
+        list = []
+        example = false
+        targetName = 'targets.json'
+        $('targets').value = ''
+        $('error').textContent = ''
+        draw()
+      }
+      $('clear').onclick = reset
+      $('targets').onchange = async () => {
+        const file = $('targets').files[0]
+        reset()
+        if (!file) return
+        const mine = loading
+        try {
+          expect(file.size > 0 && file.size <= 1048576)
+          const data = await file.arrayBuffer()
+          if (mine !== loading) return
+          list = targets(new TextDecoder('utf-8', { fatal: true }).decode(data))
+          draw()
+        } catch {
+          if (mine === loading) {
+            reset()
+            $('error').textContent = t('invalid')
+          }
+        }
+      }
+      $('sample').onclick = () => {
+        reset()
+        example = true
+        list = ['billing', 'stock'].map((id, i) => ({
+          id,
+          project: ['Billing', 'Stock'][i],
+          gitea: {
+            url: 'https://git.example.org/api/v1/repos/acme/' + id + '/',
+            repositoryId: 73 + i,
+            author: 'issue-bot',
+          },
+          matrix: {
+            url: 'https://chat.example.org/_matrix/client/v3/rooms/%21' + id + '%3Aexample.org/',
+            sender: '@notice-bot:example.org',
+          },
+          commitStatus: { context: 'orgkit/verify', creator: 'ci-bot' },
+        }))
+        draw(
+          list.map(({ id }, i) => ({
+            login: id + '-audit',
+            gitId: String(42 + i),
+            matrixId: '@' + id + '-observer:example.org',
+          })),
+        )
+      }
+      function valid() {
+        if (!current || current !== draft()) {
+          refresh()
+          return false
+        }
+        return true
+      }
+      $('download').onclick = () => {
+        if (!valid()) return
+        const a = node('a')
+        const url = URL.createObjectURL(new Blob([current], { type: 'application/json' }))
+        a.href = url
+        a.download = 'readers.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 2000)
+      }
+      $('copy').onclick = async () => {
+        if (!valid()) return
+        const mine = revision
+        try {
+          await navigator.clipboard.writeText($('command').textContent)
+          if (mine === revision) $('copied').textContent = t('copied')
+        } catch {
+          if (mine !== revision) return
+          const range = document.createRange()
+          range.selectNodeContents($('command'))
+          const selection = window.getSelection()
+          selection.removeAllRanges()
+          selection.addRange(range)
+          $('copied').textContent = t('manual')
+        }
+      }
+      $('en').onclick = () => translate('en')
+      $('de').onclick = () => translate('de')
+      translate(navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en')
+    </script>
+  </body>
+</html>

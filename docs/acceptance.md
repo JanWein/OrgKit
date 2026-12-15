@@ -100,6 +100,14 @@ Follow [Build from signed parts](authoring.md) or [Bausteine aus signierten Kata
 
 Run `node --test tests/authoring-intake.test.js tests/blueprint-part.test.js tests/intake-cli.test.js tests/staged-portfolio.test.js`. Require the registry trace to omit executable packages, separate roots to retain their own signed selections and the original ticket blueprint to reproduce the same bytes. The browser suite must exercise connecting a parent slot, a refused preview and a reviewed download. Reuse the complete project checks below for deployment. These exercises establish local interoperability among controlled roles. Independent creation and adoption remain open.
 
+## Portfolio Audit 1.3.0
+
+Run `node --test tests/portfolio-readers.test.js tests/portfolio-stage-readers.test.js` with Node.js 24. Confirm that invalid receipts, access digests and withdrawn witnesses cause no service requests. Check all expected identities before reading records. An invisible replacement of a token file must never redirect a request to the new credential. A changed identity after reading must prevent success. The [browser test](../qualification/reader-accounts.mjs) verifies the downloaded file and digest in both languages and rejects writer accounts, duplicate identities and invalid destinations. It runs from source and from the extracted ZIP.
+
+In [Git issues and Matrix delivery](../.github/workflows/verify.yml), inspect the `readerTrial` lines for `verify-as` and `verify-stage-as`. Require two Gitea readers and two Matrix readers after teardown. For each service, the original writer token must be able to read the retained data through the legacy check. It must fail the identity check, and a new token from the original reader account must succeed. The first signed stage should check one Gitea account and no Matrix account. The separate nested organisation trial uses its own observer. It does not exercise this reader profile.
+
+[Operator procedure](../examples/portfolio-audit/READERS.md) · [Decision and limits](decisions/0045-reader-accounts.md). The service accounts and witnesses are controlled test identities. A service-reported account does not establish read-only permissions, control of its administrator or external approval.
+
 ## Portfolio Audit 1.2.0
 
 Read [Manage witness keys](../examples/portfolio-audit/KEYS.md) or [Signaturschlüssel verwalten](../examples/portfolio-audit/SCHLUESSEL.md). The separate auditor needs only Node.js 24. For the qualification exercise use source tagged `portfolio-audit-v1.2.0` with `npm ci --ignore-scripts`. Run `node --test tests/stage-witness.test.js tests/stage-continuity.test.js`. Require the prior signer to remain trusted when the second signer changes. Confirm that an invalid policy, an unlisted or revoked signer, or a stale digest blocks access to the evidence.

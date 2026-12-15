@@ -11,7 +11,7 @@ export function validReference(value) {
   return typeof value === 'string' && /^\$[A-Za-z0-9._~+:-]{1,399}$/.test(value)
 }
 
-async function token(file) {
+export async function token(file) {
   check(isAbsolute(file))
   const bytes = await fileBytes(file)
   check(bytes.length <= 8192)
@@ -27,7 +27,7 @@ function reserve(set, id) {
 
 // Check even the inactive teams. The receipt cannot choose a token file or
 // redirect a reader to an address missing from the local configuration.
-export async function bindReaders(teams, access, base) {
+export async function bindReaders(teams, access, base, { legacySingle = false } = {}) {
   try {
     checkTeams(teams)
     fields(access, 'teams')
@@ -52,7 +52,9 @@ export async function bindReaders(teams, access, base) {
         const info = await lstat(path, { bigint: true })
         check(info.isFile() && info.size > 0 && info.size <= 8192)
         reserve(files, info.dev + '/' + info.ino)
-        reserve(credentials, await token(path))
+        // The original single-deployment profile requires distinct files,
+        // with credential values checked within each pair at readback.
+        if (!legacySingle) reserve(credentials, await token(path))
         reader[service] = { ...team[service], url, credentialFile: path }
       }
       readers.set(team.id, reader)
@@ -133,7 +135,7 @@ export async function stagedRequests(teams, deliveries, access, base) {
   return records.map(([team, record]) => [readers.get(team.id), record])
 }
 
-async function get(url, authorization) {
+export async function get(url, authorization) {
   const response = await fetch(url, {
     method: 'GET',
     headers: { Accept: 'application/json', Authorization: authorization },
@@ -172,7 +174,9 @@ export async function checkStagedRemote(team, record) {
   return readback(team, record, true)
 }
 
-async function readback(team, record, staged) {
+// A verification with pinned identities only uses the credential snapshot
+// supplied by its caller. Never fall back to a second read of a token file.
+export async function readback(team, record, staged, session) {
   let message = 'Invalid readback settings or receipt'
   try {
     const { project, gitea, matrix } = team
@@ -196,9 +200,9 @@ async function readback(team, record, staged) {
     )
 
     message = 'Expected distinct Gitea and Matrix reader credentials'
-    const gitToken = await token(gitea.credentialFile)
-    const chatToken = await token(matrix.credentialFile)
-    check(gitToken !== chatToken)
+    const gitToken = session ? session.gitea : await token(gitea.credentialFile)
+    const chatToken = session ? session.matrix : await token(matrix.credentialFile)
+    check(gitToken && (!sent || chatToken) && gitToken !== chatToken)
 
     message = 'Cannot confirm Gitea repository identity'
     const matches = (repo) => repo?.id === gitea.repositoryId && repo.full_name === fullName
@@ -211,6 +215,7 @@ async function readback(team, record, staged) {
       matches(issue.repository) &&
         issue.pull_request === null &&
         issue.user.login === gitea.author &&
+        (!session || session.separateAuthor(issue.user.id)) &&
         issue.number === number &&
         issue.title === 'Review ' + project + ' at ' + commit.slice(0, 12) &&
         issue.body === 'Review Git commit ' + commit + '.\n\norgkit-delivery-' + review,

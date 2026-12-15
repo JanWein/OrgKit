@@ -1,6 +1,6 @@
-# Portfolio Audit 1.2.0 · Teams in zwei Stufen hinzufügen
+# Portfolio Audit 1.3.0 · Teams in zwei Stufen hinzufügen
 
-[English](STAGES.md) · [Eigenständige Ausgabe und Prüfsummen](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.2.0) · [Einzelne Bereitstellung](ANLEITUNG.md) · [Prüfschlüssel sperren](SCHLUESSEL.md)
+[English](STAGES.md) · [Eigenständige Ausgabe und Prüfsummen](https://github.com/JanWein/OrgKit/releases/tag/portfolio-audit-v1.3.0) · [Einzelne Bereitstellung](ANLEITUNG.md) · [Prüfschlüssel sperren](SCHLUESSEL.md) · [Lesekonten bestätigen](LESEKONTEN.md)
 
 Beginne mit Billing und nimm im zweiten Schritt Stock hinzu. Die Entscheidungen von Billing bleiben erhalten. **Bevor der Planner die Erweiterung beantragt**, signiert eine unabhängige Person offline den Prüfstand der gestoppten Installation. Die zweite Freigabeprüfung und der zweite Prüfstand verweisen auf diese signierte Datei. Eine Prüfperson mit eigenen Lesekonten kann abgeschlossene Tickets und Nachrichten später auch nach dem Abbau der Installation prüfen, solange die Dienste die Daten aufbewahren.
 
@@ -8,11 +8,11 @@ Diese Anleitung gilt für genau zwei aufeinanderfolgende Revisionen derselben er
 
 ## 1. Installation und unabhängige Vergleichswerte vorbereiten
 
-Verwende Node.js 24, PowerShell 7 und den [OrgKit-Quellstand für Portfolio Audit 1.2.0](https://github.com/JanWein/OrgKit/tree/portfolio-audit-v1.2.0). Für die Installation eignet sich auch die OrgKit-Laufzeit 1.24.0. Verwende für die optionale Schlüsselliste das separate Prüfwerkzeug 1.2.0. Vergleiche vor dem Entpacken den SHA-256-Wert des eigenständigen ZIPs mit der veröffentlichten Prüfsumme. Das Prüfwerkzeug benötigt keine npm-Pakete. Für die Signatur brauchst du OpenSSL 3.
+Verwende Node.js 24, PowerShell 7 und den [OrgKit-Quellstand für Portfolio Audit 1.3.0](https://github.com/JanWein/OrgKit/tree/portfolio-audit-v1.3.0). Für die Installation eignet sich auch die OrgKit-Laufzeit 1.24.0. Verwende für die optionale Schlüsselliste das separate Prüfwerkzeug 1.3.0. Vergleiche vor dem Entpacken den SHA-256-Wert des eigenständigen ZIPs mit der veröffentlichten Prüfsumme. Das Prüfwerkzeug benötigt keine npm-Pakete. Für die Signatur brauchst du OpenSSL 3.
 
-Lege für jede Rolle eigene geschützte Arbeitsordner außerhalb von Quellcode, Versionsverwaltung und synchronisierten Verzeichnissen an. Im Beispiel liegen `orgkit-source`, `orgkit-portfolio-audit-1.2.0` und `private` nebeneinander. Verwende neue Dateinamen und UTF-8-JSON mit eindeutigen Schlüsseln. Führe die Befehle einzeln aus und brich bei Fehlern oder Abweichungen ab. Bewahre die erzeugten Dateien samt Zeilenenden unverändert auf.
+Lege für jede Rolle eigene geschützte Arbeitsordner außerhalb von Quellcode, Versionsverwaltung und synchronisierten Verzeichnissen an. Im Beispiel liegen `orgkit-source`, `orgkit-portfolio-audit-1.3.0` und `private` nebeneinander. Verwende neue Dateinamen und UTF-8-JSON mit eindeutigen Schlüsseln. Führe die Befehle einzeln aus und brich bei Fehlern oder Abweichungen ab. Bewahre die erzeugten Dateien samt Zeilenenden unverändert auf.
 
-- **Installation.** Erstelle `private/connections.json` für **alle** Teams nach der [Anleitung für den Betrieb](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/projektziele.md#dateien-für-den-betrieb-vorbereiten). Jedes Team braucht drei getrennte, geschützte Dateien für CI-Lesezugriff, Ticketanlage und Matrix-Versand. Schütze den Herausgeberschlüssel `live/catalog/forge.key`.
+- **Installation.** Erstelle `private/connections.json` für **alle** Teams nach der [Anleitung für den Betrieb](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/projektziele.md#dateien-für-den-betrieb-vorbereiten). Jedes Team braucht drei getrennte, geschützte Dateien für CI-Lesezugriff, Ticketanlage und Matrix-Versand. Schütze den Herausgeberschlüssel `live/catalog/forge.key`.
 - **Planung und Betrieb.** Der Planner reicht beide Vorschläge einzeln ein. Eine andere Person prüft und genehmigt sie als Operator, entscheidet über jede Zustellung und stoppt die Installation zur Prüfung. Verwendet getrennte Hub-Sitzungen. Der lokale Start erfolgt unter einem gemeinsamen Betriebssystemkonto. Schränkt auch den Zugriff auf Rechner und Dateien ein.
 - **Signatur und Nachprüfung.** Eine unabhängige Person verwahrt den Signaturschlüssel offline. Für die Nachprüfung gelten eigene Lesekonten und unabhängig bestätigte URLs. Zugangsdaten des Betriebs, ursprüngliche Vorschläge und Installation bleiben vor Ort. Behandle Prüfdateien und Prüfstände vertraulich.
 
@@ -66,7 +66,7 @@ Bestätige vor dem ersten Vorschlag über einen von der Installation unabhängig
 }
 ```
 
-Verwende dieselbe freigegebene Datei für beide Vorschläge. Gleiche `policy.json`, `worker/policy.json`, `hub.json` sowie die Regeln unter `worker/check` und `worker/issues` mit der [Konfiguration der Installation](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/projektziele.md#installation-prüfen-und-bereitstellen) ab. Lass die Installation am ursprünglichen Speicherort.
+Verwende dieselbe freigegebene Datei für beide Vorschläge. Gleiche `policy.json`, `worker/policy.json`, `hub.json` sowie die Regeln unter `worker/check` und `worker/issues` mit der [Konfiguration der Installation](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/projektziele.md#installation-prüfen-und-bereitstellen) ab. Lass die Installation am ursprünglichen Speicherort.
 
 ## 2. Signatur und Lesekonten vorbereiten
 
@@ -90,7 +90,13 @@ openssl pkey -pubin -in "checkpoint-$Stufe.pub" -pubout -outform DER -out "check
 
 Hinterlege den ausgegebenen Fingerabdruck über den getrennten vertrauenswürdigen Kanal. Bewahre den [öffentlichen SPKI-Schlüssel im PEM-Format](https://docs.openssl.org/3.5/man1/openssl-pkey/) unverändert als `checkpoint-1.pub` oder `checkpoint-2.pub` auf. Eine Prüfsumme über den PEM-Text ergibt einen falschen Fingerabdruck. Der private Schlüssel bleibt offline.
 
-**Lesekonten.** Erstelle `access.json` wie im [Beispiel für die Nachprüfung](ANLEITUNG.md#3-mit-getrennten-lesekonten-bei-den-diensten-nachprüfen). Nimm **ab der ersten Stufe alle Teams** auf, einschließlich Stock. Jeder Eintrag enthält nur `id`, `gitea` und `matrix`, jeder Dienst nur `url` und `credentialFile`. Bestätige die URLs unabhängig. Verwende für jedes Team und jeden Dienst eine eigene reguläre Datei mit jeweils einem anderen druckbaren ASCII-Token ohne Leerzeichen auf einer Zeile, maximal 8 KiB. Relative Pfade beginnen im Ordner von `access.json`. Die Prüfperson braucht Lesezugriff auf Repository, Tickets und Raumverlauf.
+**Lesekonten.** Bereite die [versionierte Datei](LESEKONTEN.md) mit eigenen Lesekonten für **alle Teams ab der ersten Stufe** vor, einschließlich Stock. Bestätige die URLs und Kontoangaben unabhängig. Bewahre `readers.json` und die getrennten Token-Dateien geschützt auf. Sichere den freigegebenen SHA-256-Wert der exakten `readers.json` separat als `ACCESS_SHA256`. Der folgende Aufruf prüft die Konten aller Teams ohne Abruf von Tickets und Nachrichten.
+
+```sh
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs check-readers approved-targets.json readers.json ACCESS_SHA256
+```
+
+Ältere Installationen können weiterhin `verify-stage` mit einer [Zugangsdatei ohne Versionsfeld](ANLEITUNG.md#3-mit-getrennten-lesekonten-bei-den-diensten-nachprüfen) und ohne `ACCESS_SHA256` verwenden. Dann entfällt die Kontoprüfung. Das folgende Beispiel nutzt `verify-stage-as` und die versionierte Datei.
 
 ## 3. Erste Revision freigeben und Prüfstand sichern
 
@@ -105,15 +111,15 @@ node bin/orgkit.js team ../private/live
 3. Führe in einem zweiten Terminal im Ordner `private` **vor** der Auswahl von **Approve deployment** den folgenden Befehl aus. Sichere den ausgegebenen Wert als `R1_SHA256` getrennt von der Datei. Prüfe `revision: 1` und die anfängliche Teamzahl. Vorschläge verfallen nach fünf Minuten. Bei Ablauf oder Änderung wiederhole die Prüfung mit neuen Dateien.
 
 ```powershell
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs plan-stage proposal-1.json approved-targets.json review-1.json
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs plan-stage proposal-1.json approved-targets.json review-1.json
 ```
 
-Genehmige nur den geprüften Vorschlag. Folge den [getrennten Freigaben für Ticket und Nachricht](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/docs/projektziele.md#ticket-und-nachricht-einzeln-freigeben). Prüfe unter **Deliveries** Repository, Commit und CI-Ergebnis vor der Ticketfreigabe. **Process due deliveries** kann auch Aufträge anderer Teams ausführen. Bestätige das Ticket in Gitea und wähle **Revisions → Reconcile now**, damit der Nachrichtenauftrag vorliegt, auch wenn er warten soll. Prüfe Raum und Nachricht vor der gesonderten Freigabe. Behalte berechtigte Ablehnungen bei.
+Genehmige nur den geprüften Vorschlag. Folge den [getrennten Freigaben für Ticket und Nachricht](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/docs/projektziele.md#ticket-und-nachricht-einzeln-freigeben). Prüfe unter **Deliveries** Repository, Commit und CI-Ergebnis vor der Ticketfreigabe. **Process due deliveries** kann auch Aufträge anderer Teams ausführen. Bestätige das Ticket in Gitea und wähle **Revisions → Reconcile now**, damit der Nachrichtenauftrag vorliegt, auch wenn er warten soll. Prüfe Raum und Nachricht vor der gesonderten Freigabe. Behalte berechtigte Ablehnungen bei.
 
 Stoppe Hub, Worker und Registry mit **Strg+C**. Lass die Ressourcen bestehen. Die Erfassung prüft die ruhenden Datenspeicher, die freigegebene Revision, die Protokollkette, den signierten Katalog, Adapter, Regeln, Ereignisse und Belege des Workers. Führe in `private` den folgenden Befehl aus.
 
 ```powershell
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs capture-stage live review-1.json R1_SHA256 checkpoint-1.json
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs capture-stage live review-1.json R1_SHA256 checkpoint-1.json
 ```
 
 Sichere `C1_SHA256` und vergleiche die Zahlen mit den Betriebsaufzeichnungen. Lass die Installation bis zur Signatur gestoppt. **Vom ersten Prüfstand bis zur zweiten Bereitstellung bleiben alle Zustellentscheidungen unverändert.** Verzichte in dieser Zeit auf Versand, Wiederholungen und Abgleich. Beantrage die zweite Bereitstellung erst nach Abschluss des ersten Prüfstands.
@@ -134,10 +140,10 @@ openssl pkeyutl -sign -rawin -inkey "witness-$Stufe.key" -in "checkpoint-$Stufe.
 openssl pkeyutl -verify -rawin -pubin -inkey "checkpoint-$Stufe.pub" -in "checkpoint-$Stufe.json" -sigfile "checkpoint-$Stufe.sig"
 ```
 
-Übergib dem berechtigten Operator und der Prüfperson den exakten Prüfstand, den öffentlichen Schlüssel und die Signatur. Bewahre den ersten Satz für alle weiteren Befehle auf. Die Prüfperson arbeitet in einem eigenen geschützten Ordner neben ihrer Kopie des Prüfwerkzeugs. Von den drei Prüfkommandos greift nur `verify-stage` auf das Netzwerk zu.
+Übergib dem berechtigten Operator und der Prüfperson den exakten Prüfstand, den öffentlichen Schlüssel und die Signatur. Bewahre den ersten Satz für alle weiteren Befehle auf. Die Prüfperson arbeitet in einem eigenen geschützten Ordner neben ihrer Kopie des Prüfwerkzeugs. Planung und Erfassung funktionieren offline. Die Nachprüfung ruft für abgeschlossene Zustellungen die Dienste auf.
 
 ```powershell
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify-stage checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig access.json R1_SHA256
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs verify-stage-as checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig readers.json ACCESS_SHA256 R1_SHA256
 ```
 
 ## 5. Übrige Teams aufnehmen und die Verbindung prüfen
@@ -147,7 +153,7 @@ Starte dieselbe Installation erneut. Öffne als Planner **Code**, ersetze den ge
 Sichere als Operator `proposal-2.json` wie zuvor. Erwarte Ausgangsrevision 1, `check` für bestehende und `create` für neue Ressourcen. Vergleiche die ursprünglichen Ziele und Bindungen. Alle drei folgenden Prüfkommandos benötigen die fünf Argumente für den signierten ersten Prüfstand in der gezeigten Reihenfolge. Führe die Prüfung in `private` aus.
 
 ```powershell
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs plan-stage proposal-2.json approved-targets.json review-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs plan-stage proposal-2.json approved-targets.json review-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 Prüfe Revision 2 und die vollständige Teamzahl. Sichere `R2_SHA256` **vor der Freigabe**. Genehmige den geprüften Vorschlag. Bestätige Revision 2 und den Erhalt der bisherigen Entscheidungen, bevor du weitere Aufträge bearbeitest. Prüfe jeden wartenden Auftrag einzeln. Stoppe anschließend wieder alle drei Dienste.
@@ -160,18 +166,18 @@ Copy-Item -LiteralPath ./live/next-company.json -Destination ./live/company.json
 if ((Get-FileHash -LiteralPath ./live/company.json).Hash -ne (Get-FileHash -LiteralPath ./live/next-company.json).Hash) {
   throw 'Startdatei stimmt nicht mit dem zweiten Entwurf überein.'
 }
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs capture-stage live review-2.json R2_SHA256 checkpoint-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs capture-stage live review-2.json R2_SHA256 checkpoint-2.json checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 Sichere `C2_SHA256`. Wiederhole die Offline-Signatur mit `$Stufe = 2`. Die Prüfperson gibt zuerst den zweiten Prüfstand an und am Ende den unveränderten ersten.
 
 ```powershell
-node ../orgkit-portfolio-audit-1.2.0/audit.mjs verify-stage checkpoint-2.json C2_SHA256 checkpoint-2.pub K2_SHA256 checkpoint-2.sig access.json R2_SHA256 checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
+node ../orgkit-portfolio-audit-1.3.0/audit.mjs verify-stage-as checkpoint-2.json C2_SHA256 checkpoint-2.pub K2_SHA256 checkpoint-2.sig readers.json ACCESS_SHA256 R2_SHA256 checkpoint-1.json C1_SHA256 checkpoint-1.pub K1_SHA256 checkpoint-1.sig
 ```
 
 ## Ergebnisse einordnen
 
-Mit `node qualification/staged-audit.mjs` im vorbereiteten Quellverzeichnis kannst du den [lokalen Test](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.2.0/qualification/staged-audit.mjs) wiederholen. Er verwendet echte Instanzen von Hub, Registry und Worker mit simulierten Gitea- und Matrix-Endpunkten und lokalen Testidentitäten. Billing lehnt den ersten Ticketauftrag ab. Für einen späteren erfolgreichen Commit wird ein Ticket erstellt. Der Nachrichtenauftrag wartet. Nach der Erweiterung wird genau diese Nachricht zugestellt. Stock erhält nach erfolgreicher CI-Prüfung ein Ticket und eine Nachricht.
+Mit `node qualification/staged-audit.mjs` im vorbereiteten Quellverzeichnis kannst du den [lokalen Test](https://github.com/JanWein/OrgKit/blob/portfolio-audit-v1.3.0/qualification/staged-audit.mjs) wiederholen. Er verwendet echte Instanzen von Hub, Registry und Worker mit simulierten Gitea- und Matrix-Endpunkten und lokalen Testidentitäten. Billing lehnt den ersten Ticketauftrag ab. Für einen späteren erfolgreichen Commit wird ein Ticket erstellt. Der Nachrichtenauftrag wartet. Nach der Erweiterung wird genau diese Nachricht zugestellt. Stock erhält nach erfolgreicher CI-Prüfung ein Ticket und eine Nachricht.
 
 | revision | teams | pairs | waiting | rejected |
 | -------- | ----- | ----- | ------- | -------- |
@@ -179,7 +185,7 @@ Mit `node qualification/staged-audit.mjs` im vorbereiteten Quellverzeichnis kann
 | 2        | 2     | 2     | 0       | 1        |
 
 - `teams` zählt aktive Teams, `pairs` vollständige Paare aus Ticket und Nachricht. `waiting` und `rejected` zählen einzelne Aufträge. Die Zahlen umfassen auch die erste Stufe. Zulässig sind unberührte wartende Aufträge und Ablehnungen vor Freigabe und Versand. Prüfe ungeklärte, fehlgeschlagene, laufende sowie freigegebene, noch nicht zugestellte Aufträge gesondert. Wiederhole keine Zustellung allein für ein positives Prüfergebnis.
-- Bei jedem abgeschlossenen Ticket prüft das Werkzeug Repository und Ticket in Gitea, auch bei wartender oder abgelehnter Nachricht. Es ruft nur abgeschlossene Nachrichten in Matrix ab. Ein wartender oder abgelehnter Ticketauftrag erzeugt keine Anfrage. Ohne abgeschlossene Tickets gibt es keine Netzwerkanfragen. Die Angaben für alle Lesekonten müssen trotzdem gültig sein.
+- Bei jedem abgeschlossenen Ticket prüft das Werkzeug Repository und Ticket in Gitea, auch bei wartender oder abgelehnter Nachricht. Es ruft nur abgeschlossene Nachrichten in Matrix ab. Ein wartender oder abgelehnter Ticketauftrag erzeugt keine Anfrage. Ohne abgeschlossene Tickets gibt es keine Netzwerkanfragen. Die Angaben für alle Lesekonten müssen trotzdem gültig sein. `verify-stage-as` ergänzt unter `readers` die Anzahl der geprüften Gitea- und Matrix-Konten. Für die obigen Entscheidungen erwarte in Revision 1 ein Gitea-Konto und kein Matrix-Konto, in Revision 2 je zwei Konten.
 - Die Grenzen gelten über alle Teams hinweg. Zulässig sind 1.000 Datensätze einschließlich wartender und abgelehnter Ticketaufträge, 2.000 Aufträge, 20.000 Ereignisse, 100.000 Prüfprotokolleinträge und 1 MiB je JSON-Datei. SQLite benötigt den ursprünglichen Journalmodus `delete`. Für GET-Anfragen gelten fünf Sekunden Zeitlimit und 1 MiB Antwortgröße. Weiterleitungen, fehlende Einträge, Schwärzungen oder erkennbare Matrix-Ersetzungen verhindern die Bestätigung.
 - Die Erfassung erfordert einen lückenlosen Verlauf ohne fehlgeschlagene Bereitstellung, pausierte Wiederherstellung, Abbau oder dritte Revision. Die zweite Erfassung kontrolliert den ersten Teil der Protokollkette und die ursprünglichen Routen, Ressourcen, Aufträge und Belege erneut. Nur wartende Aufträge dürfen ihren Status ändern.
 - Die Signatur bindet die vorliegenden Bytes an einen vertrauenswürdigen Schlüssel. Sie belegt weder die Identität der Person am Schlüssel noch die Richtigkeit der Daten vor der Signatur, durchgängigen Betrieb, unabhängige CI-Ergebnisse, die Abwesenheit doppelter Zustellungen oder das Lesen der Nachricht. Sichere Abweichungen und kläre sie mit dem Betrieb.

@@ -6,6 +6,7 @@ import { check, encode, fields, fileBytes, hex, load, pinned, save, sha } from '
 import { checkStageReview, prepareStage } from './stage-review.mjs'
 import { captureStage } from './stage-capture.mjs'
 import { checkStagedRemote, stagedRecords, stagedRequests } from './readback.mjs'
+import { verifyReaders } from './readers.mjs'
 import { checkWitnessPolicy, policyStep } from './witness-policy.mjs'
 
 // A decommissioned installation can no longer be inspected. Compare the
@@ -112,10 +113,11 @@ export async function witness(proof, prior) {
 }
 
 export async function stageCommand(command, args, stage) {
-  const count = { 'plan-stage': 3, 'capture-stage': 4, 'verify-stage': 7 }[command]
+  const strong = command === 'verify-stage-as'
+  const count = { 'plan-stage': 3, 'capture-stage': 4, 'verify-stage': 7, 'verify-stage-as': 8 }[command]
   check(args.length === count || args.length === count + 5)
   const previous = args.slice(count)
-  const current = command === 'verify-stage' ? args.slice(0, 5) : undefined
+  const current = strong || command === 'verify-stage' ? args.slice(0, 5) : undefined
   stage(policyStep)
   const signers = previous.length ? [previous[3]] : []
   if (current) signers.push(current[3])
@@ -140,7 +142,26 @@ export async function stageCommand(command, args, stage) {
   }
   stage('check the checkpoint, signature, witness fingerprint and original review digest')
   const { checkpoint, counts } = await verifyWitness(current, prior)
-  check(hex(args[6]) && checkpoint.reviewSha256 === args[6])
+  const expected = args[count - 1]
+  check(hex(expected) && checkpoint.reviewSha256 === expected)
+  if (strong) {
+    const teams = checkpoint.review.targets.teams
+    const records = stagedRecords(teams, checkpoint.deliveries)
+    const recheck = async () => {
+      stage(policyStep)
+      await checkWitnessPolicy(signers)
+    }
+    const readers = await verifyReaders({
+      teams,
+      records,
+      access: args[5],
+      digest: args[6],
+      staged: true,
+      stage,
+      recheck,
+    })
+    return { ...counts, readers }
+  }
   stage('check the approved local accounts and service destinations')
   const requests = await stagedRequests(
     checkpoint.review.targets.teams,

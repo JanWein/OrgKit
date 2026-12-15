@@ -75,10 +75,14 @@ The recipient verifies both transfers, signatures, shared packages and expected 
 
 ## 4. Operator · Review the existing installation before either approval
 
-Continue in [Portfolio Audit 1.2.0, step 1](../examples/portfolio-audit/STAGES.md#1-prepare-the-installation-and-independent-expectations) **at the comparison with `live/staged-targets.json`**. Skip the generator command in that guide. The installation already exists.
+Continue in [Portfolio Audit 1.3.0, step 1](../examples/portfolio-audit/STAGES.md#1-prepare-the-installation-and-independent-expectations) **at the comparison with `live/staged-targets.json`**. Skip the generator command in that guide. The installation already exists.
 
 1. Compare `publisher`, `initial` and both `versions` with the independent record. Add the independently approved full `teams` array to create `approved-targets.json`. Keep its order and all destinations fixed.
 2. Review `live/company.json` for the initial proposal. Run `plan-stage` before approving. Capture the stopped first revision and have the witness sign it offline before requesting the expansion.
 3. Propose `live/next-company.json` for the full team list. Retain the first signed checkpoint for every second-stage audit command. Review the second proposal before approval. After a successful second deployment, follow the guide to update `company.json` for stopped capture and verify both checkpoints. Keep ticket and room-message approvals separate.
 
 For a local rehearsal, run `node qualification/staged-audit.mjs --adopt` from the matching source checkout with dependencies installed. It exercises adoption and the two-stage audit against simulated HTTP endpoints. Confirm production access, service behavior and independent custody of keys separately.
+
+## Reader identities
+
+[Pin each service account](../examples/portfolio-audit/READERS.md) in a private file before accepting evidence. Use `verify-stage-as` for both stages. A reader token can change between checks while the approved account stays the same. Keep the approved reader list and witness policy separate.

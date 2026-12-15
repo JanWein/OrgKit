@@ -75,16 +75,18 @@ def gitea_account(git, user):
     return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
 
 
-def matrix_account(matrix, port, user):
+def matrix_sessions(matrix, port, user, count):
     password = secrets.token_hex(32)
     docker("exec", matrix, "register_new_matrix_user", "http://localhost:8008", "-c",
            "/data/homeserver.yaml", "-u", user, "-p", password, "--no-admin")
-    return request(port, "/_matrix/client/v3/login", {"type": "m.login.password",
-        "identifier": {"type": "m.id.user", "user": user}, "password": password})["access_token"]
+    # Each login creates a separate session for the same disposable user.
+    body = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": user},
+            "password": password}
+    return [request(port, "/_matrix/client/v3/login", body)["access_token"] for _ in range(count)]
 
 
 def matrix_room(matrix, port, user, name):
-    token = matrix_account(matrix, port, user)
+    [token] = matrix_sessions(matrix, port, user, 1)
     room_id = request(port, "/_matrix/client/v3/createRoom", {
         "name": name, "preset": "private_chat", "creation_content": {"m.federate": False}},
         "Bearer " + token)["room_id"]
@@ -139,11 +141,11 @@ def delayed_check(root, port, basic):
                       "reviewedIssues": len(created), "readbackAfterTeardown": True}))
 
 
-def portfolio_fixture(root, git, gp, matrix, mp, prefix):
+def portfolio_fixture(root, git, gp, matrix, mp, prefix, *, check_readers=False):
     """Create isolated repositories, rooms and observer accounts on the loopback servers."""
     context = "orgkit/verify"
     teams, commits, services, observers = {}, {}, {}, {}
-    targets, access = [], []
+    targets, access, readers = [], [], []
     tokens = set()
 
     def credential(name, token):
@@ -183,12 +185,14 @@ def portfolio_fixture(root, git, gp, matrix, mp, prefix):
         observer = user + "observer"
         account = gitea_account(git, observer)
         request(gp, repo + "collaborators/" + observer, {"permission": "read"}, basic, method="PUT")
-        auditor = request(gp, f"/api/v1/users/{observer}/tokens", {
-            "name": "audit", "scopes": ["read:user", "read:repository", "read:issue"]}, account)["sha1"]
+        endpoint = f"/api/v1/users/{observer}/tokens"
+        scopes = ["read:user", "read:repository", "read:issue"]
+        auditor = request(gp, endpoint, {"name": "audit", "scopes": scopes}, account)["sha1"]
         permissions = request(gp, repo.rstrip("/"), auth=account)["permissions"]
         assert permissions["pull"] and not permissions["push"] and not permissions["admin"]
         room, token = matrix_room(matrix, mp, user, "OrgKit " + project)
-        witness = matrix_account(matrix, mp, observer)
+        rotate = check_readers and key == "billing"
+        witness, *renewed = matrix_sessions(matrix, mp, observer, 2 if rotate else 1)
         request(mp, room + "invite", {"user_id": f"@{observer}:localhost"}, "Bearer " + token)
         request(mp, room + "join", {}, "Bearer " + witness)
         services[key] = (repo, basic, room, "Bearer " + token)
@@ -217,12 +221,38 @@ def portfolio_fixture(root, git, gp, matrix, mp, prefix):
             "matrix": {"url": teams[key]["matrix"]["url"],
                        "credentialFile": credential(key + "-observer", witness)},
         })
+        if check_readers:
+            # Bind the provisioned account using its original login, independently
+            # of either audit token and before any delivery or receipt exists.
+            identity = request(gp, "/api/v1/user", auth=account)
+            assert identity["login"] == observer and type(identity["id"]) is int and identity["id"] > 0
+            readers.append({
+                "id": key,
+                "gitea": {**access[-1]["gitea"], "login": observer, "userId": identity["id"]},
+                "matrix": {**access[-1]["matrix"], "userId": f"@{observer}:localhost"},
+            })
+            if rotate:
+                replacement = request(gp, endpoint, {"name": "renewed", "scopes": scopes}, account)
+                credential(key + "-renewed-gitea", replacement["sha1"])
+                credential(key + "-renewed-matrix", renewed[0])
         publish(key, "success" if key == "billing" else "pending")
     assert commits["billing"] != commits["stock"]
     assert teams["billing"]["matrix"]["url"] != teams["stock"]["matrix"]["url"]
     (root / "portfolio.json").write_text(json.dumps({"teams": list(teams.values())}), encoding="utf-8")
     (root / "targets.json").write_text(json.dumps({"teams": targets}), encoding="utf-8")
     (root / "access.json").write_text(json.dumps({"teams": access}), encoding="utf-8")
+    if check_readers:
+        # A separate directory lets the trial replace credentials in place
+        # without touching the service, legacy reader or controller files.
+        private = root / "readers"
+        private.mkdir(mode=0o700)
+        for team in readers:
+            for service in ("gitea", "matrix"):
+                name = team[service]["credentialFile"]
+                (private / name).write_bytes((root / name).read_bytes())
+        (private / "access.json").write_bytes((root / "access.json").read_bytes())
+        document = {"apiVersion": "orgkit/portfolio-readers-v1", "teams": readers}
+        (private / "readers.json").write_bytes((json.dumps(document, indent=2) + "\n").encode("utf-8"))
 
     def readback(key, ready, *, waiting=False, observer=False):
         repo, basic, room, bearer = services[key]
@@ -346,10 +376,13 @@ def single_project_dispatch(root, gp, basic, mp, bearer):
 def project_destinations(root, git, gp, matrix, mp, *, nested=False, layers=None):
     """Regress and restore an approved check, then verify both projects after teardown."""
     prefix = "orgkitlayers" if layers else "orgkitdept" if nested else "orgkit"
-    commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, prefix)
+    commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, prefix,
+                                                      check_readers=not nested)
     command = ["node", "qualification/project-destinations.mjs", str(root)]
     if nested:
         command.append("--organisation")
+    else:
+        command.append("--check-readers")
     if layers:
         assert nested
         command.append("--published-layers")
@@ -423,7 +456,8 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False, layers=None
 def project_stages(root, git, gp, matrix, mp):
     """Extend a running portfolio with a second team, retaining the first team's decisions."""
     root.mkdir(mode=0o700)
-    commits, services, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkitstage")
+    commits, services, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, "orgkitstage",
+                                                            check_readers=True)
     with subprocess.Popen(["node", "qualification/project-stages.mjs", str(root)],
                           stdin=subprocess.PIPE) as trial:
         def resume(signal):
@@ -539,9 +573,10 @@ def run():
                           "nestedDesk": True, "commitVerified": True, "readbackAfterTeardown": True}))
         delayed_check(root, gp, basic)
         single_project_dispatch(root, gp, basic, mp, bearer)
-        project_destinations(root, git, gp, matrix, mp)
-    # Do not share earlier messages or exhaust the first Synapse login budget
-    # when setting up a second group of service and observer accounts.
+    # The observer renewal adds a fifth login to each of the next two
+    # portfolios. Use isolated servers with their normal Synapse limits.
+    with tempfile.TemporaryDirectory(prefix="orgkit-portfolio-") as directory, project_servers() as services:
+        project_destinations(Path(directory), *services)
     with tempfile.TemporaryDirectory(prefix="orgkit-stages-") as directory, project_servers() as services:
         project_stages(Path(directory) / "stages", *services)
     with tempfile.TemporaryDirectory(prefix="orgkit-nested-") as directory, project_servers() as services:

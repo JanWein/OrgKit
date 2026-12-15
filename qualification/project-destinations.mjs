@@ -2,9 +2,10 @@
 // or tests/project-destinations.test.js. Never approve deliveries to external hosts.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFile, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { pathToFileURL } from 'node:url'
 import { read, sha, write } from '../core/io.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
@@ -29,21 +30,84 @@ function audit(command, args, refuse = false) {
   if (refuse) {
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Portfolio audit failed\./)
+    if (typeof refuse === 'string') assert.equal(result.stderr.trim(), refuse)
     assert.equal(result.stdout, '')
     return
   }
   assert.equal(result.status, 0)
   const report = JSON.parse(result.stdout)
+  if (command === 'check-readers') return report
   assert.equal(report.teams, 2)
   if (command !== 'prepare') assert.equal(report.pairs, 2)
-  if (command !== 'verify') assert.match(report.sha256, /^[a-f0-9]{64}$/)
+  if (command !== 'verify' && command !== 'verify-as') assert.match(report.sha256, /^[a-f0-9]{64}$/)
   return report
+}
+
+// Shared by the two real-service trials. Only the disposable reader copies
+// change. The original controller, worker and legacy credentials stay intact.
+export async function preflightReaders(dir, teams, run) {
+  const file = (name) => resolve(dir, 'readers', name)
+  const config = file('readers.json')
+  const bytes = await readFile(config)
+  const document = JSON.parse(bytes)
+  const expected = teams.map(({ id, gitea, matrix, commitStatus }, index) => {
+    const login = commitStatus.creator + 'observer'
+    const { userId } = document.teams[index].gitea
+    assert(Number.isSafeInteger(userId) && userId > 0)
+    return {
+      id,
+      gitea: { url: gitea.url, credentialFile: id + '-audit.secret', login, userId },
+      matrix: {
+        url: matrix.url,
+        credentialFile: id + '-observer.secret',
+        userId: '@' + login + ':localhost',
+      },
+    }
+  })
+  assert.deepEqual(document, { apiVersion: 'orgkit/portfolio-readers-v1', teams: expected })
+  const pinned = [config, sha(bytes)]
+  const readers = { gitea: 2, matrix: 2 }
+  const targets = resolve(dir, 'targets.json')
+  assert.deepEqual(run('check-readers', [targets, ...pinned]), { readers })
+
+  async function rotate(readerTrial, verify, partial) {
+    const initial = verify(pinned)
+    assert.deepEqual(initial.readers, readers)
+    const billing = expected[0]
+    assert.equal(billing.id, 'billing')
+    const renewed = {}
+    const writerRejected = {}
+    for (const service of ['gitea', 'matrix']) {
+      const current = file(billing[service].credentialFile)
+      const next = resolve(dir, 'billing-renewed-' + service + '.secret')
+      assert(!(await readFile(current)).equals(await readFile(next)))
+      try {
+        await copyFile(resolve(dir, 'billing-' + service + '.secret'), current)
+        // The working writer can actually read the approved evidence. Only
+        // the additional identity requirement should refuse the same files.
+        const { readers: _, ...legacy } = initial
+        assert.deepEqual(verify([file('access.json')]), legacy)
+        const label = service === 'gitea' ? 'Gitea' : 'Matrix'
+        verify(pinned, 'Portfolio audit failed. Please confirm the ' + label + ' reader account.')
+        writerRejected[service] = true
+      } finally {
+        await copyFile(next, current)
+      }
+      assert.deepEqual(verify(pinned), initial)
+      renewed[service] = 1
+    }
+    console.log(
+      JSON.stringify({ readerTrial, readers, renewed, writerRejected, afterTeardown: true, partial }),
+    )
+  }
+  return { pinned, rotate }
 }
 
 async function trial() {
   const nested = process.argv[3] === '--organisation'
+  const checkReaders = process.argv[3] === '--check-readers'
   const published = nested && process.argv[4] === '--published-layers'
-  assert.equal(process.argv.length, published ? 5 : nested ? 4 : 3)
+  assert.equal(process.argv.length, published ? 5 : nested || checkReaders ? 4 : 3)
   const account = published ? 'orgkitlayers' : nested ? 'orgkitdept' : 'orgkit'
   const path = ({ id }) => 'projects/' + id + (nested ? '/imported/imported' : '')
   const dir = resolve(process.argv[2])
@@ -71,6 +135,8 @@ async function trial() {
       credentialFile: id + '-ci.secret',
     })
   }
+  phase = 'check observer identities before deployment'
+  const observers = checkReaders && (await preflightReaders(dir, teams, audit))
   const installation = resolve(dir, 'recipient')
   if (published) phase = 'verify public publisher artifacts'
   const series = nested && (await beginEditions(dir, published))
@@ -128,7 +194,7 @@ async function trial() {
     const review = resolve(dir, 'review.json')
     const receipt = resolve(dir, 'receipt.json')
     const access = resolve(dir, 'access.json')
-    // Portfolio Audit 1.2 binds the original resource paths and worker programs.
+    // Portfolio Audit binds the original resource paths and worker programs.
     // The nested exercise checks actual issue and event IDs with service observers.
     let prepared
     if (!nested) {
@@ -356,6 +422,16 @@ async function trial() {
     audit('verify', [receipt, captured.sha256, access, captured.sha256], true)
     phase = 'check retained remote records after teardown'
     const verified = audit('verify', [receipt, captured.sha256, access, prepared.sha256])
+    if (observers) {
+      phase = 'recheck retained records across reader token renewal'
+      await observers.rotate('verify-as', (reader, refuse) =>
+        audit(
+          reader.length === 2 ? 'verify-as' : 'verify',
+          [receipt, captured.sha256, ...reader, prepared.sha256],
+          refuse,
+        ),
+      )
+    }
     console.log(
       JSON.stringify({
         projects: 2,
@@ -379,15 +455,17 @@ async function trial() {
   }
 }
 
-try {
-  await trial()
-} catch (error) {
-  // Avoid logging service responses, tokens, private paths or commit IDs.
-  const line = error.stack?.match(
-    /(?:project-destinations|edition-review|edition-failure|layer-inbox)\.mjs:\d+:/,
-  )?.[0]
-  console.error(
-    'Project destination trial failed at ' + phase + (line ? ' (' + line.slice(0, -1) + ')' : ''),
-  )
-  process.exitCode = 1
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    await trial()
+  } catch (error) {
+    // Avoid logging service responses, tokens, private paths or commit IDs.
+    const line = error.stack?.match(
+      /(?:project-destinations|edition-review|edition-failure|layer-inbox)\.mjs:\d+:/,
+    )?.[0]
+    console.error(
+      'Project destination trial failed at ' + phase + (line ? ' (' + line.slice(0, -1) + ')' : ''),
+    )
+    process.exitCode = 1
+  }
 }

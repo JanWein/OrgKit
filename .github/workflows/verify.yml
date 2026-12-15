@@ -26,6 +26,7 @@ jobs:
       - run: npm test
       - run: python -B -m unittest discover -s examples/adapter-author
       - run: npm run test:ui
+      - run: node qualification/reader-accounts.mjs
       - name: Fetch the published 0.3.0 tree for the compatibility check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,6 +117,9 @@ jobs:
     needs: [producer, forge, departments, organisations]
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    outputs:
+      auditor: ${{ steps.auditor.outputs.name }}
+      auditor_sha256: ${{ steps.auditor.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,12 +135,19 @@ jobs:
       - run: node --test examples/project-lab/adapter.test.mjs
       - run: node examples/project-lab/start.mjs . --check
       - run: node qualification/withdrawal.mjs
-      - name: Package the standalone portfolio auditor
+      - id: auditor
+        name: Package the standalone portfolio auditor from the checked commit
         run: |
-          python3 scripts/portfolio-audit.py "$RUNNER_TEMP/kit"
-          python3 scripts/portfolio-audit.py "$RUNNER_TEMP/rebuild"
-          cmp "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/rebuild/"*.zip
-          python3 -m zipfile -e "$RUNNER_TEMP/kit/"*.zip "$RUNNER_TEMP/unpacked"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          python3 -B scripts/test_portfolio_audit.py
+          python3 -B scripts/portfolio-audit.py "$RUNNER_TEMP/kit"
+          python3 -B scripts/portfolio-audit.py "$RUNNER_TEMP/rebuild"
+          zip=orgkit-portfolio-audit-1.3.0.zip
+          cmp "$RUNNER_TEMP/kit/$zip" "$RUNNER_TEMP/rebuild/$zip"
+          echo "name=portfolio-audit-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/kit/$zip" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          python3 -m zipfile -e "$RUNNER_TEMP/kit/$zip" "$RUNNER_TEMP/unpacked"
+          node qualification/reader-accounts.mjs "$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.3.0/accounts.html"
       - name: Receive the two public transfers and key from the publisher runner
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -159,14 +170,19 @@ jobs:
           ORGKIT_STAGE_INITIAL_SHA256: ${{ needs.producer.outputs.initial }}
           ORGKIT_STAGE_SHA256: ${{ needs.producer.outputs.full }}
         run: |
-          export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.2.0/audit.mjs"
+          export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.3.0/audit.mjs"
+          usage=$(node "$ORGKIT_AUDIT_ENTRY" --help)
+          for command in check-readers verify-as verify-stage-as; do
+            grep -Fq "node audit.mjs $command " <<< "$usage"
+          done
           node qualification/staged-audit.mjs --policy
           : "${ORGKIT_EDITION_ANCHOR:?}" "${ORGKIT_FORGE_SIGNER:?}" "${ORGKIT_DEPARTMENTS_SIGNER:?}" "${ORGKIT_ORGANISATIONS_SIGNER:?}"
           python3 qualification/projects.py
+          cmp "$RUNNER_TEMP/kit/orgkit-portfolio-audit-1.3.0.zip" "$RUNNER_TEMP/rebuild/orgkit-portfolio-audit-1.3.0.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: portfolio-audit-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/kit/orgkit-portfolio-audit-1.2.0.zip
+          name: ${{ steps.auditor.outputs.name }}
+          path: ${{ runner.temp }}/kit/orgkit-portfolio-audit-1.3.0.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -541,7 +557,7 @@ jobs:
 
   portfolio-audit:
     name: Attest the verified standalone portfolio auditor
-    if: github.ref == 'refs/tags/portfolio-audit-v1.2.0' && github.event_name == 'push'
+    if: github.ref == 'refs/tags/portfolio-audit-v1.3.0' && github.event_name == 'push'
     needs: [conformance, calendars, projects, restore, supply-chain, workload, exchange, consumer, portable, portable-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -549,12 +565,23 @@ jobs:
       id-token: write # Obtain a short-lived signing identity for this tag.
       attestations: write # Record the checked Portfolio Audit ZIP digest.
     steps:
+      - name: Require the producing attempt's exact artifact name before download
+        env:
+          AUDITOR: ${{ needs.projects.outputs.auditor }}
+        run: |
+          [[ "$AUDITOR" =~ ^portfolio-audit-$GITHUB_RUN_ID-[1-9][0-9]*$ ]]
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: portfolio-audit-${{ github.run_attempt }}
+          name: ${{ needs.projects.outputs.auditor }}
+      - name: Match the archive tested by the producing job, including on partial retries
+        env:
+          EXPECTED: ${{ needs.projects.outputs.auditor_sha256 }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED  orgkit-portfolio-audit-1.3.0.zip" | sha256sum --check
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: orgkit-portfolio-audit-1.2.0.zip
+          subject-path: orgkit-portfolio-audit-1.3.0.zip
           create-storage-record: false
 
   provenance:
