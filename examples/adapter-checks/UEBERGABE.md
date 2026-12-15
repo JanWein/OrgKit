@@ -1,6 +1,6 @@
 # Einen mit Git geprüften Teamkanal übergeben
 
-[English](HANDOFF.md) · [Adapter Checks 1.2.0 vorbereiten](ANLEITUNG.md#paket-vorbereiten) · [Integrationstest](handoff.test.mjs)
+[English](HANDOFF.md) · [Adapter Checks 1.3.0 vorbereiten](ANLEITUNG.md#paket-vorbereiten) · [Integrationstest](handoff.test.mjs)
 
 Ein Anbieter veröffentlicht einen Teamkanal als Komponente und Adapter. Ein zweiter Herausgeber verbindet die Komponente mit der Ticketverwaltung. Der Empfänger prüft das signierte Team und den unabhängigen Prüfbericht. Anschließend kann er den geprüften Code zur Installation bereitstellen. Dafür sind keine Änderungen am OrgKit-Kern nötig.
 
@@ -123,3 +123,36 @@ node orgkit-runtime-1.36.0/bin/orgkit.js install acme/channel@1.0.0 acme/driver@
 Für ein vollständiges signiertes Projekt, eine Abteilung oder eine Organisation mit genau diesem Team lässt du `--part` bei `receive` und `audit` weg. Bestätige die Prüfsumme der gesamten Übergabe und ergänze die Übergaberichtlinie um die Unterzeichner und Prüfsummen der übergeordneten Ebenen. Ausführbare Adapter bleiben außerhalb der Übergabe. Der Kanalnachweis betrifft eine Implementierung. Prüfe alle weiteren Komponenten, Verbindungen und Abläufe separat.
 
 Für einen Vergleich der vorhandenen Dateien mit einer späteren übergeordneten Übergabe lasse `--received RECEIVE_APPROVAL` bewusst weg. Dann gelten die angegebene Übergabe und die aktuellen Betreiberentscheidungen. Auch bei übereinstimmenden Dateien erscheint `receivedMatched: false`. Beide Varianten melden unter `receiveApproval` den rekonstruierten Freigabewert für die aktuellen Eingaben. Dieser Wert allein belegt keine frühere Freigabe.
+
+## Aktuelle Berechtigung eines Prüfers
+
+Eine Signatur kann weiterhin gültig sein, nachdem ein Prüfer ausgeschieden ist. Für eine Prüfung bei jeder Übergabe setzt der Betreiber zwei Werte in einer geschützten Startumgebung. `ORGKIT_REVIEWER_POLICY` enthält den absoluten lokalen Pfad und `ORGKIT_REVIEWER_POLICY_SHA256` die getrennt bestätigte SHA-256-Prüfsumme der exakten Datei. Übernimm die Werte niemals vom Absender, aus dem Bericht oder aus dem Adapter. Ohne beide Einstellungen bleibt die bisherige Prüfung über den Fingerabdruck erhalten.
+
+Lege die folgende Vorlage als eigene UTF-8-Datei in einem privaten Betreiberverzeichnis ab. Ersetze beide Platzhalter vor der Freigabe.
+
+```json
+{
+  "version": 1,
+  "allowed": ["REVIEWER"],
+  "revoked": [],
+  "expires": "YYYY-MM-DDTHH:mm:ss.sssZ"
+}
+```
+
+Jede Liste darf bis zu 256 verschiedene SHA-256-Fingerabdrücke öffentlicher Ed25519-Schlüssel in kleinen Hexadezimalzeichen enthalten. Kein Eintrag darf in beiden Listen vorkommen. Zusätzliche Felder sind unzulässig. Verwende UTC mit Millisekunden und vierstelliger Jahreszahl. Die normale Datei darf höchstens 64 KiB groß sein. Symbolische Links und Dateien mit mehreren harten Verknüpfungen werden abgelehnt. Eine leere `allowed`-Liste sperrt alle Übergaben. Kontrolliere die Systemuhr und prüfe Einträge, Gültigkeitsende und Dateisumme getrennt, bevor du die Startumgebung änderst.
+
+```sh
+export ORGKIT_REVIEWER_POLICY=/private/approved/reviewers.json
+export ORGKIT_REVIEWER_POLICY_SHA256=APPROVED_FILE_DIGEST
+```
+
+```powershell
+$env:ORGKIT_REVIEWER_POLICY = 'C:\OrgKit\approved\reviewers.json'
+$env:ORGKIT_REVIEWER_POLICY_SHA256 = 'APPROVED_FILE_DIGEST'
+```
+
+1. Verwende `source`, `team`, `receive` oder `audit` wie bisher. Kontrolliere in der Ausgabe `reviewerPolicy.sha256` und `reviewerPolicy.expires`. Bestätige den erwarteten `--fingerprint` weiterhin unabhängig. Bei einer fehlenden Datei, einer einzelnen Einstellung, einer abweichenden Prüfsumme, einer abgelaufenen Liste oder einem nicht zugelassenen Schlüssel bricht die Prüfung ab. Verwirf unvollständige Ausgaben.
+2. Verschiebe beim Widerruf den Fingerabdruck aus `allowed` nach `revoked` und bestätige die neue Dateisumme unabhängig. Prüfe den aufbewahrten Empfangsbeleg erneut mit `audit --received`. Auch ältere Nachweise mit diesem Schlüssel müssen nun scheitern. Bleibt ein Prüfer bei einer Aktualisierung zugelassen, kann sein ursprünglicher Beleg weiterhin bestätigt werden. Die Ausgabe trennt den aktuellen Vertrauensstand von der damaligen Entscheidung.
+3. Bei einem neuen Prüfer brauchst du einen neuen Nachweis und eine eigene Prüfung. Mit `audit` ohne `--received` kannst du dieselben Dateien mit dem neuen Bericht abgleichen. Daraus entsteht keine Bestätigung der alten Freigabe. Für einen neuen freigegebenen Empfang wiederholst du die Übergabe in ein neues Ziel.
+
+Die Regel gilt für `handoff.mjs`. Sie verändert weder die mathematische Signaturprüfung noch die Herausgebersperren der Laufzeit, Installationen oder laufende Dienste. Wer die Startumgebung beherrscht, kann beide Werte weglassen. Wer eine alte Datei zusammen mit ihrer Prüfsumme wiederherstellt, kann den Zugriff bis zum Ablauf erneut ermöglichen. Schütze beide Werte gegen das Zurücksetzen und sichere private Schlüssel getrennt. Prüfe nach einem Widerruf auch die laufenden Dienste. Die [Wechselprobe](VERLAUF.md) demonstriert das mit temporären Schlüsseln.

@@ -49,6 +49,17 @@ class AdapterChecks(unittest.TestCase):
             self.assertEqual(kit.ADDON["examples/adapter-checks/" + name], name)
         self.assertEqual(len(set(kit.ADDON.values())), len(kit.ADDON))
 
+    def test_channel_history_and_reviewer_policy_bundled(self):
+        for name in (
+            "history.json", "history-reference.json", "history-suite.mjs", "history-suite.test.mjs",
+            "history-channel.py", "history-channel.mjs", "history-channel.test.mjs",
+            "history-demo.mjs", "history-publish.mjs", "history-layers.mjs", "history-hub.mjs",
+            "history-cutover.mjs", "history-export.mjs", "compare.mjs",
+            "reviewer-policy.mjs", "reviewer-policy.test.mjs",
+            "HISTORY.md", "VERLAUF.md",
+        ):
+            self.assertEqual(kit.ADDON["examples/adapter-checks/" + name], name)
+
     def test_pinned_input_required_before_git_access(self):
         with patch.object(kit.subprocess, "check_output") as git:
             with self.assertRaisesRegex(ValueError, "SHA-256"):
@@ -57,7 +68,7 @@ class AdapterChecks(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     def test_exact_inventory_checksums_and_repeatability(self):
-        self.assertEqual(len(kit.ADDON), 44)
+        self.assertEqual(len(kit.ADDON), 62)
         self.assertTrue({"channel.py", "channel.mjs", "channel.json", "git.mjs", "channel-demo.mjs",
                          "channel-hub.mjs", "channel-layers.mjs"} <= set(kit.ADDON.values()))
         self.assertTrue({"project.json", "desk.json", "workflow.mjs"} <= set(kit.ADDON.values()))
@@ -74,7 +85,7 @@ class AdapterChecks(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 kit.build(self.runtime, self.destination)
             self.assertEqual(first.read_bytes(), second.read_bytes())
-        root = "orgkit-adapter-checks-1.2.0"
+        root = "orgkit-adapter-checks-1.3.0"
         self.assertEqual(first.name, root + ".zip")
         expected = {**self.entries, **{kit.ADDON[p]: entry for p, entry in self.source.items()}}
         checksums = "".join(hashlib.sha256(data).hexdigest() + "  " + name + "\n"

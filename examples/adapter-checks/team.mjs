@@ -14,6 +14,14 @@ const tracker = 'forge/tickets@1.0.0'
 const head = 'forge/revision@1.0.0'
 const queue = 'forge/queue@1.0.0'
 const channel = 'forge/channel@1.0.0'
+const history = 'records/channel-history@1.0.0'
+const projectInputs = {
+  type: 'object',
+  properties: { project: { type: 'string', minLength: 1, maxLength: 48 } },
+  required: ['project'],
+  additionalProperties: false,
+}
+const forwarded = { project: { $input: 'project' } }
 
 // The public CLI signs the indented manifest including its final newline.
 export const teamBytes = (manifest) => Buffer.from(JSON.stringify(manifest, null, 2) + '\n')
@@ -21,6 +29,7 @@ export const teamBytes = (manifest) => Buffer.from(JSON.stringify(manifest, null
 export async function designTeam(prepared, team, policy) {
   const { component, review } = prepared
   ensure(typeof team === 'string' && exact.test(team), 'Expected an exact team release')
+  const portable = Object.hasOwn(review.provides, 'history')
   ensure(
     component.kind === 'Component' &&
       component.provider === component.name &&
@@ -29,7 +38,7 @@ export async function designTeam(prepared, team, policy) {
       review.requires.queue?.ref === queue &&
       review.provides.channel?.ref === channel &&
       Object.keys(review.requires).length === 1 &&
-      Object.keys(review.provides).length === 1,
+      Object.keys(review.provides).length === (portable ? 2 : 1),
     'Expected a channel component with its own provider and the reviewed queue and channel ports',
   )
   const draft = await read(new URL('./desk.json', import.meta.url))
@@ -38,6 +47,16 @@ export async function designTeam(prepared, team, policy) {
   draft.version = number
   draft.nodes.tracker.use = tracker
   draft.nodes.team.use = review.component
+  if (portable) {
+    ensure(
+      review.provides.history?.ref === history && isDeepStrictEqual(component.inputs, projectInputs),
+      'Expected the reviewed channel history contract and a required project input',
+    )
+    // The operator chooses a one-time transfer at deployment. A shared
+    // blueprint only names the interface and forwards its project boundary.
+    draft.inputs = component.inputs
+    draft.nodes.team.inputs = forwarded
+  }
   const dir = await mkdtemp(join(tmpdir(), 'orgkit-team-'))
   const input = join(dir, 'draft.json')
   const output = join(dir, 'team.json')
@@ -50,6 +69,7 @@ export async function designTeam(prepared, team, policy) {
       plan.scope === 'design' &&
         plan.published === false &&
         plan.workflows.length === 0 &&
+        (!portable || isDeepStrictEqual(plan.parameters, ['project'])) &&
         plan.parentPorts.head.ref === head &&
         resources.length === 2 &&
         resources.some((r) => r.id === 'team' && r.provider === component.provider) &&
@@ -61,7 +81,7 @@ export async function designTeam(prepared, team, policy) {
     const pins = manifest.metadata['orgkit.dependencies'].selections
     ensure(
       pins[review.component]?.sha256 === review.componentDigest &&
-        [review.requires.queue, review.provides.channel].every(
+        [review.requires.queue, ...Object.values(review.provides)].every(
           (p) => pins[p.ref]?.signer === p.signer && pins[p.ref]?.sha256 === p.sha256,
         ),
       'Team design differs from the reviewed channel or contracts',
@@ -102,6 +122,16 @@ export function checkTeamTransfer(design, publication, transfer, catalog) {
     'Transfer does not contain the exact reviewed team',
   )
   const pins = manifest.metadata['orgkit.dependencies'].selections
+  const portable = Object.hasOwn(pins, history)
+  if (portable) {
+    ensure(
+      isDeepStrictEqual(manifest.inputs, projectInputs) &&
+        isDeepStrictEqual(manifest.nodes.team.inputs, forwarded) &&
+        !Object.hasOwn(manifest.nodes.team, 'transfer') &&
+        !Object.hasOwn(manifest.provides, 'history'),
+      'Expected the reviewed team to forward its project to the channel',
+    )
+  }
   const expected = new Map([
     [head, 'Capability'],
     [queue, 'Capability'],
@@ -109,9 +139,17 @@ export function checkTeamTransfer(design, publication, transfer, catalog) {
     [tracker, 'Component'],
     [component, 'Component'],
   ])
-  ensure(expected.size === 5 && !expected.has(team), 'Expected distinct team dependencies')
+  if (portable) expected.set(history, 'Capability')
+  ensure(
+    expected.size === (portable ? 6 : 5) && !expected.has(team),
+    'Expected distinct team dependencies',
+  )
   const local = new Map(catalog.map((entry) => [ref(entry.manifest), entry]))
   ensure(local.size === catalog.length, 'Duplicate catalog release')
+  ensure(
+    local.get(component)?.manifest.provides?.history === (portable ? history : undefined),
+    'Team history contract differs from the operator catalog',
+  )
   for (const [id, kind] of expected) {
     const item = releases.get(id)
     const source = local.get(id)
@@ -140,7 +178,7 @@ export function checkTeamTransfer(design, publication, transfer, catalog) {
     const { signer, sha256 } = releases.get(head)
     ensure(
       transfer.root === team &&
-        releases.size === 6 &&
+        releases.size === expected.size + 1 &&
         isDeepStrictEqual(transfer.parentPorts, { head: { request: head, ref: head, signer, sha256 } }),
       'Expected the reviewed team part with its Git revision port',
     )

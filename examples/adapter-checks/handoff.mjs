@@ -8,6 +8,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { cli, prepare, publication, runtime } from './checks.mjs'
 import { digest, ensure, file, parse, read, sha } from './json.mjs'
 import { verify } from './proof.mjs'
+import { reviewerError, reviewerPolicy } from './reviewer-policy.mjs'
 import { saveSource, sourcePlan } from './source.mjs'
 import { checkStage, stageReviewed } from './stage.mjs'
 import { checkTeamTransfer, designTeam, teamBytes } from './team.mjs'
@@ -29,6 +30,7 @@ const usage = [
   '  receive  --team NAME@VERSION --adapter NAME@VERSION --transfer FILE --sha256 DIGEST --trust POLICY [--part] --stage NEW_DIR',
   '  audit    same as receive, with an existing stage [--received ORIGINAL_APPROVAL]',
   'Preview first. To save source, team or staged code repeat with --approve DIGEST.',
+  'Optional operator controls: ORGKIT_REVIEWER_POLICY and ORGKIT_REVIEWER_POLICY_SHA256.',
   'No adapter is run. Read HANDOFF.md before granting rights separately.',
 ].join('\n')
 const hash = /^[a-f0-9]{64}$/
@@ -115,8 +117,9 @@ function separate(reviewer, signers) {
   ensure(!signers.includes(reviewer), 'Choose a reviewer distinct from the participating publishers')
 }
 
-async function handoff(options) {
+export async function handoff(options) {
   const { phase, project, suite, policy, evidence, fingerprint, commit, container, approve } = options
+  const reviewer = await reviewerPolicy(fingerprint)
   const path = await destination(options)
   const pins = await policies(options)
   const prepared = await prepare(project, suite, { policy, commit, container })
@@ -206,6 +209,8 @@ async function handoff(options) {
   }
   const approval = digest(details)
   const result = { ...details, approval, written: false }
+  // Current authorization can change without rewriting a historical receipt.
+  if (reviewer.summary) result.reviewerPolicy = reviewer.summary
   if (phase === 'audit') {
     // Optional continuity with the operator's separately retained approval.
     // A different parent can still be checked in a fresh unpinned audit.
@@ -217,6 +222,7 @@ async function handoff(options) {
     result.stagedVerified = true
   }
   ensure(isDeepStrictEqual(pins, await policies(options)), 'Policy changed during review')
+  await reviewer.recheck()
   if (!approve) return result
   ensure(approve === approval, 'Review the current handoff and supply its exact approval digest')
   if (phase === 'source') {
@@ -229,6 +235,7 @@ async function handoff(options) {
     result.stagedVerified = true
   }
   ensure(isDeepStrictEqual(pins, await policies(options)), 'Policy changed. Discard the pending output')
+  await reviewer.recheck()
   return { ...result, written: true }
 }
 
@@ -243,6 +250,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
         (e) => {
           const safe =
             e.message === usage ||
+            e.message === reviewerError ||
             /^(Expected |Use an operator policy|Unexpected |Choose |OrgKit |Review the current |Team |Transfer |Expired or invalid |Report differs |Keep the destination |Policy changed)/.test(
               e.message,
             )

@@ -1,6 +1,6 @@
 # Hand off a Git-reviewed team channel
 
-[Deutsch](UEBERGABE.md) · [Prepare Adapter Checks 1.2.0](README.md#prepare-the-kit) · [Integration test](handoff.test.mjs)
+[Deutsch](UEBERGABE.md) · [Prepare Adapter Checks 1.3.0](README.md#prepare-the-kit) · [Integration test](handoff.test.mjs)
 
 A channel author publishes a component and its adapter. A team author combines the component with a ticket tracker. The recipient checks the signed team against an independent test report and stages the exact code. No OrgKit core changes are needed.
 
@@ -123,3 +123,36 @@ node orgkit-runtime-1.36.0/bin/orgkit.js install acme/channel@1.0.0 acme/driver@
 For a complete signed project, department or organisation containing this exact team, omit `--part` on `receive` and `audit`. Confirm the complete transfer digest and extend the transfer policy with the parent signers and pins. Keep executable adapters outside the transfer. The channel proof covers one implementation. Review all other components, bindings and workflows independently.
 
 To compare an existing stage with a later parent transfer, omit `--received RECEIVE_APPROVAL` deliberately. This checks against the supplied transfer and current operator choices. Expect `receivedMatched: false` even if the files match. Both audit modes report the reconstructed `receiveApproval` for the current inputs. A reconstruction alone cannot establish what was originally approved.
+
+## Current authority of a reviewer
+
+A signature still verifies when a reviewer leaves. For an operator check at every handoff, set **both** `ORGKIT_REVIEWER_POLICY` (absolute local path) and `ORGKIT_REVIEWER_POLICY_SHA256` (independently approved SHA-256 of those exact file bytes). A protected launcher supplies these settings. Never take them from a sender, a report or the adapter. Both absent preserves the original fingerprint-only procedure.
+
+Create a separate UTF-8 JSON file in a private, operator-managed directory. Replace the placeholders before approving the file.
+
+```json
+{
+  "version": 1,
+  "allowed": ["REVIEWER"],
+  "revoked": [],
+  "expires": "YYYY-MM-DDTHH:mm:ss.sssZ"
+}
+```
+
+Each list accepts up to 256 distinct lowercase SHA-256 fingerprints of Ed25519 public keys. Lists must be disjoint. No other fields are accepted. Use UTC with milliseconds and a four-digit year. Use a regular file of at most 64 KiB without hard links or symlinks. An empty `allowed` list stops all handoffs. Check the operator's clock and separately review the proposed membership, expiry and file digest before changing the trusted launcher.
+
+```sh
+export ORGKIT_REVIEWER_POLICY=/private/approved/reviewers.json
+export ORGKIT_REVIEWER_POLICY_SHA256=APPROVED_FILE_DIGEST
+```
+
+```powershell
+$env:ORGKIT_REVIEWER_POLICY = 'C:\OrgKit\approved\reviewers.json'
+$env:ORGKIT_REVIEWER_POLICY_SHA256 = 'APPROVED_FILE_DIGEST'
+```
+
+1. Run `source`, `team`, `receive` or `audit` as before. Require `reviewerPolicy.sha256` and `reviewerPolicy.expires` in the output when relying on this control. Check the original `--fingerprint` independently. A missing file, single setting, changed digest, expired list or unauthorized signer stops the operation. Discard incomplete outputs.
+2. On withdrawal, move the fingerprint from `allowed` to `revoked` and independently approve the replacement digest. Recheck the retained `audit --received`. Previously signed evidence from the withdrawn key must now fail. A refreshed list with the same authorized reviewer can still confirm the historical receipt. Current policy status is reported separately from the original decision.
+3. For a new reviewer, obtain a fresh report and a separate review. An audit without `--received` can evaluate the same files against the new evidence. It cannot confirm the old approval. Repeat receipt into a fresh stage if a new approved receipt is needed.
+
+This gate covers `handoff.mjs`. It does not change mathematical signature verification, the runtime's publisher revocations, installation or any running service. A caller who controls the launcher can omit the settings. Restoring an old policy and its digest together can restore access until expiry. Protect both against rollback, keep private keys separate, and take independent operational action on a withdrawal. The [history trial](HISTORY.md) simulates this distinction with temporary keys.

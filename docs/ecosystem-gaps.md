@@ -360,9 +360,13 @@ The organization exercise is deliberately limited to the reviewed synthetic chan
 
 [Adapter Checks 1.2.0](../examples/adapter-checks/HANDOFF.md) adds an export and receipt procedure for an operator-selected channel. Previously a publisher could review a Git commit, then package different working files. The controlled exercise also used fixed names and automated test grants. The [new integration test](../examples/adapter-checks/handoff.test.mjs) changes the uncommitted handler, checks separate publication of a custom component and adapter, transfers the signed team, reviews the containing project and rechecks the staged code. The receipt ties the selected report and reviewer to the actual catalog signatures, transfer and destination. [Acceptance](acceptance.md#adapter-checks-120-handoff) · [Decision](decisions/0043-channel-handoff.md).
 
-The next evidence is a team replacement by another publisher under independently managed keys. Recheck a retained receipt after a change to the reviewer's trust status and compare a candidate with a populated service. Discovery of that trust status, human evaluation of suite coverage and proof of independent administration remain outside the test.
+## Keep delivery receipts across a change of channel provider
 
-## Next evidence after 1.36.0, Adapter Checks 1.2 and Portfolio Audit 1.2
+Two implementations can agree on the latest messages while losing earlier receipts. [Adapter Checks 1.3.0](../examples/adapter-checks/HISTORY.md) adds an optional snapshot contract, two implementations and a controlled Hub trial across team, project, division and organisation. A pinned operator list can block a withdrawn reviewer even when the previous signature still verifies. The trial compares both releases, blocks migration with an outstanding notification, retains the first receipt through the switch, verifies a second delivery and rechecks both handoffs after withdrawing one reviewer. [Acceptance](acceptance.md#adapter-checks-130-channel-history) · [Decision](decisions/0044-channel-history.md).
+
+The next evidence is a change between independently operated providers with verifiable data ownership and a tested recovery path. Measure failure and retry against a hosted destination. Validate authenticated distribution, freshness and rollback protection of the reviewer list at disconnected recipients. The bounded snapshot supports 512 local receipts and requires both implementations to support the history profile from the start. A legacy store, external message log and independently authorised policy refresh each need separate evidence.
+
+## Next evidence after 1.36.0, Adapter Checks 1.3 and Portfolio Audit 1.2
 
 Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.
 

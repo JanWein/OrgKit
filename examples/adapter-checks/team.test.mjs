@@ -8,12 +8,20 @@ const head = 'forge/revision@1.0.0'
 const tracker = 'forge/tickets@1.0.0'
 const queue = 'forge/queue@1.0.0'
 const channel = 'forge/channel@1.0.0'
+const history = 'records/channel-history@1.0.0'
+const projectInputs = {
+  type: 'object',
+  properties: { project: { type: 'string', minLength: 1, maxLength: 48 } },
+  required: ['project'],
+  additionalProperties: false,
+}
 const component = 'outside/updates@2.1.0'
 const team = 'operations/reviews@1.2.3'
 const draft = await read(new URL('./desk.json', import.meta.url))
 
-function fixture(nested = false) {
+function fixture(nested = false, portable = false) {
   const dependencies = [head, tracker, queue, channel, component]
+  if (portable) dependencies.push(history)
   const catalog = dependencies.map((ref) => {
     const [name, version] = ref.split('@')
     return {
@@ -33,6 +41,11 @@ function fixture(nested = false) {
   manifest.version = '1.2.3'
   manifest.nodes.tracker.use = tracker
   manifest.nodes.team.use = component
+  if (portable) {
+    manifest.inputs = structuredClone(projectInputs)
+    manifest.nodes.team.inputs = { project: { $input: 'project' } }
+    catalog.find((row) => row.sha256 === sha(component)).manifest.provides = { channel, history }
+  }
   manifest.metadata = {
     'orgkit.dependencies': { apiVersion: 'orgkit/dependencies-v1', selections: pins },
   }
@@ -133,4 +146,67 @@ test('a team part binds its parent contract and admits exactly six releases', ()
   const other = fixture()
   other.transfer.releases.push({ ref: 'other/desk@1.0.0', kind: 'Blueprint' })
   assert.throws(other.compare, /revision port/)
+})
+
+test('a portable channel requires the exact history contract and project input schema', async () => {
+  const prepared = {
+    component: {
+      name: 'outside/updates',
+      version: '2.1.0',
+      provider: 'outside/updates',
+      kind: 'Component',
+    },
+    review: {
+      component,
+      requires: { queue: { ref: queue } },
+      provides: { channel: { ref: channel }, history: { ref: history } },
+    },
+  }
+  for (const inputs of [undefined, { ...projectInputs, required: [] }]) {
+    prepared.component.inputs = inputs
+    await assert.rejects(designTeam(prepared, team, 'unused'), /required project input/)
+  }
+  prepared.component.inputs = projectInputs
+  prepared.review.provides.history.ref = 'records/ticket-history@1.0.0'
+  await assert.rejects(designTeam(prepared, team, 'unused'), /history contract/)
+  prepared.review.provides.history.ref = history
+  prepared.review.provides.unrelated = { ref: history }
+  await assert.rejects(designTeam(prepared, team, 'unused'), /queue and channel/)
+})
+
+test('history travels as a pinned dependency, never as team output or a one-time transfer', () => {
+  for (const nested of [false, true]) {
+    const { compare, design } = fixture(nested, true)
+    assert.equal(compare().definitions, nested ? 9 : 7)
+    assert.equal(design.manifest.nodes.team.transfer, undefined)
+    assert.equal(design.manifest.provides.history, undefined)
+    for (const mutate of [
+      ({ transfer }) => (transfer.releases = transfer.releases.filter((r) => r.ref !== history)),
+      ({ release }) => (release(history).sha256 = sha('changed')),
+      ({ release }) => (release(history).signer = sha('replacement')),
+      ({ catalog }) => {
+        const row = catalog.find((item) => item.sha256 === sha(component))
+        row.manifest.provides.history = 'records/ticket-history@1.0.0'
+      },
+      ({ catalog, release }) => {
+        const row = catalog.find((item) => item.sha256 === sha(history))
+        row.signer = release(history).signer = sha('re-signed')
+      },
+      ({ design }) => delete design.manifest.metadata['orgkit.dependencies'].selections[history],
+      ({ design }) => (design.manifest.nodes.team.inputs.project = 'fixed'),
+      ({ design }) => (design.manifest.nodes.team.transfer = 'history'),
+      ({ design }) => (design.manifest.provides.history = history),
+    ]) {
+      const sample = fixture(nested, true)
+      mutate(sample)
+      // Re-sign the corrupted team in the fixture. Even matching digest
+      // metadata cannot restore a missing dependency or project boundary.
+      const digest = sha(teamBytes(sample.design.manifest))
+      sample.design.review = sample.release(team).sha256 = digest
+      assert.throws(sample.compare, /catalog|pinned design|forward/)
+    }
+  }
+  const extra = fixture(false, true)
+  extra.transfer.releases.push({ ref: 'other/desk@1.0.0', kind: 'Blueprint' })
+  assert.throws(extra.compare, /revision port/)
 })

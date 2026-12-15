@@ -202,6 +202,14 @@ Run `node qualification/portable/design.mjs .` with Node.js 24. [Review the port
 
 Run `node --test tests/update*.test.js tests/mcp-update.test.js` for catalog identity conflicts, redirected bindings, removed approvals with unchanged counts, input forwarding, stale reviews, API permissions and restricted agent responses. The [browser test](../tests/browser-updates.js) previews, cancels, stages and undoes an update and checks a changed publisher identity. These are controlled examples. Release review cannot establish migration safety or independent interoperability.
 
+## Adapter Checks 1.3.0 channel history
+
+1. In a clean extracted kit, follow the [trial](../examples/adapter-checks/HISTORY.md). Review `node history-demo.mjs --export editions` and pass its exact approval to the same command with `--approve` only in an isolated test account. The [workflow](../.github/workflows/adapter-checks.yml) rehearses this with disposable data and keys on Ubuntu and Windows. Require 32 checks per handler and 7, 9, 10 and 11 signed definitions respectively per team, project, division and organisation in each version. Recheck the exported manifest and compare the two organisations without granting provider access.
+2. Require two Git commits, two tickets, two notifications, four approvals, three Hub restarts and zero remaining resources. A pending notification must block the change. Verify the original receipt on the new provider, the second receipt and the return to the canonical signed destination. After withdrawing the first reviewer, require rejection of the first receipt and acceptance of the second.
+3. Run `node --test history-channel.test.mjs history-suite.test.mjs reviewer-policy.test.mjs handoff.test.mjs`. Check both directions beyond the 20-message view, recovery from interrupted writes, retained delivery IDs, rejection of a 513th entry and rejection of changed or stale approval inputs. Keep the six-definition handoff covered for a channel without history.
+
+The [decision](decisions/0044-channel-history.md) explains the limits. The trial controls every role, runs trusted native code and uses local test stores. It does not import an older store lacking the history contract, exercise a hosted message archive or establish independent operation.
+
 ## Adapter Checks 1.2.0 handoff
 
 In the [standalone package](../examples/adapter-checks/HANDOFF.md), run `node --test handoff.test.mjs` with Git and Node.js 24 in an isolated test account. The test runs a reviewed native example with a new component identity and exercises separate test keys for its reviewer, component, adapter, team and project. Expect a changed working file to stay out of the committed export. Confirm rejection of a different verifier, a changed source URL or destination under an old approval, a changed receipt and a changed file in the stage.

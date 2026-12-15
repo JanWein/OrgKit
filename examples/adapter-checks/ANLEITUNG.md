@@ -1,6 +1,8 @@
-# OrgKit Adapter Checks 1.2.0
+# OrgKit Adapter Checks 1.3.0
 
-[English](README.md) · [Prüfformat v1](README.md#v1) · [Belege in v2](README.md#v2) · [Download](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.2.0)
+[English](README.md) · [Prüfformat v1](README.md#v1) · [Belege in v2](README.md#v2) · [Download](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.3.0)
+
+**Den Anbieter eines Teamkanals wechseln.** [Übertrage den unterstützten Verlauf von Node.js nach Python](VERLAUF.md), behalte die Zustellbelege und vergleiche die signierten Blueprints aus beiden Versionen. Starte die Vorschau mit `node history-demo.mjs --export editions`. Die [lokale Prüfschlüsselrichtlinie](UEBERGABE.md#aktuelle-berechtigung-eines-prüfers) kann auch frühere Belege nach einem Widerruf sperren. Die [Ausgabe 1.2.0](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.2.0) bleibt verfügbar.
 
 Teste Ticketadapter und Teamkanäle für Node.js und Python. Prüfe mit Beispieldaten, ob sie wiederholte Zustellungen richtig behandeln. Lass den Testbericht auf einem getrennten Rechner signieren. Die Prüfsuiten laufen offline ohne Hub und Zugangsdaten. Die optionale [Organisationsprobe](#einen-teamkanal-in-einer-organisation-testen) verwendet einen temporären lokalen Hub und echte Git-Commits.
 
@@ -8,13 +10,13 @@ Teste Ticketadapter und Teamkanäle für Node.js und Python. Prüfe mit Beispiel
 
 ## Paket vorbereiten
 
-Lade [orgkit-adapter-checks-1.2.0.zip](https://github.com/JanWein/OrgKit/releases/download/adapter-checks-v1.2.0/orgkit-adapter-checks-1.2.0.zip) herunter. Optional prüfst du vor dem Entpacken mit der GitHub CLI und Netzwerkzugriff, welcher Workflow das Archiv erstellt hat.
+Lade [orgkit-adapter-checks-1.3.0.zip](https://github.com/JanWein/OrgKit/releases/download/adapter-checks-v1.3.0/orgkit-adapter-checks-1.3.0.zip) herunter. Optional prüfst du vor dem Entpacken mit der GitHub CLI und Netzwerkzugriff, welcher Workflow das Archiv erstellt hat.
 
 ```sh
-gh attestation verify orgkit-adapter-checks-1.2.0.zip --repo JanWein/OrgKit --source-ref refs/tags/adapter-checks-v1.2.0 --signer-workflow JanWein/OrgKit/.github/workflows/adapter-checks.yml
+gh attestation verify orgkit-adapter-checks-1.3.0.zip --repo JanWein/OrgKit --source-ref refs/tags/adapter-checks-v1.3.0 --signer-workflow JanWein/OrgKit/.github/workflows/adapter-checks.yml
 ```
 
-Entpacke das Archiv in einen neuen, privaten Ordner. Führe die folgenden Befehle in `orgkit-adapter-checks-1.2.0` aus. Lass `ORGKIT_RUNTIME` ungesetzt, damit die Prüfungen die enthaltene Laufzeit `orgkit-runtime-1.36.0` verwenden. Für ältere Nachweise bleibt [Adapter Checks 1.0.0 mit Laufzeit 1.13.0](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0) verfügbar. Jede Kombination hat eigene Prüfsummen und Freigabewerte.
+Entpacke das Archiv in einen neuen, privaten Ordner. Führe die folgenden Befehle in `orgkit-adapter-checks-1.3.0` aus. Lass `ORGKIT_RUNTIME` ungesetzt, damit die Prüfungen die enthaltene Laufzeit `orgkit-runtime-1.36.0` verwenden. Für ältere Nachweise bleibt [Adapter Checks 1.0.0 mit Laufzeit 1.13.0](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0) verfügbar. Jede Kombination hat eigene Prüfsummen und Freigabewerte.
 
 Für alle Beispiele brauchst du auch unter Windows Node.js 24, Python 3.12 mit SQLite als `python` und Git im `PATH`. Prüfe mit `git --no-lazy-fetch version`, ob Git die Option für die Commit-Prüfung kennt. Ein npm-Build entfällt.
 

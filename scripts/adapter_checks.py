@@ -16,7 +16,7 @@ else:
 REPO = Path(__file__).resolve().parents[1]
 RUNTIME = "orgkit-runtime-1.36.0"
 RUNTIME_SHA256 = "345b56eb1d59404a0be8283fc73766e462d7aa69302f29c32c1983c35271fe58"
-ROOT = "orgkit-adapter-checks-1.2.0"
+ROOT = "orgkit-adapter-checks-1.3.0"
 ADDON = {
     "examples/adapter-checks/" + name: name
     for name in (
@@ -31,6 +31,11 @@ ADDON = {
         "HANDOFF.md", "UEBERGABE.md", "handoff.mjs", "handoff.test.mjs", "handoff-args.test.mjs",
         "source.mjs", "source.test.mjs", "team.mjs", "team.test.mjs", "stage.mjs", "stage.test.mjs",
         "fixture.mjs", "fixture.test.mjs",
+        "reviewer-policy.mjs", "reviewer-policy.test.mjs", "HISTORY.md", "VERLAUF.md",
+        "history.json", "history-reference.json", "history-suite.mjs", "history-suite.test.mjs",
+        "history-channel.mjs", "history-channel.py", "history-channel.test.mjs",
+        "history-demo.mjs", "history-publish.mjs", "history-layers.mjs",
+        "history-cutover.mjs", "history-hub.mjs", "history-export.mjs", "compare.mjs",
     )
 }
 ADDON["LICENSE"] = "LICENSE"

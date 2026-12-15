@@ -1,0 +1,28 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Component",
+  "name": "records/channel-reference",
+  "version": "1.0.0",
+  "title": "Team channel with portable history",
+  "description": "Starter interface only. Authorize each implementation and any migration separately.",
+  "provider": "records/channel-reference",
+  "inputs": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48
+      }
+    },
+    "required": ["project"],
+    "additionalProperties": false
+  },
+  "requires": {
+    "queue": "forge/queue@1.0.0"
+  },
+  "provides": {
+    "channel": "forge/channel@1.0.0",
+    "history": "records/channel-history@1.0.0"
+  }
+}

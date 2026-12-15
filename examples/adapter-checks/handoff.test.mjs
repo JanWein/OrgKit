@@ -12,6 +12,7 @@ import { cli, prepare, run, runtime } from './checks.mjs'
 import { channelSuite, demo } from './demo.mjs'
 import { read, sha } from './json.mjs'
 import { endorse } from './proof.mjs'
+import { reviewerError } from './reviewer-policy.mjs'
 
 const handoff = fileURLToPath(new URL('./handoff.mjs', import.meta.url))
 const save = (path, value) => writeFile(path, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
@@ -113,7 +114,39 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
   const pendingEdit = 'throw Error("uncommitted change")\n'
   await writeFile(handler, pendingEdit)
 
-  function invoke(phase, args, { approval, fingerprint = reviewer.fingerprint, reject } = {}) {
+  // Model separate operator settings without changing the environment of the test runner.
+  async function rules(name, allowed, revoked = []) {
+    const file = path(name + '.json')
+    const expires = new Date(Date.now() + 86400000).toISOString()
+    const document = { version: 1, allowed, revoked, expires }
+    await save(file, document)
+    return { file, summary: { sha256: sha(JSON.stringify(document)), expires } }
+  }
+  const successor = await identity(root, 'successor')
+  const authorized = await rules('authorized', [reviewer.fingerprint])
+  const refreshed = await rules('overlap', [reviewer.fingerprint, successor.fingerprint])
+  const rotated = await rules('rotated', [successor.fingerprint], [reviewer.fingerprint])
+  const denied = { current: rotated, reject: reviewerError }
+
+  function invoke(
+    phase,
+    args,
+    {
+      approval,
+      signer = reviewer,
+      proof = evidence,
+      fingerprint = signer.fingerprint,
+      current,
+      reject,
+    } = {},
+  ) {
+    const env = { ...process.env }
+    delete env.ORGKIT_REVIEWER_POLICY
+    delete env.ORGKIT_REVIEWER_POLICY_SHA256
+    if (current) {
+      env.ORGKIT_REVIEWER_POLICY = current.file
+      env.ORGKIT_REVIEWER_POLICY_SHA256 = current.summary.sha256
+    }
     const proc = spawnSync(
       process.execPath,
       [
@@ -126,24 +159,26 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
         '--commit',
         commit,
         '--evidence',
-        evidence,
+        proof,
         '--public-key',
-        reviewer.publicKey,
+        signer.publicKey,
         '--fingerprint',
         fingerprint,
         ...args,
         ...(approval ? ['--approve', approval] : []),
       ],
-      { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 240000 },
+      { cwd: root, env, encoding: 'utf8', windowsHide: true, timeout: 240000 },
     )
     assert.ifError(proc.error)
     assert.equal(proc.status, reject ? 1 : 0, phase + ': ' + proc.stderr)
     if (reject) {
       assert.equal(proc.stdout, '')
-      assert.match(proc.stderr, reject)
+      if (typeof reject === 'string') assert.equal(proc.stderr.trim(), reject)
+      else assert.match(proc.stderr, reject)
       return
     }
     const result = JSON.parse(proc.stdout)
+    assert.deepEqual(result.reviewerPolicy, current?.summary)
     assert.equal(result.executed, false)
     assert.equal(result.providerGrantsAdded, 0)
     assert.equal(result.written, Boolean(approval))
@@ -160,9 +195,11 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
     '--out',
     path('release'),
   ]
-  const release = invoke('source', source('project'))
+  const release = invoke('source', source('project'), { current: authorized })
+  invoke('source', source('project'), { ...denied, approval: release.approval })
   invoke('source', source('project'), {
-    fingerprint: '0'.repeat(64),
+    current: rotated,
+    fingerprint: successor.fingerprint,
     reject: /Unexpected reviewer fingerprint/,
   })
   invoke('source', source('different'), {
@@ -170,7 +207,7 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
     reject: /Review the current handoff/,
   })
   assert.equal(existsSync(path('release')), false)
-  invoke('source', source('project'), { approval: release.approval })
+  invoke('source', source('project'), { approval: release.approval, current: refreshed })
   assert.equal(await readFile(path('release/adapter/handlers.mjs'), 'utf8'), code)
   assert.equal(await readFile(handler, 'utf8'), pendingEdit)
   assert.equal((await read(path('release/provenance.json'))).revision, commit)
@@ -188,10 +225,11 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
   const design = path('desk.json')
   const request = [...refs, '--out', design]
   const draft = invoke('team', request)
+  invoke('team', request, { ...denied, approval: draft.approval })
   assert.equal(draft.publication.componentSigner, policy.sources.willow.fingerprint)
   assert.equal(draft.publication.adapterSigner, policy.sources.labware.fingerprint)
   assert.equal(existsSync(design), false)
-  invoke('team', request, { approval: draft.approval })
+  invoke('team', request, { approval: draft.approval, current: authorized })
   assert.equal(sha(await readFile(design)), draft.design.review)
   assert.equal((await read(design)).nodes.team.use, component + '@1.0.0')
   policy.sources.group = await publish(
@@ -224,6 +262,7 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
   const stage = path('stage')
   const receive = (dir) => [...part.args, '--stage', dir]
   const preview = invoke('receive', receive(stage))
+  invoke('receive', receive(stage), { ...denied, approval: preview.approval })
   assert.equal(preview.transfer.teamSigner, policy.sources.group.fingerprint)
   invoke('receive', receive(path('other')), {
     approval: preview.approval,
@@ -231,12 +270,37 @@ test('a Git-reviewed channel reaches a separately signed team and a grant-free r
   })
   assert.equal(existsSync(stage), false)
   assert.equal(existsSync(path('other')), false)
+  // A legacy receipt has no reviewer policy digest. Refreshing the list must
+  // preserve the exact receipt while both keys are allowed.
   const { installation, approval } = invoke('receive', receive(stage), { approval: preview.approval })
-  const receipt = invoke('audit', [...receive(stage), '--received', approval])
+  const retained = [...receive(stage), '--received', approval]
+  const receipt = invoke('audit', retained, { current: authorized })
   assert.equal(receipt.stagedVerified, true)
   assert.equal(receipt.receivedMatched, true)
+  assert.deepEqual(invoke('audit', retained, { current: refreshed }), {
+    ...receipt,
+    reviewerPolicy: refreshed.summary,
+  })
+  invoke('audit', retained, denied)
+
+  // The new signature authenticates the same report but cannot inherit the old decision.
+  const proof = path('successor-proof.json')
+  await save(proof, await endorse(runtime, prepared.plan, report, successor.secret))
+  const replacement = { signer: successor, proof, current: rotated }
+  const fresh = invoke('audit', receive(stage), replacement)
+  assert.equal(fresh.stagedVerified, true)
+  assert.equal(fresh.evidence.verifier, successor.fingerprint)
+  assert.equal(fresh.receivedMatched, false)
+  assert.notEqual(fresh.receiveApproval, approval)
+  assert.deepEqual(fresh.publication, receipt.publication)
+  invoke('audit', retained, { ...replacement, reject: /Expected the original approved receipt/ })
   assert.deepEqual(await readdir(stage), ['code'])
-  assert.equal(await readFile(path('stage/code/handlers.mjs'), 'utf8'), code)
+  assert.deepEqual(
+    (await readdir(path('stage/code'))).sort(),
+    prepared.review.files.map(([name]) => name),
+  )
+  for (const [name, hash] of prepared.review.files)
+    assert.equal(sha(await readFile(path('stage/code', name))), hash)
   assert.deepEqual((await read(catalog)).providers, {})
   assert.equal(
     existsSync(path('sample/catalog/policy-' + installation.review.slice(0, 12) + '.json')),

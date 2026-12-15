@@ -44,11 +44,11 @@ jobs:
           curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.36.0/orgkit-runtime-1.36.0.zip -o runtime.zip
           python -B scripts/adapter_checks.py runtime.zip bundle
           python -B scripts/adapter_checks.py runtime.zip "$RUNNER_TEMP/rebuild"
-          cmp bundle/orgkit-adapter-checks-1.2.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.2.0.zip"
+          cmp bundle/orgkit-adapter-checks-1.3.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.3.0.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adapter-checks-1
-          path: bundle/orgkit-adapter-checks-1.2.0.zip
+          path: bundle/orgkit-adapter-checks-1.3.0.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -76,8 +76,8 @@ jobs:
       - id: native
         name: Approve the Node and Python plans and export only their reports
         run: |
-          unzip -q orgkit-adapter-checks-1.2.0.zip -d "$RUNNER_TEMP/run here"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.2.0"
+          unzip -q orgkit-adapter-checks-1.3.0.zip -d "$RUNNER_TEMP/run here"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.3.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs sample > demo.json
           jq -e '.executed == false and .providerGrantsAdded == 0' demo.json
@@ -108,7 +108,7 @@ jobs:
           IMAGE: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
         run: |
           docker pull "$IMAGE"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.2.0"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.3.0"
           for lang in node node-channel; do
             suite=queue.json
             if [[ "$lang" == node-channel ]]; then suite=channel.json; fi
@@ -157,8 +157,8 @@ jobs:
           PYTHON_CHANNEL: ${{ needs.exercise.outputs.python_channel }}
         run: |
           umask 077
-          unzip -q orgkit-adapter-checks-1.2.0.zip -d "$RUNNER_TEMP/reviewer kit"
-          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.2.0"
+          unzip -q orgkit-adapter-checks-1.3.0.zip -d "$RUNNER_TEMP/reviewer kit"
+          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.3.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs local > local.json
           commit=$(node fixture.mjs local/node-channel)
@@ -227,7 +227,7 @@ jobs:
         env:
           EXPECTED_FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
         run: |
-          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.2.0.zip'
+          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.3.0.zip'
           $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'check proofs here')
           [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
           Set-Location -LiteralPath (Join-Path $base $zip.BaseName)
@@ -295,10 +295,107 @@ jobs:
           node --test *.test.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+  history:
+    name: Replace a channel and preserve its delivery receipts on ${{ matrix.os }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 24
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-checks-1
+      - name: Review and run the fixed synthetic migration from the tested ZIP
+        shell: bash
+        run: |
+          python -I -B -m zipfile -e orgkit-adapter-checks-1.3.0.zip .
+          cd orgkit-adapter-checks-1.3.0
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          import { createHash } from 'node:crypto'
+          import { existsSync, readdirSync, readFileSync } from 'node:fs'
+          import { join, relative, sep } from 'node:path'
+          const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
+          function verify(directory) {
+            const paths = readdirSync(directory, { recursive: true, withFileTypes: true })
+              .filter(entry => entry.isFile())
+              .map(entry => relative(directory, join(entry.parentPath, entry.name)).split(sep).join('/'))
+            const manifest = paths.filter(path => path !== 'SHA256SUMS.txt').sort()
+              .map(path => hash(join(directory, path)) + '  ' + path + '\n').join('')
+            const file = join(directory, 'SHA256SUMS.txt')
+            assert.ok(manifest && readFileSync(file, 'utf8') === manifest, 'Incorrect file inventory')
+            return { files: paths.length - 1, manifestSha256: hash(file) }
+          }
+          verify('.')
+          const demo = (...args) => JSON.parse(execFileSync(process.execPath, ['history-demo.mjs', '--export', 'editions', ...args], {
+            encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true
+          }))
+          const plan = demo()
+          assert.equal(plan.executed, false)
+          assert.equal(plan.providerGrantsAdded, 0)
+          assert.equal(existsSync('editions'), false)
+          assert.match(plan.approval, /^[a-f0-9]{64}$/)
+          const run = demo('--approve', plan.approval)
+          assert.equal(run.approval, plan.approval)
+          assert.equal(run.executed, true)
+          assert.match(run.comparison, /^[a-f0-9]{64}$/)
+          assert.deepEqual(run.checks, [32, 32])
+          assert.equal(run.stages, 2)
+          assert.deepEqual(run.transfers, [[7, 9, 10, 11], [7, 9, 10, 11]])
+          assert.equal(run.commits, 2)
+          assert.equal(run.tickets, 2)
+          assert.equal(run.notices, 2)
+          assert.equal(run.approvals, 4)
+          assert.equal(run.preservedReference, true)
+          assert.equal(run.blockedOutstanding, true)
+          assert.equal(run.canonicalRestored, true)
+          assert.equal(run.restarts, 3)
+          assert.equal(run.withdrawnBlocked, true)
+          assert.equal(run.activeReceiptMatched, true)
+          assert.equal(run.receiptChecks.length, 2)
+          assert.ok(run.receiptChecks.every(n => Number.isSafeInteger(n) && n >= 2))
+          assert.equal(run.independentOperators, false)
+          assert.equal(run.remaining, 0)
+          assert.equal(run.export.files, 17)
+          assert.match(run.export.manifestSha256, /^[a-f0-9]{64}$/)
+          assert.deepEqual(verify('editions'), run.export)
+          // Re-open the actual public files with the portable trust sample.
+          // The trust file differs, while the verified graph review must match.
+          const side = version => {
+            const path = 'editions/company-' + version + '.orgkit.json'
+            return [path, hash(path), 'editions/trust.json']
+          }
+          const before = side('1.0.0'), after = side('1.1.0')
+          const compare = (...args) => JSON.parse(execFileSync(process.execPath, ['compare.mjs', ...args], {
+            encoding: 'utf8', stdio: 'pipe', windowsHide: true
+          }))
+          const report = compare(...before, ...after)
+          assert.match(run.updateReview, /^[a-f0-9]{64}$/)
+          assert.equal(report.update.review, run.updateReview)
+          assert.deepEqual(report.interfaceChanges, [])
+          assert.equal(report.executed, false)
+          assert.equal(report.providerGrantsAdded, 0)
+          assert.deepEqual(report.update.resources.map(r => r.id), ['source/division/project/desk/team'])
+          assert.throws(() => compare(...after, ...before), /Comparison failed/)
+          assert.throws(() => compare(before[0], after[1], before[2], ...after), /Comparison failed/)
+          console.log(JSON.stringify(run))
+          NODE
+
   provenance:
     name: Attest the tested adapter checks ZIP
-    if: github.ref == 'refs/tags/adapter-checks-v1.2.0' && github.event_name == 'push'
-    needs: [package, exercise, review, verify]
+    if: github.ref == 'refs/tags/adapter-checks-v1.3.0' && github.event_name == 'push'
+    needs: [package, exercise, review, verify, history]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -310,5 +407,5 @@ jobs:
           name: adapter-checks-1
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: orgkit-adapter-checks-1.2.0.zip
+          subject-path: orgkit-adapter-checks-1.3.0.zip
           create-storage-record: false

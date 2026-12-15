@@ -1,0 +1,69 @@
+{
+  "apiVersion": "orgkit/v1",
+  "kind": "Capability",
+  "name": "records/channel-history",
+  "version": "1.0.0",
+  "title": "Team message history",
+  "description": "The live output counts retained notices for a single project. During an approved migration transfer every confirmed delivery and its original reference in insertion order. Canonical message text follows the review ticket format.",
+  "icon": "history",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "retained": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 512
+      }
+    },
+    "required": ["retained"],
+    "additionalProperties": false
+  },
+  "metadata": {
+    "orgkit.snapshot": {
+      "apiVersion": "orgkit/snapshot-v1",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "notices": {
+            "type": "array",
+            "maxItems": 512,
+            "items": {
+              "type": "object",
+              "properties": {
+                "delivery": {
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64
+                },
+                "commit": {
+                  "type": "string",
+                  "minLength": 40,
+                  "maxLength": 64
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              },
+              "required": ["delivery", "commit", "number", "reference"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["project", "notices"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
