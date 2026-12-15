@@ -372,6 +372,10 @@ Previously a token file could be replaced by a writer's token and still read eve
 
 Next, independently verify service privileges and account continuity after a host migration. Test recovery of the local reader list and how quickly withdrawn credentials stop working. An independently administered deployment must establish provenance and separation of duties outside the controlled trials.
 
+## Distinguish Git initialization from provider rejection
+
+An intermittent qualification failure masked the expected rejection before a test provider could record its call. Delaying the parent before closing standard input on a disposable checkout reproduced a zero-length write to a closed pipe after a successful Git exit. The [regression test](../tests/git-qualification.test.js) now distinguishes an empty write from a close for `init` and `rev-parse` while requiring real `fast-import` input, one provider call and its exact sanitized diagnostic. The [qualification driver](../qualification/portable/git-cursor.mjs) still fails on any process or input error. Historical CI output alone cannot identify its underlying system error.
+
 ## Next evidence after 1.36.0, Adapter Checks 1.3 and Portfolio Audit 1.3
 
 Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.

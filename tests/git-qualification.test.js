@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { scratch } from './support.js'
 
-async function fixture(t) {
+async function fixture(t, observe = false) {
   const base = await scratch(t)
   const dir = resolve(base, 'examples/git-cursor')
   const marker = resolve(dir, 'calls')
@@ -26,7 +27,12 @@ console.log(JSON.stringify({ ok: false, error: 'Git cursor database busy. ' + de
   function run(...args) {
     const result = spawnSync(
       process.execPath,
-      ['qualification/portable/git-cursor.mjs', base, ...args],
+      [
+        ...(observe ? ['--import', pathToFileURL(resolve(base, 'observe.mjs')).href] : []),
+        'qualification/portable/git-cursor.mjs',
+        base,
+        ...args,
+      ],
       {
         windowsHide: true,
         encoding: 'utf8',
@@ -44,7 +50,7 @@ console.log(JSON.stringify({ ok: false, error: 'Git cursor database busy. ' + de
     assert.equal(result.stdout, '')
     return JSON.parse(result.stderr)
   }
-  return { run, calls: () => readFile(marker, 'utf8') }
+  return { run, base, calls: () => readFile(marker, 'utf8') }
 }
 
 test('the Git trial refuses invalid arguments before running an external provider', async (t) => {
@@ -72,4 +78,46 @@ test('the Git trial reports a provider rejection once without forwarding private
     error: 'Git cursor database busy',
   })
   assert.equal(await calls(), 'apply')
+})
+
+test('successful Git commands with no input close stdin without sending an empty chunk', async (t) => {
+  const { run, calls, base } = await fixture(t, true)
+  const observer = resolve(base, 'observe.mjs')
+  // Observe only the test process. OS timing determines whether a zero-byte
+  // write to an already closed Git pipe actually raises EPIPE.
+  await writeFile(
+    observer,
+    `
+import childProcess from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+const original = childProcess.execFile
+childProcess.execFile = function(file, args, ...rest) {
+  const child = original(file, args, ...rest)
+  if (file === 'git') {
+    const end = child.stdin.end
+    child.stdin.end = function(...values) {
+      const chunk = values[0]
+      const kind = chunk === undefined ? 'close' : chunk.length ? 'data' : 'empty'
+      appendFileSync(new URL('./writes', import.meta.url), args[0] + ' ' + kind + '\\n')
+      return end.apply(this, values)
+    }
+  }
+  return child
+}
+syncBuiltinESMExports()
+`,
+  )
+  const result = run('--commits', '1')
+  assert.equal(
+    await readFile(resolve(base, 'writes'), 'utf8'),
+    'init close\nfast-import data\nrev-parse close\n',
+  )
+  assert.equal(await calls(), 'apply')
+  assert.deepEqual(result, {
+    passed: false,
+    stage: 'initialize',
+    checked: 0,
+    error: 'Git cursor database busy',
+  })
 })

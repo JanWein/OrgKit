@@ -38,7 +38,9 @@ function diagnostic(message) {
   return 'Provider rejected request'
 }
 
-function command(file, args, options, input = '') {
+// Keep absent input undefined. end('') can write to an already closed pipe
+// if a no-input Git command finishes before the parent resumes.
+function command(file, args, options, input) {
   return new Promise((resolve, reject) => {
     let writeError
     const child = execFile(file, args, { ...options, windowsHide: true }, (error, stdout) => {
