@@ -10,7 +10,7 @@ const warnings = {
   'signer-changed': 'A signing key changed. Confirm the new fingerprint with the publisher.',
   'contract-changed': 'A capability contract changed. Check both ends of each connection.',
   'resource-removed': 'A component leaves the design. Check what happens to its data.',
-  'route-changed': 'A connection, workflow route or field mapping changed.',
+  'route-changed': 'A connection, nested output, workflow route or field mapping changed.',
   'adapter-changed': 'The included adapters changed. Review their code and permissions separately.',
   'export-changed': 'An output changed. Check the downstream consumers.',
   'interface-changed': 'The public interface changed. Review what the parent must supply.',
@@ -128,6 +128,11 @@ function Attention({ candidate, changes }) {
       'provider-changed',
       changes.resources.filter(({ fields }) => fields.includes('provider')),
       ({ id, before, after }) => id + ' · ' + before.provider + ' → ' + after.provider,
+    )
+    highlight(
+      'route-changed',
+      changes.aliases.filter(({ before }) => before),
+      ({ port, before, after }) => port + ' · ' + before + ' → ' + (after || 'Removed'),
     )
   }
   return (
@@ -252,6 +257,8 @@ function records({ candidate, previous, changes }) {
       delta('Binding', id + '.' + slot, before, after, undefined, after || before)
     for (const { port, before, after } of changes.exports)
       delta('Resolved output', port, before, after, undefined, after || before)
+    for (const { port, before, after } of changes.aliases)
+      delta('Nested output', port, before, after, undefined, after || before)
     for (const { section, key, operation } of changes.interface) {
       if (section === 'inputs') {
         add(
@@ -341,6 +348,8 @@ function records({ candidate, previous, changes }) {
       ['Contract', contract],
       ['Resolved output', candidate.exports[port]],
     ])
+  for (const [port, target] of Object.entries(candidate.aliases))
+    add('Interface', 'Nested output', port, target, [['Resolved output', target]])
   for (const release of candidate.releases)
     add(
       'Releases',

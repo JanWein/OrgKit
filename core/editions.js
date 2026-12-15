@@ -40,6 +40,11 @@ function describe({ catalog, summary }) {
     parameters: graph.parameters.review(),
     provides: manifest.provides || {},
     exports: Object.fromEntries(index.exports),
+    // An inner port can be called by path even when it is not exported
+    // by the root. Follow it to its component or symbolic parent slot.
+    aliases: Object.fromEntries(
+      [...graph.aliases].flatMap(([leaf, names]) => names.map((name) => [name, leaf])),
+    ),
     resources: graph.resources.map(
       ({ id, package: name, version, provider, bindings, requires, provides }) => ({
         id,
@@ -91,6 +96,17 @@ function delta(left, right, row) {
 function changes(left, right) {
   const diff = compareDesigns(left.index, right.index)
   const warnings = new Set(diff.warnings)
+  const aliases = delta(
+    new Map(Object.entries(left.edition.aliases)),
+    new Map(Object.entries(right.edition.aliases)),
+    (port, _, from, to) => ({
+      port,
+      ...(from && { before: from }),
+      ...(to && { after: to }),
+    }),
+  )
+  if (aliases.length) warnings.add('export-changed')
+  if (aliases.some((entry) => entry.before)) warnings.add('route-changed')
   const before = surface(left)
   const after = surface(right)
   const fields = Object.keys(before).flatMap((section) =>
@@ -123,7 +139,7 @@ function changes(left, right) {
     ...(from && { before: from }),
     ...(to && { after: to }),
   }))
-  return { ...diff, interface: fields, adapters, instances, warnings: [...warnings].sort() }
+  return { ...diff, aliases, interface: fields, adapters, instances, warnings: [...warnings].sort() }
 }
 
 export function describeEditions(candidate, previous) {

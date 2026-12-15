@@ -501,6 +501,12 @@ is `orgkit/edition-review-v1`. The `candidate` and optional `previous` objects
 describe the exact root, file hash and length, policy digest, releases and signer
 fingerprints, adapters, required parameter names, parent contracts, provided and
 exported ports, nested instances, component bindings and workflow endpoints.
+The `aliases` map records qualified output names on nested blueprints and
+the component or symbolic parent port each resolves to. `changes.aliases`
+identifies changed ports with their previous and candidate destinations when
+present. A retargeted or removed alias raises a route warning even if the
+outermost outputs stay fixed. A changed root default affects the comparison
+of each component that receives it through forwarded inputs.
 For pairs, `changes` records differences from previous to candidate, retained
 release identities and sorted warnings. Paths identify instances and workflows.
 A move appears as a removal and addition. Interface changes identify the affected

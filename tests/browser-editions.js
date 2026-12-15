@@ -195,6 +195,15 @@ async function reviewExamples(browser, base) {
       assert.deepEqual(changes.resources, [])
       assert.deepEqual(changes.workflows, [])
       await report.waitFor()
+      if (name === 'Project') {
+        assert.equal(candidate.aliases['desk.notices'], 'desk/team.channel')
+        assert.ok(changes.aliases.some(({ port }) => port === 'desk.notices'))
+        await report.getByLabel('View section').selectOption({ label: 'Interface' })
+        await report.getByRole('searchbox').fill('desk.notices')
+        const alias = report.locator('.edition-record')
+        await alias.locator('summary').click()
+        await alias.getByText('desk/team.channel', { exact: true }).last().waitFor()
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     }
     console.log(

@@ -19,7 +19,9 @@ function variables(root) {
     ensure(Object.hasOwn(fields, name), 'Undeclared blueprint input ' + name)
     if (!used.has(name)) {
       used.set(name, new Set([fields[name]]))
-      origins.set(used.get(name), name)
+      // The receiving component can see a different default even if every
+      // forwarded input name stays the same. Keep this fingerprint private.
+      origins.set(used.get(name), [name, digest({ default: fields[name].default })])
     }
     return used.get(name)
   }

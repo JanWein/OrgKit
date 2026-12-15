@@ -83,6 +83,139 @@ test('full edition review resolves nested routes, exposes a removed approval and
   )
 })
 
+const channel = 'local/channel@1.0.0'
+const common = { apiVersion: 'orgkit/v1', title: 'Team communication' }
+
+async function compareChannels(t, publishEditions) {
+  const base = await scratch(t)
+  const { publicKey, privateKey } = await keygen(resolve(base, 'local'))
+  const location = resolve(base, 'registry')
+  const transferPolicy = resolve(base, 'policy.json')
+  await write(transferPolicy, { sources: { local: { publicKey, location } }, providers: {} })
+  async function release(root) {
+    const manifest =
+      root.kind === 'Blueprint'
+        ? designBlueprint(await openCatalog(transferPolicy), { root }).manifest
+        : root
+    await publish(manifest, location, privateKey)
+  }
+  try {
+    await release({ ...(await read('examples/projects/catalog/channel.json')), name: 'local/channel' })
+    await release({
+      ...common,
+      kind: 'Component',
+      name: 'local/chat',
+      version: '1.0.0',
+      provider: 'local/chat',
+      inputs: {
+        type: 'object',
+        properties: { project: { type: 'string' } },
+        additionalProperties: false,
+      },
+      provides: { chat: channel },
+    })
+    await publishEditions(release)
+  } finally {
+    await unlink(privateKey)
+  }
+  async function transfer(version) {
+    const file = resolve(base, version + '.json')
+    const args = [transferPolicy, 'local/org@' + version, file, []]
+    const sent = await packBlueprint(...args, (await packBlueprint(...args)).review)
+    return { bytes: await readFile(file), sha256: sent.sha256 }
+  }
+  const first = await transfer('1.0.0')
+  const next = await transfer('1.1.0')
+  return reviewEditions({ transferPolicy }, next, first)
+}
+
+test('a nested callable alias can move while the outer export and both channels stay put', async (t) => {
+  const { previous, candidate, changes } = await compareChannels(t, async (release) => {
+    for (const [version, notify] of [
+      ['1.0.0', 'a.chat'],
+      ['1.1.0', 'b.chat'],
+    ]) {
+      const blueprint = { ...common, kind: 'Blueprint', version }
+      await release({
+        ...blueprint,
+        name: 'local/team',
+        nodes: { a: { use: 'local/chat@1.0.0' }, b: { use: 'local/chat@1.0.0' } },
+        provides: { primary: channel, notify: channel },
+        exports: { primary: 'a.chat', notify },
+      })
+      await release({
+        ...blueprint,
+        name: 'local/org',
+        nodes: { desk: { use: 'local/team@' + version } },
+        provides: { channel },
+        exports: { channel: 'desk.primary' },
+      })
+    }
+  })
+  assert.deepEqual(candidate.exports, previous.exports)
+  assert.deepEqual(changes.resources, [])
+  assert.deepEqual(changes.workflows, [])
+  assert.deepEqual(changes.exports, [])
+  assert.deepEqual(previous.aliases, { 'desk.primary': 'desk/a.chat', 'desk.notify': 'desk/a.chat' })
+  assert.deepEqual(candidate.aliases, { 'desk.primary': 'desk/a.chat', 'desk.notify': 'desk/b.chat' })
+  assert.deepEqual(changes.aliases, [
+    { port: 'desk.notify', before: 'desk/a.chat', after: 'desk/b.chat' },
+  ])
+  assert.ok(changes.warnings.includes('route-changed'))
+  assert.ok(changes.warnings.includes('export-changed'))
+})
+
+test('a forwarded default can redirect an unchanged automatic notification', async (t) => {
+  const report = await compareChannels(t, async (release) => {
+    await release({ ...(await read('examples/projects/catalog/queue.json')), name: 'local/queue' })
+    await release({
+      ...common,
+      kind: 'Component',
+      name: 'local/tracker',
+      version: '1.0.0',
+      provider: 'local/tracker',
+      provides: { queue: 'local/queue@1.0.0' },
+    })
+    for (const [version, project] of [
+      ['1.0.0', 'private-edition-one'],
+      ['1.1.0', 'private-edition-two'],
+    ])
+      await release({
+        ...common,
+        kind: 'Blueprint',
+        name: 'local/org',
+        version,
+        inputs: {
+          type: 'object',
+          properties: { project: { type: 'string', default: project } },
+          additionalProperties: false,
+        },
+        nodes: {
+          team: { use: 'local/chat@1.0.0', inputs: { project: { $input: 'project' } } },
+          tracker: { use: 'local/tracker@1.0.0' },
+        },
+        provides: { channel },
+        exports: { channel: 'team.chat' },
+        workflows: { notify: { on: 'tracker.queue.created', invoke: 'team.chat.post' } },
+      })
+  })
+  const { changes } = report
+  assert.deepEqual(changes.workflows, [])
+  assert.deepEqual(changes.interface, [{ section: 'inputs', key: 'project', operation: 'change' }])
+  assert.deepEqual(
+    changes.resources.map(({ id, fields }) => ({ id, fields })),
+    [{ id: 'team', fields: ['inputs'] }],
+  )
+  assert.ok(changes.warnings.includes('automatic-action'))
+  const json = JSON.stringify(report)
+  assert.doesNotMatch(json, /private-edition/)
+  for (const value of ['private-edition-one', 'private-edition-two']) {
+    const fingerprint = digest({ default: value })
+    const inputTrace = [{ project: { $input: 'project' } }, [['project', ['project', fingerprint]]]]
+    assert.ok(!json.includes(fingerprint) && !json.includes(digest(inputTrace)))
+  }
+})
+
 test('team parts retain the parent contract, with no supplied implementation or execution grant', async (t) => {
   const options = await editions(t)
   const { part, nextPart, next, policy } = options
