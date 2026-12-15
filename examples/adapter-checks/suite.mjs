@@ -27,11 +27,73 @@ function unique(ids, id) {
   ids.add(id)
 }
 
+// Only v2 expected invoke outputs interpret markers. Never substitute values
+// into requests, or assume two adapters use the same receipt format.
+function expand(value, resolve) {
+  if (Array.isArray(value)) return value.map((item) => expand(item, resolve))
+  if (!object(value)) return value
+  if (Object.hasOwn(value, '$receipt')) {
+    fields(value, '$receipt')
+    return resolve(value.$receipt)
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, expand(v, resolve)]))
+}
+
+function registerOutput(step, action, receipts, outputs, compile) {
+  const { request, expect, id } = step
+  const schema = compile(action.output)
+  if (action.effect === 'write') {
+    fields(expect.output, '$receipt')
+    const ref = expect.output.$receipt
+    const first = receipts.deliveries.get(request.delivery)
+    if (first) {
+      check(
+        ref === first.id && isDeepStrictEqual(request, first.request),
+        'retry must match the first write',
+      )
+    } else {
+      check(ref === id, 'a write must name its own receipt')
+      receipts.deliveries.set(request.delivery, step)
+      receipts.ports.set(id, request.port)
+    }
+    // Step IDs are the public example values checked at planning time.
+    // Actual values must independently satisfy the same schema.
+    check(schema(ref), 'receipt outside reviewed schema')
+    outputs.set(step, (value, captured) => {
+      if (typeof value !== 'string' || !value.trim() || [...value].length > 400 || !schema(value))
+        return false
+      if (first) return captured.get(ref) === value
+      if ([...captured.values()].includes(value)) return false
+      captured.set(id, value)
+      return true
+    })
+  } else {
+    const example = expand(expect.output, (ref) => {
+      check(
+        receipts.ports.get(ref) === request.port && receipts.ports.has(ref),
+        'unknown receipt on this port',
+      )
+      return ref
+    })
+    check(schema(example), 'value outside reviewed schema')
+    outputs.set(
+      step,
+      (value, captured) =>
+        schema(value) &&
+        isDeepStrictEqual(
+          value,
+          expand(expect.output, (ref) => captured.get(ref)),
+        ),
+    )
+  }
+}
+
 // The caller supplies the same starter files that passed review-adapter.
 // The suite can select reviewed ports, but cannot supply schemas or code.
-export function validateSuite(suite, review, contracts, component, runtime) {
+export function validateSuite(suite, review, contracts, component, runtime, outputs = new Map()) {
   fields(suite, 'apiVersion', 'requires', 'provides', 'cases')
-  check(suite.apiVersion === 'orgkit/adapter-checks-v1', 'unsupported apiVersion')
+  const receiptsV2 = suite.apiVersion === 'orgkit/adapter-checks-v2'
+  check(receiptsV2 || suite.apiVersion === 'orgkit/adapter-checks-v1', 'unsupported apiVersion')
   check(
     Array.isArray(suite.cases) && suite.cases.length >= 1 && suite.cases.length <= 16,
     'expected 1–16 cases',
@@ -105,7 +167,8 @@ export function validateSuite(suite, review, contracts, component, runtime) {
     }
   }
 
-  function invoke(request, expect, reject) {
+  function invoke(step, receipts) {
+    const { request, expect, reject } = step
     const supplied = Object.hasOwn(request, 'delivery')
     fields(request, 'op', 'port', 'action', 'input', ...(supplied ? ['delivery'] : []))
     const action = member(request.port, 'actions', request.action)
@@ -115,7 +178,8 @@ export function validateSuite(suite, review, contracts, component, runtime) {
     conform(action.input, request.input)
     if (!reject) {
       fields(expect, 'output')
-      conform(action.output, expect.output)
+      if (receiptsV2) registerOutput(step, action, receipts, outputs, (schema) => ajv.compile(schema))
+      else conform(action.output, expect.output)
     }
   }
 
@@ -129,6 +193,7 @@ export function validateSuite(suite, review, contracts, component, runtime) {
     total += steps.length
     check(total <= 64, 'more than 64 steps')
     const ids = new Set()
+    const receipts = { deliveries: new Map(), ports: new Map() }
     for (const [index, step] of steps.entries()) {
       const reject = step?.reject === true
       fields(step, 'id', 'request', reject ? 'reject' : 'expect')
@@ -140,7 +205,7 @@ export function validateSuite(suite, review, contracts, component, runtime) {
       const ending = index >= steps.length - 2
       check(ending === (op === 'destroy'), 'end with exactly two destroys')
       if (op === 'apply') apply(request, expect)
-      else if (op === 'invoke') invoke(request, expect, reject)
+      else if (op === 'invoke') invoke(step, receipts)
       else if (op === 'status') {
         fields(request, 'op')
         fields(expect, 'healthy')

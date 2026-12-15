@@ -9,11 +9,12 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { digest, ensure, file, limit, parse, read, sha } from './json.mjs'
+import { gitSnapshot } from './git.mjs'
 import { invoke } from './invoke.mjs'
 import { validateSuite } from './suite.mjs'
 import { endorse, planFor, reportFor, verify } from './proof.mjs'
 
-const bundled = fileURLToPath(new URL('./orgkit-runtime-1.13.0', import.meta.url))
+const bundled = fileURLToPath(new URL('./orgkit-runtime-1.36.0', import.meta.url))
 export const runtime =
   process.env.ORGKIT_RUNTIME ??
   (existsSync(bundled) ? bundled : fileURLToPath(new URL('../../', import.meta.url)))
@@ -44,12 +45,15 @@ async function folder(path) {
   ensure(stat?.isDirectory(), 'Expected a regular directory')
 }
 
+function adapterNames(language) {
+  return language === 'node'
+    ? ['LICENSE', 'adapter.mjs', 'handlers.mjs', 'provider.mjs', 'routes.json']
+    : ['LICENSE', 'adapter.py', 'handlers.py', 'orgkit_provider.py', 'routes.json']
+}
+
 async function bundleBytes(directory, language) {
   await folder(directory)
-  const names =
-    language === 'node'
-      ? ['LICENSE', 'adapter.mjs', 'handlers.mjs', 'provider.mjs', 'routes.json']
-      : ['LICENSE', 'adapter.py', 'handlers.py', 'orgkit_provider.py', 'routes.json']
+  const names = adapterNames(language)
   ensure(
     isDeepStrictEqual((await readdir(directory)).sort(), names),
     'Unexpected or missing starter files',
@@ -84,25 +88,36 @@ async function reviewSnapshot(bytes, manifest, contracts, policy) {
 
 async function checkerDigest() {
   const files = []
-  for (const name of ['checks', 'invoke', 'json', 'proof', 'suite']) {
+  for (const name of ['checks', 'git', 'invoke', 'json', 'proof', 'suite']) {
     const source = fileURLToPath(new URL('./' + name + '.mjs', import.meta.url))
     files.push([name + '.mjs', sha(await file(source))])
   }
   return digest(files)
 }
 
-export async function prepare(project, suitePath, { policy, container }) {
+export async function prepare(project, suitePath, { policy, container, commit }) {
   ensure(isAbsolute(runtime), 'Use an absolute trusted ORGKIT_RUNTIME')
   ensure(container === undefined || pinnedImage.test(container), 'Use an image pinned by SHA-256')
   const pkg = await read(join(runtime, 'package.json'))
-  ensure(pkg.name === 'orgkit' && pkg.version === '1.13.0', 'Expected OrgKit runtime 1.13.0')
+  ensure(pkg.name === 'orgkit' && pkg.version === '1.36.0', 'Expected OrgKit runtime 1.36.0')
   await folder(project)
-  const manifestBytes = await file(join(project, 'component.json'))
+  const tree = commit === undefined ? undefined : await gitSnapshot(project, commit)
+  const manifestBytes = tree ? tree.get('component.json') : await file(join(project, 'component.json'))
   const component = parse(manifestBytes)
-  const contractsBytes = await file(join(project, 'contracts.json'), 4 * limit)
+  const contractsBytes = tree
+    ? tree.get('contracts.json')
+    : await file(join(project, 'contracts.json'), 4 * limit)
   const contracts = parse(contractsBytes, 4 * limit)
   ensure(['node', 'python'].includes(contracts.language), 'Use a generated Node or Python starter')
-  const bytes = await bundleBytes(join(project, 'adapter'), contracts.language)
+  const names = adapterNames(contracts.language)
+  if (tree)
+    ensure(
+      tree.size === 7 && names.every((name) => tree.has('adapter/' + name)),
+      'Unexpected or missing committed starter files',
+    )
+  const bytes = tree
+    ? new Map(names.map((name) => [name, tree.get('adapter/' + name)]))
+    : await bundleBytes(join(project, 'adapter'), contracts.language)
   const raw = await file(suitePath)
   const suite = parse(raw)
   const review = await reviewSnapshot(bytes, manifestBytes, contractsBytes, policy)
@@ -113,15 +128,17 @@ export async function prepare(project, suitePath, { policy, container }) {
       review.inventory === digest([...bytes].map(([name, data]) => [name, sha(data)])),
     'Unexpected adapter review',
   )
-  validateSuite(suite, review, contracts, component, runtime)
+  const outputs = new Map()
+  validateSuite(suite, review, contracts, component, runtime, outputs)
   const plan = planFor(review, suite, {
     suiteDigest: sha(raw),
     contractsDigest: sha(contractsBytes),
     checker: await checkerDigest(),
     container,
     version: pkg.version,
+    revision: tree ? { commit, componentFile: sha(manifestBytes) } : undefined,
   })
-  return { plan, review, component, suite, bytes, container }
+  return { plan, review, component, suite, bytes, container, outputs }
 }
 
 async function checkStage(bundle, cwd, review) {
@@ -133,13 +150,19 @@ async function checkStage(bundle, cwd, review) {
   )
 }
 
-function matches(step, reply) {
+function matches(step, reply, outputs, receipts) {
   if (step.reject) return reply.ok === false
   if (reply.ok !== true) return false
   const { ok, ...value } = reply
   const { op } = step.request
   if (['apply', 'status'].includes(op) && typeof value.summary === 'string') delete value.summary
   if (op === 'apply' && !Object.hasOwn(value, 'events')) value.events = []
+  if (outputs.has(step))
+    return (
+      Object.keys(value).length === 1 &&
+      Object.hasOwn(value, 'output') &&
+      outputs.get(step)(value.output, receipts)
+    )
   return isDeepStrictEqual(value, step.expect)
 }
 
@@ -161,6 +184,7 @@ export async function run(prepared, { state, approve }) {
     const cwd = join(base, 'case-' + (index + 1))
     await mkdir(cwd, privateDir)
     const previous = new Map()
+    const receipts = new Map()
     for (const step of item.steps) {
       const request = {
         apiVersion: 'orgkit/provider-v1',
@@ -182,7 +206,10 @@ export async function run(prepared, { state, approve }) {
       } catch {
         throw Error(label + ' did not return a valid provider response')
       }
-      ensure(matches(step, reply), label + ' differed from the reviewed expectation')
+      ensure(
+        matches(step, reply, prepared.outputs, receipts),
+        label + ' differed from the reviewed expectation',
+      )
       await checkStage(bundle, cwd, review)
     }
   }
@@ -191,7 +218,7 @@ export async function run(prepared, { state, approve }) {
 
 // Also check the published bytes when a consumer supplies a registry release.
 // The same inventory with a different entry point is not the reviewed program.
-function publication({ review, bytes }, adapter, policy) {
+export function publication({ review, bytes, plan }, adapter, policy) {
   const entries = cli('catalog', '--policy', resolve(policy))
   const find = (ref) => entries.find(({ manifest: m }) => m.name + '@' + m.version === ref)
   const component = find(review.component)
@@ -204,6 +231,7 @@ function publication({ review, bytes }, adapter, policy) {
       a?.kind === 'Adapter' &&
       a.runner === review.language &&
       b?.entry === review.entry &&
+      (!plan.statement.predicate.revision || b.revision === plan.statement.predicate.revision.commit) &&
       b.inventory === review.inventory &&
       isDeepStrictEqual(review.files, b.files),
     reason,
@@ -247,7 +275,7 @@ const commands = {
   verify: ['evidence', 'public-key'],
 }
 const usage = [
-  'node checks.mjs COMMAND PROJECT SUITE --policy POLICY [--container IMAGE@sha256:DIGEST] [--out NEW_FILE]',
+  'node checks.mjs COMMAND PROJECT SUITE --policy POLICY [--commit FULL_OID] [--container IMAGE@sha256:DIGEST] [--out NEW_FILE]',
   '  plan     inspect approved contracts, actions and adapter bytes without executing the adapter',
   '  run      --approve DIGEST --state NEW_DIRECTORY',
   '  endorse  --approve DIGEST --report REPORT --key PRIVATE_KEY',
@@ -268,7 +296,7 @@ async function main() {
   const [cmd] = process.argv.slice(2)
   if (!cmd || cmd === '--help') return console.log(usage)
   ensure(Object.hasOwn(commands, cmd), usage)
-  const names = ['policy', 'out', 'container', ...commands[cmd]]
+  const names = ['policy', 'out', 'container', 'commit', ...commands[cmd]]
   if (cmd === 'verify') names.push('adapter')
   let args
   try {

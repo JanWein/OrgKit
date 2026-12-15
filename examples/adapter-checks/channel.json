@@ -1,0 +1,578 @@
+{
+  "apiVersion": "orgkit/adapter-checks-v2",
+  "requires": {
+    "queue": {
+      "ref": "forge/queue@1.0.0",
+      "sha256": "86d4d785a8d93c646ac6d3c313f62cc47fc4bfec2fbf1d2d142672bf9ca18dad",
+      "signer": "13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b"
+    }
+  },
+  "provides": {
+    "channel": {
+      "ref": "forge/channel@1.0.0",
+      "sha256": "faea412d3d0aff3576dd347a82b1ea39566d5aff4f76038623381ace81d5332a",
+      "signer": "13cdd40a6160f5703651173c46f41927566492d3429d860e9d15c2daaceae62b"
+    }
+  },
+  "cases": [
+    {
+      "id": "notice-replay-and-order",
+      "steps": [
+        {
+          "id": "one-ticket",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000001",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 1
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 1,
+                "messages": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "ready",
+          "request": {
+            "op": "status"
+          },
+          "expect": {
+            "healthy": true
+          }
+        },
+        {
+          "id": "empty",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": []
+          }
+        },
+        {
+          "id": "reject-missing-delivery",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+            }
+          },
+          "reject": true
+        },
+        {
+          "id": "reject-altered-text",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "This message was not reviewed."
+            },
+            "delivery": "8888888888888888888888888888888888888888888888888888888888888888"
+          },
+          "reject": true
+        },
+        {
+          "id": "empty-after-rejections",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": []
+          }
+        },
+        {
+          "id": "first",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "first"
+            }
+          }
+        },
+        {
+          "id": "retry-first",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "first"
+            }
+          }
+        },
+        {
+          "id": "reject-different-input",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "number": 2,
+              "text": "billing · Review ticket #2 opened for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb."
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "reject": true
+        },
+        {
+          "id": "reject-different-project",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "stock",
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "number": 9,
+              "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc."
+            },
+            "delivery": "3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          "reject": true
+        },
+        {
+          "id": "only-first",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+                "reference": {
+                  "$receipt": "first"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "replay-one-ticket",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000001",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 1
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 1,
+                "messages": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "two-tickets",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000002",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 2
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 2,
+                "messages": 1
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "second",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "number": 2,
+              "text": "billing · Review ticket #2 opened for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb."
+            },
+            "delivery": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "second"
+            }
+          }
+        },
+        {
+          "id": "retry-after-second",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+            },
+            "delivery": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "first"
+            }
+          }
+        },
+        {
+          "id": "newest-first",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "text": "billing · Review ticket #2 opened for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+                "reference": {
+                  "$receipt": "second"
+                }
+              },
+              {
+                "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+                "reference": {
+                  "$receipt": "first"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "both-confirmed",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000003",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 2
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 2,
+                "messages": 2
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "keep-order",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "text": "billing · Review ticket #2 opened for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+                "reference": {
+                  "$receipt": "second"
+                }
+              },
+              {
+                "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+                "reference": {
+                  "$receipt": "first"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "disconnect",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        },
+        {
+          "id": "disconnect-again",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
+      "id": "delivery-scope",
+      "steps": [
+        {
+          "id": "start-empty",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000004",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 0
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 0,
+                "messages": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "separate-store",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": []
+          }
+        },
+        {
+          "id": "one-ticket",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000005",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 1
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 1,
+                "messages": 0
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "first",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "stock",
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "number": 9,
+              "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc."
+            },
+            "delivery": "4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "first"
+            }
+          }
+        },
+        {
+          "id": "new-delivery",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "stock",
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "number": 9,
+              "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc."
+            },
+            "delivery": "5555555555555555555555555555555555555555555555555555555555555555"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "new-delivery"
+            }
+          }
+        },
+        {
+          "id": "reject-second-project",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "billing",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 1,
+              "text": "billing · Review ticket #1 opened for commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa."
+            },
+            "delivery": "6666666666666666666666666666666666666666666666666666666666666666"
+          },
+          "reject": true
+        },
+        {
+          "id": "retry-new-delivery",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "post",
+            "input": {
+              "project": "stock",
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "number": 9,
+              "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc."
+            },
+            "delivery": "5555555555555555555555555555555555555555555555555555555555555555"
+          },
+          "expect": {
+            "output": {
+              "$receipt": "new-delivery"
+            }
+          }
+        },
+        {
+          "id": "two-receipts",
+          "request": {
+            "op": "invoke",
+            "port": "channel",
+            "action": "recent",
+            "input": {}
+          },
+          "expect": {
+            "output": [
+              {
+                "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc.",
+                "reference": {
+                  "$receipt": "new-delivery"
+                }
+              },
+              {
+                "text": "stock · Review ticket #9 opened for commit cccccccccccccccccccccccccccccccccccccccc.",
+                "reference": {
+                  "$receipt": "first"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "count-deliveries",
+          "request": {
+            "op": "apply",
+            "operationId": "00000000-0000-4000-8000-000000000006",
+            "inputs": {},
+            "dependencies": {
+              "queue": {
+                "opened": 1
+              }
+            }
+          },
+          "expect": {
+            "outputs": {
+              "channel": {
+                "tickets": 1,
+                "messages": 2
+              }
+            },
+            "events": []
+          }
+        },
+        {
+          "id": "ready",
+          "request": {
+            "op": "status"
+          },
+          "expect": {
+            "healthy": true
+          }
+        },
+        {
+          "id": "disconnect",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        },
+        {
+          "id": "disconnect-again",
+          "request": {
+            "op": "destroy"
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ]
+}

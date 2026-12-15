@@ -32,10 +32,10 @@ class AdapterChecks(unittest.TestCase):
         self.runtime = Path(work.name) / "runtime.zip"
         self.destination = Path(work.name) / "new release"
         self.entries = {
-            "orgkit-runtime-1.13.0/orgkit": (0o100755, b"#!/bin/sh\n"),
-            "orgkit-runtime-1.13.0/bin/orgkit.js": (0o100755, b"// CLI\n"),
-            "orgkit-runtime-1.13.0/assets/data": (0o100644, b"\x00\xff\r\n"),
-            "orgkit-runtime-1.13.0/LICENSE": (0o100644, b"runtime license"),
+            "orgkit-runtime-1.36.0/orgkit": (0o100755, b"#!/bin/sh\n"),
+            "orgkit-runtime-1.36.0/bin/orgkit.js": (0o100755, b"// CLI\n"),
+            "orgkit-runtime-1.36.0/assets/data": (0o100644, b"\x00\xff\r\n"),
+            "orgkit-runtime-1.36.0/LICENSE": (0o100644, b"runtime license"),
         }
         self.runtime.write_bytes(archive(self.entries))
         self.source = {path: (0o100644, path.encode()) for path in kit.ADDON}
@@ -51,7 +51,9 @@ class AdapterChecks(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     def test_exact_inventory_checksums_and_repeatability(self):
-        self.assertEqual(len(kit.ADDON), 21)
+        self.assertEqual(len(kit.ADDON), 31)
+        self.assertTrue({"channel.py", "channel.mjs", "channel.json", "git.mjs", "channel-demo.mjs",
+                         "channel-hub.mjs", "channel-layers.mjs"} <= set(kit.ADDON.values()))
         self.assertTrue({"project.json", "desk.json", "workflow.mjs"} <= set(kit.ADDON.values()))
         with self.pin_fixture(), patch.object(kit.subprocess, "check_output",
                                               return_value=archive(self.source)) as git:
@@ -66,7 +68,7 @@ class AdapterChecks(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 kit.build(self.runtime, self.destination)
             self.assertEqual(first.read_bytes(), second.read_bytes())
-        root = "orgkit-adapter-checks-1.0.0"
+        root = "orgkit-adapter-checks-1.1.0"
         self.assertEqual(first.name, root + ".zip")
         expected = {**self.entries, **{kit.ADDON[p]: entry for p, entry in self.source.items()}}
         checksums = "".join(hashlib.sha256(data).hexdigest() + "  " + name + "\n"
@@ -98,7 +100,7 @@ class AdapterChecks(unittest.TestCase):
         for entries in (
             {},
             {**self.entries, "outside": (0o100644, b"bad")},
-            {**self.entries, "orgkit-runtime-1.13.0/OrgKit": (0o100644, b"conflict")},
+            {**self.entries, "orgkit-runtime-1.36.0/OrgKit": (0o100644, b"conflict")},
         ):
             self.runtime.write_bytes(archive(entries))
             with self.subTest(paths=list(entries)), self.pin_fixture(), \

@@ -8,7 +8,11 @@ import { digest, ensure, parse, sha } from './json.mjs'
 const header = { alg: 'Ed25519', typ: 'application/vnd.in-toto+json' }
 const jose = (runtime) => createRequire(join(runtime, 'package.json'))('jose')
 
-export function planFor(review, suite, { suiteDigest, contractsDigest, checker, container, version }) {
+export function planFor(
+  review,
+  suite,
+  { suiteDigest, contractsDigest, checker, container, version, revision },
+) {
   const [name, ref] = [review.component, review.componentDigest]
   const cases = suite.cases.map((item) => ({
     id: item.id,
@@ -31,6 +35,7 @@ export function planFor(review, suite, { suiteDigest, contractsDigest, checker, 
     ],
     predicate: {
       source: review.source,
+      ...(revision && { revision }),
       contracts: contractsDigest,
       suite: suiteDigest,
       checker,

@@ -133,7 +133,7 @@ test('bounds cases and steps globally, keeping step IDs local to a case', () => 
 
 test('rejects unknown fields and enforces a successful apply and two final destroys', () => {
   rejects(
-    (_, s) => (s.apiVersion = 'orgkit/adapter-checks-v2'),
+    (_, s) => (s.apiVersion = 'orgkit/adapter-checks-v3'),
     (_, s) => (s.runtime = '/tmp'),
     (_, s) => (s.cases[0].extra = true),
     (steps) => (steps[0].command = 'extra'),

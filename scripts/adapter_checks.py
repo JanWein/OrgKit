@@ -14,14 +14,17 @@ else:
 
 
 REPO = Path(__file__).resolve().parents[1]
-RUNTIME = "orgkit-runtime-1.13.0"
-RUNTIME_SHA256 = "ae5004b749f289361c180aa20d34df973a7915ccd5a0385dfcd261f4f9eb2d6d"
-ROOT = "orgkit-adapter-checks-1.0.0"
+RUNTIME = "orgkit-runtime-1.36.0"
+RUNTIME_SHA256 = "345b56eb1d59404a0be8283fc73766e462d7aa69302f29c32c1983c35271fe58"
+ROOT = "orgkit-adapter-checks-1.1.0"
 ADDON = {
     "examples/adapter-checks/" + name: name
     for name in (
         "checks.mjs", "json.mjs", "invoke.mjs", "invoke.test.mjs",
         "suite.mjs", "suite.test.mjs", "proof.mjs", "proof.test.mjs",
+        "git.mjs", "git.test.mjs", "channel.py", "channel.mjs", "channel.json",
+        "channel-demo.mjs", "channel-hub.mjs", "channel-layers.mjs",
+        "receipts.test.mjs", "channel.test.mjs",
         "tickets.mjs", "queue.json", "demo.mjs", "checks.test.mjs",
         "desk.json", "project.json", "workflow.mjs",
         "README.md", "ANLEITUNG.md", "verify.py", "test_verify.py", "requirements.txt",

@@ -41,14 +41,14 @@ jobs:
           python-version: '3.12'
       - run: |
           python -B scripts/test_adapter_checks.py
-          curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.13.0/orgkit-runtime-1.13.0.zip -o runtime.zip
+          curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.36.0/orgkit-runtime-1.36.0.zip -o runtime.zip
           python -B scripts/adapter_checks.py runtime.zip bundle
           python -B scripts/adapter_checks.py runtime.zip "$RUNNER_TEMP/rebuild"
-          cmp bundle/orgkit-adapter-checks-1.0.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.0.0.zip"
+          cmp bundle/orgkit-adapter-checks-1.1.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.1.0.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adapter-checks-1
-          path: bundle/orgkit-adapter-checks-1.0.0.zip
+          path: bundle/orgkit-adapter-checks-1.1.0.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -60,6 +60,8 @@ jobs:
     outputs:
       node: ${{ steps.native.outputs.node }}
       python: ${{ steps.native.outputs.python }}
+      node_channel: ${{ steps.native.outputs.node_channel }}
+      python_channel: ${{ steps.native.outputs.python_channel }}
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -74,44 +76,52 @@ jobs:
       - id: native
         name: Approve the Node and Python plans and export only their reports
         run: |
-          unzip -q orgkit-adapter-checks-1.0.0.zip -d "$RUNNER_TEMP/run here"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.0.0"
+          unzip -q orgkit-adapter-checks-1.1.0.zip -d "$RUNNER_TEMP/run here"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.1.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs sample > demo.json
           jq -e '.executed == false and .providerGrantsAdded == 0' demo.json
           mkdir "$RUNNER_TEMP/reports"
-          for lang in node python; do
-            node checks.mjs plan "sample/$lang" queue.json --policy sample/catalog/policy.json --out "$lang-plan.json"
+          for lang in node python node-channel python-channel; do
+            suite=queue.json
+            if [[ "$lang" == *-channel ]]; then suite=channel.json; fi
+            node checks.mjs plan "sample/$lang" "$suite" --policy sample/catalog/policy.json --out "$lang-plan.json"
             approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' "$lang-plan.json")
             jq -e --arg lang "$lang" --arg digest "$approval" '.[$lang].approval == $digest' demo.json
-            node checks.mjs run "sample/$lang" queue.json --policy sample/catalog/policy.json \
+            node checks.mjs run "sample/$lang" "$suite" --policy sample/catalog/policy.json \
               --approve "$approval" --state "$lang-state" --out "$RUNNER_TEMP/reports/$lang-report.json"
-            jq -e --arg lang "$lang" '.predicate | .language == $lang and .environment == "native" and (.completed | type == "string")' "$RUNNER_TEMP/reports/$lang-report.json"
-            echo "$lang=$approval" >> "$GITHUB_OUTPUT"
+            jq -e --arg lang "$lang" '.predicate | .language == ($lang | split("-")[0]) and ([.cases[].steps[]] | length) == 32 and ([.cases[].steps[] | select(.outcome == "reject")] | length) == 5 and .environment == "native" and (.completed | type == "string")' "$RUNNER_TEMP/reports/$lang-report.json"
+            echo "${lang/-/_}=$approval" >> "$GITHUB_OUTPUT"
           done
       - name: Require a distinct approval for the network-disabled Node container
         env:
           IMAGE: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
         run: |
           docker pull "$IMAGE"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.0.0"
-          node checks.mjs plan sample/node queue.json --policy sample/catalog/policy.json --container "$IMAGE" --out docker-plan.json
-          approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' docker-plan.json)
-          test "$approval" != "$(jq -er .node.approval demo.json)"
-          node checks.mjs run sample/node queue.json --policy sample/catalog/policy.json --container "$IMAGE" \
-            --approve "$approval" --state docker-state --out docker-report.json
-          jq -e --arg image "$IMAGE" '.predicate | .environment == $image and (.completed | type == "string")' docker-report.json
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.1.0"
+          for lang in node node-channel; do
+            suite=queue.json
+            if [[ "$lang" == node-channel ]]; then suite=channel.json; fi
+            node checks.mjs plan "sample/$lang" "$suite" --policy sample/catalog/policy.json --container "$IMAGE" --out "$lang-docker-plan.json"
+            approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' "$lang-docker-plan.json")
+            test "$approval" != "$(jq -er --arg lang "$lang" '.[$lang].approval' demo.json)"
+            node checks.mjs run "sample/$lang" "$suite" --policy sample/catalog/policy.json --container "$IMAGE" \
+              --approve "$approval" --state "$lang-docker-state" --out "$lang-docker-report.json"
+            jq -e --arg image "$IMAGE" '.predicate | .environment == $image and (.completed | type == "string")' "$lang-docker-report.json"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adapter-native-reports
           path: |
             ${{ runner.temp }}/reports/node-report.json
             ${{ runner.temp }}/reports/python-report.json
+            ${{ runner.temp }}/reports/node-channel-report.json
+            ${{ runner.temp }}/reports/python-channel-report.json
           retention-days: 1
           if-no-files-found: error
 
   review:
-    name: Rebuild plans and endorse both reports on a separate runner
+    name: Rebuild plans and endorse four reports on a separate runner
     needs: exercise
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -133,21 +143,25 @@ jobs:
         env:
           NODE_APPROVAL: ${{ needs.exercise.outputs.node }}
           PYTHON_APPROVAL: ${{ needs.exercise.outputs.python }}
+          NODE_CHANNEL: ${{ needs.exercise.outputs.node_channel }}
+          PYTHON_CHANNEL: ${{ needs.exercise.outputs.python_channel }}
         run: |
           umask 077
-          unzip -q orgkit-adapter-checks-1.0.0.zip -d "$RUNNER_TEMP/reviewer kit"
-          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.0.0"
+          unzip -q orgkit-adapter-checks-1.1.0.zip -d "$RUNNER_TEMP/reviewer kit"
+          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.1.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs local > local.json
-          jq -e --arg n "$NODE_APPROVAL" --arg p "$PYTHON_APPROVAL" \
-            '.executed == false and .providerGrantsAdded == 0 and .node.approval == $n and .python.approval == $p' local.json
+          jq -e --arg n "$NODE_APPROVAL" --arg p "$PYTHON_APPROVAL" --arg nc "$NODE_CHANNEL" --arg pc "$PYTHON_CHANNEL" \
+            '.executed == false and .providerGrantsAdded == 0 and .node.approval == $n and .python.approval == $p and .["node-channel"].approval == $nc and .["python-channel"].approval == $pc' local.json
           mkdir "$RUNNER_TEMP/proofs"
-          cli=orgkit-runtime-1.13.0/bin/orgkit.js
+          cli=orgkit-runtime-1.36.0/bin/orgkit.js
           key="$RUNNER_TEMP/private/reviewer"
           node "$cli" keygen "$key" > /dev/null
-          for lang in node python; do
+          for lang in node python node-channel python-channel; do
+            suite=queue.json
+            if [[ "$lang" == *-channel ]]; then suite=channel.json; fi
             approval=$(jq -er --arg lang "$lang" '.[$lang].approval | select(test("^[a-f0-9]{64}$"))' local.json)
-            node checks.mjs endorse "local/$lang" queue.json --policy local/catalog/policy.json \
+            node checks.mjs endorse "local/$lang" "$suite" --policy local/catalog/policy.json \
               --approve "$approval" --report "$RUNNER_TEMP/incoming/$lang-report.json" \
               --key "$key.key" --out "$RUNNER_TEMP/proofs/$lang-proof.json"
           done
@@ -160,19 +174,21 @@ jobs:
           path: |
             ${{ runner.temp }}/proofs/node-proof.json
             ${{ runner.temp }}/proofs/python-proof.json
+            ${{ runner.temp }}/proofs/node-channel-proof.json
+            ${{ runner.temp }}/proofs/python-channel-proof.json
             ${{ runner.temp }}/proofs/reviewer.pub
           retention-days: 1
           if-no-files-found: error
 
   verify:
-    name: Verify the two proofs with Node and Python on ${{ matrix.os }}
+    name: Verify four proofs and run the organisation with Node and Python on ${{ matrix.os }}
     needs: review
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 24
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -192,7 +208,7 @@ jobs:
         env:
           EXPECTED_FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
         run: |
-          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.0.0.zip'
+          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.1.0.zip'
           $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'check proofs here')
           [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
           Set-Location -LiteralPath (Join-Path $base $zip.BaseName)
@@ -200,20 +216,21 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $proofs = Join-Path $env:RUNNER_TEMP 'proofs'
           $key = Join-Path $proofs 'reviewer.pub'
-          $identity = node orgkit-runtime-1.13.0/bin/orgkit.js fingerprint $key | ConvertFrom-Json
+          $identity = node orgkit-runtime-1.36.0/bin/orgkit.js fingerprint $key | ConvertFrom-Json
           if ($LASTEXITCODE -or $env:EXPECTED_FINGERPRINT -cnotmatch '^[a-f0-9]{64}$' -or $identity.fingerprint -cne $env:EXPECTED_FINGERPRINT) {
             throw 'Unexpected reviewer fingerprint'
           }
           $local = node demo.mjs consumer | ConvertFrom-Json
           if ($LASTEXITCODE -or $local.executed -ne $false -or $local.providerGrantsAdded -ne 0) { throw 'Unexpected local demo' }
-          foreach ($lang in 'node', 'python') {
+          foreach ($lang in 'node', 'python', 'node-channel', 'python-channel') {
+            $suite = if ($lang.EndsWith('-channel')) { 'channel.json' } else { 'queue.json' }
             $plan = "$lang-plan.json"
             $proof = Join-Path $proofs "$lang-proof.json"
-            node checks.mjs plan "consumer/$lang" queue.json --policy consumer/catalog/policy.json --out $plan
+            node checks.mjs plan "consumer/$lang" $suite --policy consumer/catalog/policy.json --out $plan
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $approval = (Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).approval
             if ($approval -cne $local.$lang.approval) { throw 'Local plan changed' }
-            $js = node checks.mjs verify "consumer/$lang" queue.json --policy consumer/catalog/policy.json --evidence $proof --public-key $key | ConvertFrom-Json
+            $js = node checks.mjs verify "consumer/$lang" $suite --policy consumer/catalog/policy.json --evidence $proof --public-key $key | ConvertFrom-Json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $py = python -B verify.py $plan $proof $key | ConvertFrom-Json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -224,6 +241,18 @@ jobs:
             }
             Write-Output "Verified $lang evidence against the local plan with Node and Python"
           }
+          $proof = Join-Path $proofs 'python-channel-proof.json'
+          $evidence = @('--evidence', $proof, '--public-key', $key, '--fingerprint', $env:EXPECTED_FINGERPRINT)
+          $plan = node channel-demo.mjs @evidence | ConvertFrom-Json
+          if ($LASTEXITCODE -or $plan.executed -ne $false -or $plan.endorsed -ne $true -or $plan.approval -cnotmatch '^[a-f0-9]{64}$') { throw 'Unexpected organisation preview' }
+          $run = node channel-demo.mjs @evidence --approve $plan.approval | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.executed -ne $true -or $run.approval -cne $plan.approval -or $run.endorsed -ne $true -or
+              $run.steps -ne 32 -or $run.signers -ne 5 -or ($run.transfers -join ',') -cne '6,8,9,10' -or
+              $run.root -cne 'company/engineering' -or $run.commits -ne 2 -or $run.tickets -ne 2 -or $run.notices -ne 2 -or
+              $run.approvals -ne 4 -or $run.restarts -ne 2 -or $run.changedHandlerDenied -ne $true -or $run.remaining -ne 0) {
+            throw 'Unexpected channel exercise result'
+          }
+          $run | ConvertTo-Json -Compress
           python -B -m unittest test_verify
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test *.test.mjs
@@ -231,7 +260,7 @@ jobs:
 
   provenance:
     name: Attest the tested adapter checks ZIP
-    if: github.ref == 'refs/tags/adapter-checks-v1.0.0' && github.event_name == 'push'
+    if: github.ref == 'refs/tags/adapter-checks-v1.1.0' && github.event_name == 'push'
     needs: [package, exercise, review, verify]
     runs-on: ubuntu-latest
     permissions:
@@ -244,5 +273,5 @@ jobs:
           name: adapter-checks-1
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: orgkit-adapter-checks-1.0.0.zip
+          subject-path: orgkit-adapter-checks-1.1.0.zip
           create-storage-record: false

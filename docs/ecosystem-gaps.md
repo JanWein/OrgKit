@@ -350,7 +350,13 @@ The earlier demonstration publisher could read three private keys. The [new CLI 
 
 The controlled workflow has two complementary trials. One publishes updates at runtime under shared key custody. The second isolates the signing jobs, prepares all three editions ahead of time and hands the public files to another host. See the [decision and limits](decisions/0041-layer-publishers.md).
 
-## Next evidence after 1.36.0 and Portfolio Audit 1.2
+## Check a channel from source to a nested organization
+
+The original ticket demonstration hard-coded a local receipt format and the signed checker targeted runtime 1.13.0. A channel using opaque receipts could satisfy the contract and fail that fixture. [Adapter Checks 1.1.0](../examples/adapter-checks/README.md) pairs with the released 1.36.0 runtime. The [decision](decisions/0042-channel-checks.md) covers receipt comparison, exact Git inputs and why the test stays outside the runtime. The [acceptance procedure](acceptance.md#adapter-checks-110-with-runtime-1360) separates conformance, endorsement, public definition transfer and operator grants.
+
+The organization exercise is deliberately limited to the reviewed synthetic channel and four specific layers. The reusable checker can examine an external starter at a chosen commit. The next test needs a separately maintained implementation with an independently reviewed profile. Exercise a supported channel update with waiting approvals and existing receipts, then measure how publication, withdrawal and identity changes reach a disconnected consumer. A signed report by itself cannot establish a trusted execution environment.
+
+## Next evidence after 1.36.0, Adapter Checks 1.1 and Portfolio Audit 1.2
 
 Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.
 

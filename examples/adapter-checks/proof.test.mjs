@@ -31,7 +31,7 @@ const settings = {
   suiteDigest: digest(suite),
   contractsDigest: sha('contracts'),
   checker: sha('checker'),
-  version: '1.13.0',
+  version: '1.36.0',
 }
 const plan = planFor(review, suite, settings)
 const encode = (text) => Buffer.from(text).toString('base64url')

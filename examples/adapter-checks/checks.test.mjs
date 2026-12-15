@@ -18,7 +18,7 @@ async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'orgkit test '))
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))
   const work = join(root, 'external starters')
-  const result = await demo(work)
+  const result = await demo(work, ['node', 'python'])
   assert.equal(result.executed, false)
   assert.equal(result.providerGrantsAdded, 0)
   const policy = join(work, 'catalog/policy.json')
