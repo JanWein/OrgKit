@@ -2,47 +2,76 @@
 // Exercise the actual Hub approvals and locks. No adapter or queue state is edited.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { pretty, read, sha } from '../core/io.js'
+import { keygen } from '../core/registry.js'
 import { proposeEdition, inspectEdition, applyEdition } from '../examples/project-directory/adopt.mjs'
+import { publishEdition } from '../examples/project-directory/publish-edition.mjs'
 
 const label = 'engineering-gitea-ci-matrix'
 const files = ['company.json', 'next-company.json', 'final-company.json']
 
-export async function editionReview(installation, planner, owner, whileStopped, initial, url) {
-  const { sources } = await read(resolve(installation, 'registry/policy.json'))
-  const designs = await Promise.all(files.map((file) => read(resolve(installation, file))))
+// Each later registry is created only after the previous release has a waiting job.
+export async function beginEditions(dir) {
+  const keys = resolve(dir, 'publisher-keys')
+  const { privateKey } = await keygen(resolve(dir, 'recipient-keys/local'))
+  let authority = await publishEdition(resolve(dir, 'edition-0'), keys, 0)
+  return {
+    authority,
+    recipientKey: privateKey,
+    async publish(stage) {
+      authority = await publishEdition(resolve(dir, 'edition-' + stage), keys, stage, authority)
+      return authority
+    },
+  }
+}
+
+export async function editionReview(installation, planner, owner, whileStopped, initial, url, series) {
+  const policyFile = resolve(installation, 'policy.json')
+  const workerFile = resolve(installation, 'worker/policy.json')
+  const worker = await readFile(workerFile)
+  const original = await read(policyFile)
+  let sources = original.sources
+  const designs = [await read(resolve(installation, files[0]))]
   const preserved = []
   let blockedRetarget = false
+  let latePublications = 0
+  let activeUnchanged = 0
 
-  async function cli(role, command, ...args) {
-    const script = fileURLToPath(new URL('../examples/project-directory/adopt.mjs', import.meta.url))
-    const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [script, command, new URL(url).port, ...args],
-      {
-        env: { PATH, SystemRoot, TEMP, TMP, TMPDIR, ORGKIT_TOKEN: process.env['ORGKIT_' + role] },
-        timeout: 120000,
-        windowsHide: true,
-      },
+  async function command(name, args, role) {
+    const script = fileURLToPath(
+      new URL('../examples/project-directory/' + name + '.mjs', import.meta.url),
     )
+    const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env
+    const env = { PATH, SystemRoot, TEMP, TMP, TMPDIR }
+    if (role) env.ORGKIT_TOKEN = process.env['ORGKIT_' + role]
+    const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], {
+      env,
+      timeout: 120000,
+      windowsHide: true,
+    })
     return JSON.parse(stdout)
   }
+  const cli = (role, action, ...args) => command('adopt', [action, new URL(url).port, ...args], role)
 
-  function verifyLock(lock, index) {
+  function releases(index) {
     const parent = '1.' + index + '.0'
     const project = '1.' + (index + 1) + '.0'
-    const retained = { ...lock.selections }
-    for (const [name, version] of [
+    return [
       ['local/teams', parent],
       ['organisations/' + label, parent],
       ['departments/' + label, parent],
       ['forge/' + label, project],
       ['forge/desk-gitea-issues-matrix', project],
-    ]) {
+    ]
+  }
+
+  function verifyLock(lock, index) {
+    const retained = { ...lock.selections }
+    for (const [name, version] of releases(index)) {
       const selected = Object.entries(lock.selections).filter(([ref]) => ref.startsWith(name + '@'))
       assert.equal(selected.length, 1)
       const digest = sources[name.split('/')[0]].snapshot[name + '@' + version]
@@ -63,8 +92,65 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     const workspace = await planner('workspace')
     assert.equal(workspace.revision, revision)
     assert.deepEqual(workspace.root, designs[index])
+    assert.deepEqual(workspace.inputs, {})
+    // The catalog can expand without changing the deployed root or its lock.
+    const catalog = new Map(
+      workspace.packages.map(({ manifest, sha256, signer }) => [
+        manifest.name + '@' + manifest.version,
+        { sha256, signer },
+      ]),
+    )
+    assert.equal(catalog.size, 8 + 5 * designs.length)
+    for (const stage of [0, 1, 2]) {
+      for (const [name, version] of releases(stage)) {
+        const ref = name + '@' + version
+        const ns = name.split('/')[0]
+        if (stage >= designs.length) assert(!catalog.has(ref))
+        else
+          assert.deepEqual(catalog.get(ref), {
+            sha256: sources[ns].snapshot[ref],
+            signer: original.sources[ns].fingerprint,
+          })
+      }
+    }
     verifyLock(workspace.lock, index)
     return workspace.lock
+  }
+
+  async function refresh(index, before, job) {
+    const candidate = resolve(installation, files[index])
+    await assert.rejects(readFile(candidate), { code: 'ENOENT' })
+    const { policy, sha256 } = await series.publish(index)
+    latePublications++
+    const args = [installation, String(index), policy, sha256]
+    const preview = await command('refresh', args)
+    assert.equal(preview.installed, false)
+    assert.match(preview.review, /^[a-f0-9]{64}$/)
+    await assert.rejects(readFile(candidate), { code: 'ENOENT' })
+    assert.deepEqual(await active(index - 1), before)
+    const installed = await command('refresh', [
+      ...args,
+      '--review',
+      preview.review,
+      '--recipient-key',
+      series.recipientKey,
+    ])
+    assert.equal(installed.installed, true)
+    assert.equal(installed.review, preview.review)
+    assert.equal(installed.sha256, preview.sha256)
+    assert.equal(sha(await readFile(candidate)), preview.sha256)
+    designs.push(await read(candidate))
+    const updated = await read(policyFile)
+    assert.deepEqual(updated.providers, original.providers)
+    sources = updated.sources
+    assert.deepEqual(await readFile(workerFile), worker)
+    assert.deepEqual(await active(index - 1), before)
+    assert.deepEqual(await owner('proposals'), [])
+    assert.deepEqual(
+      (await owner('deliveries')).filter((item) => item.status === 'waiting'),
+      [job],
+    )
+    activeUnchanged++
   }
 
   function verifyProposal(root, plan, proposal) {
@@ -168,6 +254,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     assert.equal(job.obsolete, false)
     const before = await active(index - 1)
     if (index === 1) await blockRetarget(job)
+    await refresh(index, before, job)
     const { outputs, lock } = await deploy(index, index + 1, true)
     assert.notDeepEqual(lock, before)
     assert.equal(outputs['tickets-billing'].opened, index - 1)
@@ -201,7 +288,13 @@ export async function editionReview(installation, planner, owner, whileStopped, 
       assert.equal(outputs['notices-' + id].messages, 1)
     }
     assert.deepEqual(await read(resolve(installation, files[0])), designs[0])
-    return { nestedUpdates: preserved.length, preserved, blockedRetarget }
+    return {
+      nestedUpdates: preserved.length,
+      preserved,
+      blockedRetarget,
+      latePublications,
+      activeUnchanged,
+    }
   }
   return { advance, finish }
 }

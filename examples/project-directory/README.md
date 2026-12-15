@@ -6,7 +6,7 @@ Choose a project for an existing Git checkout or Gitea repository. You can reuse
 
 ## Inspect before connecting anything
 
-Use Node.js 24 from the extracted [OrgKit 1.33.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
+Use Node.js 24 from the extracted [OrgKit 1.34.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
 
 ```sh
 node bin/orgkit.js search examples/project-directory/sample/indexes.json engineering-gitea-ci-matrix
@@ -75,7 +75,7 @@ This is a fresh installation. The local selection records team IDs. Project code
 
 ## Prepare updates before you install
 
-Follow the [three-edition guide](../../docs/organisation-updates.md) to expose ticket and message counts in stages. The new installer option requires a separately approved catalog that already contains all three editions. The original signed example supports the initial edition only.
+Follow the [three-edition guide](../../docs/organisation-updates.md) to expose ticket and message counts in stages. [Use later releases](../../docs/late-updates.md) to start with just the first edition and keep the recipient signing key outside the stack. The `--updates` option requires a separately approved catalog that already contains all three editions. The original signed example supports the initial edition only.
 
 ## Host a separate example
 

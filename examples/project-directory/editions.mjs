@@ -25,6 +25,10 @@ const deskLeaves = [
 const allLeaves = [...deskLeaves, 'catalog/gitea', 'status/commit-status', 'status/gitea-status']
 const leaf = (name) => read(new URL('../projects/' + name + '.json', import.meta.url))
 
+export function editionLeaves() {
+  return Promise.all(allLeaves.map(leaf))
+}
+
 export async function editionTemplates(variant, stage) {
   ensure(isDeepStrictEqual(variant, profile), 'Expected the engineering Gitea CI and Matrix project')
   ensure(stages.includes(stage), 'Choose edition 0, 1 or 2')
@@ -124,7 +128,7 @@ export async function buildEditions(target) {
     return openCatalog(policy)
   }
   try {
-    for (const item of await Promise.all(allLeaves.map(leaf))) await release(item)
+    for (const item of await editionLeaves()) await release(item)
     for (const layer of layers) {
       const catalog = await checkpoint()
       for (const stage of stages) {

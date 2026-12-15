@@ -393,10 +393,12 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
         updates = json.loads((root / "organisation-updates.json").read_text(encoding="utf-8"))
         preserved = updates["preserved"]
         assert updates["blockedRetarget"] is True and updates["nestedUpdates"] == 2
+        assert updates["latePublications"] == updates["activeUnchanged"] == 2
         assert len(preserved) == len(set(preserved)) == 2 and preserved[0] == billing[1]
         assert all(re.fullmatch("[a-f0-9]{64}", job) for job in preserved)
         evidence = {"nestedOrganisation": True, "verifiedAfterRestart": True,
                     "matchedObserverReceipts": 2, "nestedUpdates": updates["nestedUpdates"],
+                    "latePublications": updates["latePublications"], "activeUnchanged": updates["activeUnchanged"],
                     "preservedReviews": len(preserved), "blockedRetarget": updates["blockedRetarget"]}
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,

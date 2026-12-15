@@ -9,7 +9,7 @@ import { read, sha, write } from '../core/io.js'
 import { projectPortfolio } from '../examples/projects/portfolio.mjs'
 import { portfolioRelease } from '../examples/projects/portfolio-release.mjs'
 import { launchOffice } from '../tests/office-stack.js'
-import { editionReview } from './edition-review.mjs'
+import { beginEditions, editionReview } from './edition-review.mjs'
 
 let phase = 'fixture'
 // Run the standalone reader without any Hub, worker or registry credentials.
@@ -71,13 +71,12 @@ async function trial() {
     })
   }
   const installation = resolve(dir, 'recipient')
+  const series = nested && (await beginEditions(dir))
   async function install(base, settings) {
     if (nested) {
       phase = 'activate the signed organisation'
       const { activate } = await import('../examples/project-directory/activate.mjs')
-      const { buildEditions } = await import('../examples/project-directory/editions.mjs')
-      const authority = await buildEditions(resolve(dir, 'editions'))
-      return activate(base, settings, 4344, authority, { updates: true })
+      return activate(base, settings, 4344, series.authority, { recipientKey: series.recipientKey })
     }
     phase = 'issuer'
     const { archive, sha256, publisher, source } = await portfolioRelease(
@@ -161,7 +160,7 @@ async function trial() {
     }
     assert.notEqual(commits.billing, commits.stock)
     const editions =
-      nested && (await editionReview(installation, planner, owner, whileStopped, proposal, url))
+      nested && (await editionReview(installation, planner, owner, whileStopped, proposal, url, series))
     async function deliver(team) {
       const prefix = path(team),
         commit = commits[team.id]

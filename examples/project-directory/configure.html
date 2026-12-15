@@ -152,14 +152,24 @@
       input::placeholder {
         color: #637b79;
       }
+      #modes {
+        border: 0;
+        margin: 0;
+        padding: 0;
+      }
+      #modes legend {
+        font-weight: 650;
+        padding: 0;
+      }
       .option {
         display: flex;
         align-items: center;
         gap: 9px;
+        min-height: 34px;
         cursor: pointer;
       }
-      #updates {
-        width: 18px;
+      .option input {
+        flex: 0 0 18px;
         height: 18px;
         margin: 0;
         accent-color: #006652;
@@ -328,18 +338,36 @@
         <aside>
           <div class="cap" data-de="Privater Entwurf">Private draft</div>
           <h2 id="count"></h2>
-          <div>
+          <fieldset id="modes">
+            <legend data-de="Neue Installation">New installation</legend>
             <label class="option">
-              <input type="checkbox" id="updates" aria-describedby="updatesHint" autocomplete="off" />
+              <input type="radio" name="mode" id="standard" checked autocomplete="off" />
+              <span data-de="Mitgelieferte Vorlage">Bundled template</span>
+            </label>
+            <label class="option">
+              <input
+                type="radio"
+                name="mode"
+                id="updates"
+                aria-describedby="updatesHint"
+                autocomplete="off"
+              />
               <span data-de="Updates vorbereiten">Prepare updates</span>
             </label>
-            <small
-              id="updatesHint"
-              data-de="Für eine neue Installation mit zwei späteren Updates für Ticket- und Nachrichtenzähler. Die Teamdatei bleibt gleich."
-              >Set up a new installation for two later updates that add issue and message counts. The
-              team file stays the same.</small
+            <small id="updatesHint" data-de="Prüfe alle drei Versionen vor der Einrichtung."
+              >Review all three versions before setup.</small
             >
-          </div>
+            <label class="option">
+              <input type="radio" name="mode" id="late" aria-describedby="lateHint" autocomplete="off" />
+              <span data-de="Spätere Versionen übernehmen">Use later releases</span>
+            </label>
+            <small
+              id="lateHint"
+              data-de="Beginne mit einer Version und einem eigenen Signaturschlüssel. Prüfe jedes Update nach der Veröffentlichung."
+              >Start with one version and your own signing key. Review each update after
+              publication.</small
+            >
+          </fieldset>
           <p id="status" role="status"></p>
           <details>
             <summary data-de="Verbindungsdatei prüfen">Review connection file</summary>
@@ -398,6 +426,31 @@
                 a new stack folder and starts no services.
               </p>
             </div>
+            <div id="lateSetup" hidden>
+              <a id="lateGuide" data-de="Anleitung für spätere Versionen">Guide to later releases</a>
+              <p
+                data-de="Öffne im Laufzeitordner ein Terminal mit Node.js 24. Erzeuge für die eigene Organisation einmalig ein Schlüsselpaar. Bewahre den privaten Schlüssel getrennt von Installation, Herausgebern, Git und Cloud-Synchronisierung auf."
+              >
+                Open a terminal with Node.js 24 in the runtime directory. Create a key pair for your
+                organisation once. Keep the private key separate from the installation, publishers, Git
+                and cloud sync.
+              </p>
+              <pre>node bin/orgkit.js keygen ../private-key/selector</pre>
+              <p
+                data-de="Für eine lokale Probe kannst du die erste Version mit Testschlüsseln in einem neuen Ordner edition0 veröffentlichen."
+              >
+                For a local rehearsal you can publish the first version to a new edition0 folder using
+                test keys.
+              </p>
+              <pre>
+node examples/project-directory/publish-edition.mjs ../edition0 ../publisher-keys 0</pre>
+              <p
+                data-de="Prüfe die Herausgeber und die Richtlinie in edition0. Ersetze POLICY_SHA256 durch die unabhängig bestätigte Prüfsumme in Kleinbuchstaben. Die Einrichtung startet keine Dienste."
+              >
+                Check the publishers and the policy in edition0. Replace POLICY_SHA256 with the
+                independently confirmed lowercase digest. Setup starts no services.
+              </p>
+            </div>
             <pre id="activate"></pre>
           </li>
           <li>
@@ -412,6 +465,16 @@
               >Open portfolio with separate planner and operator accounts. Each issue and message needs
               its own approval and may be visible to others.</span
             >
+          </li>
+          <li id="lateNext" hidden>
+            <span
+              data-de="Sobald das erste Update in edition1 vorliegt, bestätige dessen Richtlinie separat. Ersetze NEXT_SHA256 durch ihre Prüfsumme. Dieser Befehl zeigt die Vorschau. Die Übernahme in den Katalog und die Freigabe der Bereitstellung sind getrennte Schritte."
+              >Once the first update is available in edition1, confirm its policy separately. Replace
+              NEXT_SHA256 with its digest. This command previews the changes. Importing the release into
+              the catalog and approving deployment are separate steps.</span
+            >
+            <pre>
+node examples/project-directory/refresh.mjs ../private/stack 1 ../edition1/policy.json NEXT_SHA256</pre>
           </li>
         </ol>
         <a id="guide" href="README.md" data-de="Vorlage prüfen und eigene Quellen verwenden"
@@ -484,6 +547,7 @@
         document.title = t('IT organisation', 'IT-Organisation') + ' · OrgKit'
         el('guide').href = t('README.md', 'START-DE.md')
         el('updateGuide').href = '../../docs/' + t('organisation-updates.md', 'organisationswechsel.md')
+        el('lateGuide').href = '../../docs/' + t('late-updates.md', 'spaetere-updates.md')
         el('single').href = '../projects/configure.html' + t('', '#de')
         for (const item of document.querySelectorAll('[data-de]')) {
           item.dataset.en ??= item.textContent
@@ -624,13 +688,20 @@
       function refresh() {
         const groups = rows()
         const size = groups.length
-        const updates = el('updates').checked
+        const late = el('late').checked
+        const updates = el('updates').checked || late
         el('standardSetup').hidden = updates
-        el('updateSetup').hidden = !updates
+        el('updateSetup').hidden = !el('updates').checked
+        el('lateSetup').hidden = el('lateNext').hidden = !late
+        let options = ''
+        if (late)
+          options =
+            ' --policy ../edition0/policy.json --sha256 POLICY_SHA256 --recipient-key ../private-key/selector.key'
+        else if (updates) options = ' --updates --policy ../rehearsal/policy.json --sha256 POLICY_SHA256'
         text(
           'activate',
           'node examples/project-directory/activate.mjs ../private/stack ../private/teams.json' +
-            (updates ? ' --updates --policy ../rehearsal/policy.json --sha256 POLICY_SHA256' : '') +
+            options +
             ' --port 4360',
         )
         text(
@@ -713,7 +784,7 @@
         if (focus) group.querySelector('input').focus()
       }
       el('language').addEventListener('change', translate)
-      el('updates').addEventListener('change', refresh)
+      el('modes').addEventListener('change', refresh)
       el('teams').addEventListener('input', refresh)
       document.querySelector('form').addEventListener('submit', (e) => e.preventDefault())
       el('addTeam').addEventListener('click', () => addTeam(true))

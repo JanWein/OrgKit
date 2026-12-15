@@ -330,11 +330,17 @@ The first offline handoff carried 48 complete designs. The four desks lacked the
 
 The first installer discarded its local signing key after preparing one selection. The [optional profile](organisation-updates.md) verifies three editions before setup and signs all three local selections in one session. The source definitions, worker programs and role assignments remain under separate control. Changes to exported aliases can alter a resource revision even when its executable and delivery route stay fixed.
 
-[Two controlled transitions](../qualification/edition-review.mjs) exercise real planner and operator calls, an outstanding ticket and notice, protected routing, a restart and separate readback. The [Studio comparison](../studio/proposal-diff.js) uses the concrete locked releases because changes between exact requests may leave the range-upgrade list empty. This evidence concerns a prearranged sequence under common administration. It does not cover changed implementations or independently timed releases.
+[Two controlled transitions](https://github.com/JanWein/OrgKit/blob/v1.33.0/qualification/edition-review.mjs) exercise real planner and operator calls, an outstanding ticket and notice, protected routing, a restart and separate readback. The [Studio comparison](../studio/proposal-diff.js) uses the concrete locked releases because changes between exact requests may leave the range-upgrade list empty. This evidence concerns a prearranged sequence under common administration. It does not cover changed implementations or independently timed releases.
 
-## Next evidence after 1.33.0 and Portfolio Audit 1.2
+## Releases arriving after setup in 1.34.0
 
-Maintain a recipient-owned signing identity outside the installation. Verify a later publication that was unavailable at setup, restore a previous private selection after a failure, and rehearse independently authorized key rotation. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
+The [optional late publication workflow](late-updates.md) separates publisher signing, local catalog confirmation, deployment and delivery approvals. The [controlled exercise](../qualification/edition-review.mjs) now publishes each additional release only while work is waiting. The receiver verifies new data against the earlier pins and original signers, admits it without changing the worker policy, and keeps the previous selection available. The [recovery tests](../tests/refresh-edition.test.js) check partially written data and reconstruct a missing private candidate from the latest approved catalog.
+
+This exercise does not establish independent ownership, protection against a full disk rollback, arbitrary new releases, zero downtime under load or recovery of an active deployment after data loss. See the [decision](decisions/0039-late-updates.md).
+
+## Next evidence after 1.34.0 and Portfolio Audit 1.2
+
+Restore the prior deployed selection through an operator-approved plan after a failed change. Rehearse independently authorized key rotation with a separately secured recovery identity. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
 
 
 The ordered reader follows a local checkout. Exercise it with an independently operated Matrix room and moderate interruptions over a sustained backlog. Rehearse a project handover while reviews are pending. Keep the approved ticket destination and retained history verifiable through the transition.

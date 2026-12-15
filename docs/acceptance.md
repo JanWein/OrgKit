@@ -1,5 +1,12 @@
 # Verification and release scope
 
+## Runtime 1.34.0
+
+1. Run `node --test tests/publish-edition.test.js tests/refresh-edition.test.js`. Require three cumulative public catalogs of 12, 16 and 20 signed releases. Check recipient key separation, rejected tampering, interrupted installation, identical retry, writer exclusion and recovery of a missing private candidate. See the [decision and limits](decisions/0039-late-updates.md).
+2. Run `node --test --test-name-pattern="two nested projects" tests/project-destinations.test.js`. The [live Hub trial](../qualification/edition-review.mjs) starts with 13 records. Require 18 and then 23 verified records only after each confirmed refresh. Verify the preceding deployment, unmodified worker policy and one waiting review through each change. Exercise both operator approvals.
+3. Require `latePublications: 2`, `activeUnchanged: 2` and all prior delivery checks in the [Gitea and Matrix trial](../qualification/projects.py). Verify a CI regression, restart, exact issue and notification counts and separate observer readback. The three publisher identities and recipient remain under common administration.
+4. Check the [offline form](../examples/project-directory/configure.html) in both languages and on a narrow screen. Switching among the three update choices must preserve the exported team configuration. Follow [the publisher and recipient guide](late-updates.md) for a manual rehearsal.
+
 ## Runtime 1.33.0
 
 1. Run `node --test tests/project-editions.test.js tests/organisation-updates.test.js tests/adopt-edition.test.js tests/proposal-diff.test.js`. Require separate drafts, signed prerequisite checks, 20 verified records, unchanged grants for two and twelve teams, rejected retargeting and stale approval, and an unavailable comparison for stale locks.

@@ -1,6 +1,6 @@
 # Mehrere Gitea-Projekte mit eigenen Matrix-Räumen betreiben
 
-[English](project-destinations.md) · OrgKit 1.33.0
+[English](project-destinations.md) · OrgKit 1.34.0
 
 Im Studio-Arbeitsbereich `portfolio` verwaltest du **1–12 Teams**. Jedes Team hat ein Gitea-Repository mit eigener Ticketverwaltung, eine verbindliche CI-Prüfung und einen Matrix-Raum. Bei erfolgreicher Prüfung bittet OrgKit um die Freigabe für ein echtes Ticket. Sobald Gitea das Ticket bestätigt hat, entscheidest du gesondert über die Nachricht im Raum. Beginne mit privaten Testprojekten.
 
@@ -12,9 +12,9 @@ Für die Aufnahme weiterer Teams in zwei Stufen kannst du [beide Versionen getre
 
 ## Dateien für den Betrieb vorbereiten
 
-**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.33.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
+**Runtime-ZIP.** Installiere Node.js 24 und folge der [Anleitung zum Herunterladen und Prüfen](../START.md#verify-and-open). Führe die Portfolio-Befehle im entpackten Verzeichnis `orgkit-runtime-1.34.0` aus. Studio und alle benötigten Pakete sind enthalten. Überspringe die npm-Befehle.
 
-**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.33.0.
+**Optional aus dem Quellcode bauen.** Baue Studio einmal mit Node.js 24 und npm im Stammverzeichnis des OrgKit-Quellcodes 1.34.0.
 
 ```sh
 npm ci --ignore-scripts

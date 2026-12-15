@@ -4,7 +4,7 @@
 
 ## Eine Vorlage auswählen
 
-Entpacke die [geprüfte Laufzeit 1.33.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
+Entpacke die [geprüfte Laufzeit 1.34.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
 
 ```sh
 node qualification/project-directory.mjs
@@ -68,4 +68,4 @@ Die Einrichtung übernimmt keine bestehenden Daten. Die schrittweise Erweiterung
 
 ## Updates bei offener Freigabe
 
-Mit der [Anleitung für den Versionswechsel](../../docs/organisationswechsel.md) kannst du vor der Ersteinrichtung drei geprüfte Stände vorbereiten und später zusätzliche Ticket- und Nachrichtenzähler aktivieren. Der ursprüngliche Beispielkatalog enthält nur den ersten Stand.
+Mit der [Anleitung für den Versionswechsel](../../docs/organisationswechsel.md) kannst du vor der Ersteinrichtung drei geprüfte Stände vorbereiten und später zusätzliche Ticket- und Nachrichtenzähler aktivieren. Für [spätere Veröffentlichungen](../../docs/spaetere-updates.md) beginnst du mit einem Stand und bewahrst deinen eigenen Signaturschlüssel getrennt auf. Der ursprüngliche Beispielkatalog enthält nur den ersten Stand.

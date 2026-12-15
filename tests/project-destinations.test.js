@@ -253,6 +253,14 @@ async function checkDeliveries(t, nested) {
     if (nested) {
       const file = await readFile(resolve(root, 'organisation-receipts.json'), 'utf8')
       assert.deepEqual(JSON.parse(file), receipts)
+      const updates = JSON.parse(await readFile(resolve(root, 'organisation-updates.json'), 'utf8'))
+      assert.equal(updates.latePublications, 2)
+      assert.equal(updates.activeUnchanged, 2)
+      assert.equal(updates.nestedUpdates, 2)
+      assert.equal(updates.blockedRetarget, true)
+      assert.equal(updates.preserved[0], review.id)
+      assert.equal(new Set(updates.preserved).size, 2)
+      assert(updates.preserved.every((id) => deliveries.has(id)))
       assert.deepEqual(audited, [])
     } else {
       assert.deepEqual(

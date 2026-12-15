@@ -1,6 +1,6 @@
 # Adopt a nested organisation update with work in flight
 
-[Deutsch](organisationswechsel.md) · [Set up the organisation](../examples/project-directory/README.md) · [Decision](decisions/0038-organisation-editions.md)
+[Deutsch](organisationswechsel.md) · [Releases published later](late-updates.md) · [Set up the organisation](../examples/project-directory/README.md) · [Decision](decisions/0038-organisation-editions.md)
 
 An operations team needs ticket counts for each project and later wants to see confirmed messages. Keep the existing Git reader, CI gate, Gitea issue writer and Matrix connection. Update the signed blueprints that expose those results. A proposal and its approval are separate from approval of an issue or a message.
 
