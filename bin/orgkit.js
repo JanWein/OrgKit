@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
+import { createReadStream } from 'node:fs'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { bounded } from '../core/http.js'
 import { checkedDocument, ensure, pretty, read, write, sha } from '../core/io.js'
 import { validateManifest } from '../core/schema.js'
 import { checkRevocations, loadPolicy, recordRevocations } from '../core/baseline.js'
@@ -42,6 +44,10 @@ const packUsage =
   '  orgkit pack-blueprint <blueprint@version> <new-file> --part --policy <file> [--contract <port=name@version>]... [--review <digest>]'
 const unpackUsage =
   'unpack-blueprint <transfer.json> <new-directory> --policy <file> --sha256 <digest> [--part] [--review <digest>]'
+const transferStudioUsage =
+  'studio --transfer-policy <trust.json> [--before-policy <old-trust.json>] [--port <number>]'
+const reviewTransferUsage =
+  'review-transfer <transfer.json> --sha256 <digest> --transfer-policy <trust.json> [--from <old-transfer.json> --before-sha256 <digest> [--before-policy <old-trust.json>]] [--review <digest> --save <new-draft.json>]'
 const bindPartUsage =
   'bind-part <part.json> <parent.json> <new-directory> --policy <file> --sha256 <digest> [--include <name@version>]... [--review <digest>]'
 const harnessUsage =
@@ -69,6 +75,7 @@ const installationUsage = {
   design: designUsage,
   'pack-blueprint': packUsage,
   'unpack-blueprint': unpackUsage,
+  'review-transfer': reviewTransferUsage,
   'bind-part': bindPartUsage,
   'find-harnesses': harnessUsage,
   'prepare-checks': prepareChecksUsage,
@@ -91,6 +98,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit --version                         print the installed OrgKit version
   orgkit demo                              initialize three local demo registries
   orgkit studio [blueprint.json]           local visual builder (--port 4317) [--indexes <file>]
+  orgkit ${transferStudioUsage}
   orgkit create <publisher/name> <dir>     standalone signed starter project
   orgkit starter capability <publisher/name> <dir>
   orgkit starter component <publisher/name> <dir> --policy <file> --from <capability@version>
@@ -129,6 +137,7 @@ const help = `OrgKit • Enterprise as Code
   orgkit mirror <listing.json> <new-directory> --policy <approved> [--review <digest>]
   orgkit ${packUsage}
   orgkit ${unpackUsage}
+  orgkit ${reviewTransferUsage}
   orgkit ${bindPartUsage}
   orgkit trust <profile.json> <fingerprint> <new-policy> [--policy <existing>] [--token-env <var>] [--snapshot] [--mirror]
   orgkit update-snapshot <listing.json> <new-policy> --policy <existing> [--review <digest>] [--mirror]
@@ -178,6 +187,21 @@ Options: --policy <file> (default .orgkit/policy.json)
 `
 const updateDocument = (file) => checkedDocument(file, 'Update document')
 const behaviorDocument = (file) => checkedDocument(file, 'Behavior document')
+
+async function startStudio(options) {
+  const server = await serve(options)
+  console.log('OrgKit Studio is running at http://127.0.0.1:' + server.address().port)
+}
+
+async function transferFile(file, sha256) {
+  const { transferLimit } = await import('../core/transfer.js')
+  try {
+    const bytes = await bounded(createReadStream(file), transferLimit)
+    return { bytes, sha256 }
+  } catch {
+    throw Error('Could not read the transfer file within the 32 MiB limit.')
+  }
+}
 
 function validContracts(contracts = []) {
   const ports = new Set()
@@ -239,6 +263,8 @@ async function main() {
           'previous-key',
           'policy',
           'before-policy',
+          'transfer-policy',
+          'before-sha256',
           'expect-blueprint',
           'state',
           'input',
@@ -324,6 +350,12 @@ async function main() {
         'Pin a blueprint without execution grants. Use --part to review bindings its parent must supply.\n' +
           'Use --save to write the pinned manifest to a new file.',
       )
+    if (cmd === 'review-transfer')
+      console.log(
+        'Use operator-approved trust policies and independently confirmed SHA-256 digests.\n' +
+          'Inspect a signed blueprint or part, or compare it with the older edition supplied by --from.\n' +
+          'Pass the returned digest to --review with --save to write a new draft. No adapters are installed or run.',
+      )
     if (cmd === 'pack-blueprint' || cmd === 'unpack-blueprint') {
       console.log(
         'Use --part on both sides for a blueprint that needs parent bindings. Parts carry no adapters.\n' +
@@ -368,6 +400,60 @@ async function main() {
       )
     return
   }
+  if (cmd === 'review-transfer' || (cmd === 'studio' && v['transfer-policy'] !== undefined)) {
+    const studio = cmd === 'studio'
+    const allowed = ['transfer-policy', 'before-policy']
+    if (studio) allowed.push('port')
+    else allowed.push('sha256', 'from', 'before-sha256', 'review', 'save')
+    ensure(
+      uniqueOptions &&
+        Object.keys(v).every((key) => allowed.includes(key)) &&
+        localPath(v['transfer-policy']) &&
+        (v['before-policy'] === undefined || localPath(v['before-policy'])),
+      'Use ' + (studio ? transferStudioUsage : reviewTransferUsage),
+    )
+    const policies = {
+      transferPolicy: resolve(v['transfer-policy']),
+      previousTransferPolicy: v['before-policy'] && resolve(v['before-policy']),
+    }
+    if (studio) {
+      const port = v.port ?? '4317'
+      ensure(
+        positionals.length === 1 && /^[1-9]\d{0,4}$/.test(port) && Number(port) < 65536,
+        'Use ' + transferStudioUsage,
+      )
+      return startStudio({ ...policies, port: Number(port) })
+    }
+    const hash = (value) => /^[a-f0-9]{64}$/.test(value)
+    ensure(
+      positionals.length === 2 &&
+        localPath(a) &&
+        hash(v.sha256) &&
+        (v.from === undefined
+          ? v['before-sha256'] === undefined && v['before-policy'] === undefined
+          : localPath(v.from) && hash(v['before-sha256'])) &&
+        (v.save === undefined ? v.review === undefined : localPath(v.save) && hash(v.review)),
+      'Use ' + reviewTransferUsage,
+    )
+    const { reviewEditions } = await import('../core/review-editions.js')
+    const candidate = await transferFile(a, v.sha256)
+    const previous = v.from && (await transferFile(v.from, v['before-sha256']))
+    const result = await reviewEditions(policies, candidate, previous, v.review)
+    if (!v.save) return result
+    const output = resolve(v.save)
+    const bytes = pretty(result.manifest)
+    ensure(sha(bytes) === result.sha256, 'Transfer draft digest changed')
+    try {
+      await writeFile(output, bytes, { flag: 'wx', mode: 0o600 })
+    } catch {
+      throw Error('Cannot save the draft. Choose a new file in a writable directory.')
+    }
+    return { output, sha256: result.sha256 }
+  }
+  ensure(
+    v['transfer-policy'] === undefined && v['before-sha256'] === undefined,
+    'Use --transfer-policy with studio or review-transfer and --before-sha256 with review-transfer',
+  )
   if (cmd === 'bind-part') {
     ensure(
       uniqueExcept('include') &&
@@ -654,7 +740,10 @@ async function main() {
     await writeFile(output, pretty(draft), { flag: 'wx', mode: 0o600 })
     return { ...report, output }
   }
-  ensure(v['before-policy'] === undefined, 'Use --before-policy with review-update')
+  ensure(
+    v['before-policy'] === undefined,
+    'Use --before-policy with review-update, review-transfer or studio --transfer-policy',
+  )
   if (cmd === 'design') {
     const file = v.part ? localPath : path
     ensure(
@@ -689,7 +778,7 @@ async function main() {
     'Use --mirror with trust or update-snapshot or rotate-publisher',
   )
   ensure(v.until === undefined || cmd === 'rotate-publisher', 'Use --until with rotate-publisher')
-  ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter')
+  ensure(v.from === undefined || cmd === 'starter', 'Use --from with starter or review-transfer')
   ensure(
     v.language === undefined || (cmd === 'starter' && a === 'adapter'),
     'Use --language only with starter adapter',
@@ -699,7 +788,10 @@ async function main() {
     'Use --previous-key with record-revocations',
   )
   ensure(v.adapter === undefined || cmd === 'pack-blueprint', 'Use --adapter with pack-blueprint')
-  ensure(v.sha256 === undefined || cmd === 'unpack-blueprint', 'Use --sha256 with unpack-blueprint')
+  ensure(
+    v.sha256 === undefined || cmd === 'unpack-blueprint',
+    'Use --sha256 with unpack-blueprint, bind-part or review-transfer',
+  )
   switch (cmd) {
     case 'pack-blueprint': {
       ensure(
@@ -923,15 +1015,13 @@ async function main() {
     if (!v.policy) await demo(base)
     const port = Number(v.port || 4317)
     ensure(Number.isInteger(port) && port > 0 && port < 65536, 'Invalid port')
-    const server = await serve({
+    return startStudio({
       policy,
       state,
       root: a || resolve(examples, 'onboarding.json'),
       port,
       indexes: v.indexes,
     })
-    console.log('OrgKit Studio is running at http://127.0.0.1:' + server.address().port)
-    return
   }
   if (cmd === 'destroy' || cmd === 'status' || cmd === 'events') {
     const engine = runtime({ base, policy: await loadPolicy(policy) }, state)

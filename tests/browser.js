@@ -26,6 +26,7 @@ import { browserActivation } from './browser-activation.js'
 import { portfolioPage } from './browser-portfolio.js'
 import { browserProjects } from './browser-projects.js'
 import { browserPublishLayer } from './browser-publish-layer.js'
+import { browserEditions } from './browser-editions.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
@@ -800,6 +801,8 @@ await fixture(cleanup, async () => {
   await browserUpdates(resolve(base, 'updates'), page, click, shots)
   phase('Pinned update')
   await browserPinnedUpdate(resolve(base, 'pinned'), page, click, shots)
+  phase('Signed editions')
+  await browserEditions(browser)
   phase('Portfolio')
   await portfolioPage(browser)
   phase('Single-project configurator')

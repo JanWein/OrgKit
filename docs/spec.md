@@ -467,3 +467,55 @@ Use lowercase SHA-256 hex. Let `H(x)` hash UTF-8 `JSON.stringify(x)`, preserving
 * For `retained` take H of the [ordered projection](../examples/portfolio-audit/stage-capture.mjs) of revision rows, stream identity, event prefix, original routes by name, original resources by ID, original jobs by ID and worker evidence in team order. For each job waiting at that checkpoint retain only `{id,created,name,signature,event,target,input}`. For each worker include the team ID and ticket, notice and attempt rows for previously completed jobs, each list sorted by ID. At capture two recompute the first projection from current stores using the first checkpoint's membership, states and prefix lengths. Preserve every terminal decision.
 
 After teardown a reader can compare signed decisions and check completed work at its own approved service endpoints. Reproducing the database commitments requires the stopped installation at capture time. The [trust limits](decisions/0026-portfolio-checkpoints.md) include key custody, credential contents and the truthfulness of the source stores.
+
+## Detached edition review
+
+The optional [review profile](edition-review.md) in runtime 1.37 consumes the
+original canonical bytes of complete **transfer-v1** archives or **part-transfer-v1**
+archives. A consumer supplies trusted SHA-256 values for the candidate and optional
+previous file independently of their contents. Both archives must have the same kind.
+The selected policy on each side must contain no provider grants. Local keys,
+signatures, issuer restrictions, revocations and the exact signed closure are checked
+on each request. Catalogs remain separate. A shared exact package identifier must
+have identical bytes and signer. Each side additionally passes symbolic input and
+workflow validation. No evidence of latest version, semantic equivalence or successful
+execution is implied.
+
+### Local transport
+
+Only a Studio started in review mode accepts `POST /api/editions`. Use the
+exact loopback Origin and Host from that Studio and `application/octet-stream`
+without content encoding. Send the candidate bytes first, then the optional
+previous bytes, without separators. Each file must be nonempty and at most
+33,554,432 bytes. Supply the candidate byte length as a positive decimal integer
+without leading zeros in `X-OrgKit-Bytes`. Put the candidate digest in
+`X-OrgKit-SHA256` and, only for a pair, the previous digest in
+`X-OrgKit-Previous-SHA256`. All digest fields use 64 lowercase hexadecimal
+characters. Concurrent reviews on this listener return HTTP 429. The standard
+Studio JSON routes and Hub expose no such endpoint.
+
+### Result and export
+
+The compact JSON report before its digest is limited to 8 MiB. Its `apiVersion`
+is `orgkit/edition-review-v1`. The `candidate` and optional `previous` objects
+describe the exact root, file hash and length, policy digest, releases and signer
+fingerprints, adapters, required parameter names, parent contracts, provided and
+exported ports, nested instances, component bindings and workflow endpoints.
+For pairs, `changes` records differences from previous to candidate, retained
+release identities and sorted warnings. Paths identify instances and workflows.
+A move appears as a removal and addition. Interface changes identify the affected
+section, key and operation. Neither default values nor mapping and filter literals
+belong in this report.
+
+Treat `digest` as an opaque review identifier returned by this implementation.
+It is SHA-256 over UTF-8 ECMAScript `JSON.stringify` of the returned object in
+emitted property order before appending `digest`. To obtain the parent draft,
+repeat the request with `X-OrgKit-Draft` set to that exact identifier. The server
+recomputes the report and rejects a mismatch. Success returns `manifest` and
+`sha256` of its two-space-indented UTF-8 JSON with a final LF. The unpublished
+parent uses `local/edition@1.0.0` or the first free patch version in the candidate
+catalog. It pins the signed child as `imported`. A part retains the reviewed
+exact required contract references and forwards `$parent` bindings. Parent-only
+contracts are outside dependency pins and still need validation against a real
+parent. Selected adapters are never installation grants. An edition digest
+cannot authorize unpack, binding, publication or deployment.

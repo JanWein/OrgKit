@@ -14,7 +14,7 @@ Arbeite jede Zeile von links nach rechts ab. Die Zahlen geben an, wie viele sign
 
 ## Einen Herausgeber einrichten
 
-Öffne im Ordner der entpackten [OrgKit-Laufzeit 1.36.0](../START.md) ein Terminal mit Node.js 24. Jeder Herausgeber verwahrt sein privates Verzeichnis `../vault` auf dem eigenen Rechner außerhalb von Git, gemeinsamen Ordnern und Veröffentlichungen. Führe `keygen` einmal für deine Rolle aus. Ersetze bei den anderen Herausgebern `forge` in beiden Pfaden durch `departments` oder `organisations`.
+Öffne im Ordner der entpackten [OrgKit-Laufzeit 1.37.0](../START.md) ein Terminal mit Node.js 24. Jeder Herausgeber verwahrt sein privates Verzeichnis `../vault` auf dem eigenen Rechner außerhalb von Git, gemeinsamen Ordnern und Veröffentlichungen. Führe `keygen` einmal für deine Rolle aus. Ersetze bei den anderen Herausgebern `forge` in beiden Pfaden durch `departments` oder `organisations`.
 
 ```sh
 node bin/orgkit.js keygen ../vault/forge

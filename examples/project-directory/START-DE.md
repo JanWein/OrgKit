@@ -4,7 +4,7 @@
 
 ## Eine Vorlage auswählen
 
-Entpacke die [geprüfte Laufzeit 1.36.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
+Entpacke die [geprüfte Laufzeit 1.37.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
 
 ```sh
 node qualification/project-directory.mjs

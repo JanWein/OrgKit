@@ -1203,6 +1203,9 @@ async function load(data) {
 async function start() {
   const data = await api('workspace')
   if (data.hub) mount.render(<SignIn load={load} />)
-  else await load(data)
+  else if (data.transferOnly) {
+    const { EditionReview } = await import('./edition-review.jsx')
+    mount.render(<EditionReview workspace={data} />)
+  } else await load(data)
 }
 start().catch((e) => mount.render(<div className="error">Could not load workspace. {e.message}</div>))

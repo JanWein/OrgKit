@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.37.0
+
+1. Run `node --test tests/edition-review.test.js tests/editions.test.js` with Node.js 24. The [workflow](../.github/workflows/verify.yml) repeats these tests in the read-only Linux installation and in the same ZIP on Windows. Require matching CLI and Studio results, validation of both policies, rejection after revocation, conflict detection, unchanged existing files and redaction of private values.
+2. Run `npm run test:ui` in a source checkout with Chrome. The [browser checks](../tests/browser-editions.js) compare every generated Gitea and Matrix pair. Require the additional aliases, unchanged routes and 6, 10, 11 and 12 releases in the four candidate archives. A separate fixture must warn when an approval disappears and a provider changes. Check both downloads, a parent port, the narrow layout and the lack of writes to the original workspace.
+3. Follow the [bilingual walkthrough](edition-review.md) from the extracted runtime. Verify that a draft can be resolved after a separate reviewed unpack. A part must still require the upstream Git contract. The trial runs on a single operator's machine. Production rollout, external assessment and independent adoption remain separate.
+
 ## Runtime 1.36.0
 
 1. Run `node --test tests/publish-layer.test.js`. Require nine keyless previews followed by nine reviewed signing operations across the three publishers. Compare all inherited release proofs, reject a signed project that drops approval, and refuse partial chains for deployment. Confirm that wrong keys, changed policies, altered trust settings and a redirected output cannot complete a prior review.

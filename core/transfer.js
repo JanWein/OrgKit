@@ -5,13 +5,13 @@ import { z } from 'zod'
 import { blueprintClosure, partGraph } from './closure.js'
 import { compatible } from './compose.js'
 import { bounded } from './http.js'
-import { digest, ensure, MAX_BYTES, parse, pretty, sha } from './io.js'
+import { checkedDocument, digest, ensure, MAX_BYTES, parse, pretty, sha } from './io.js'
 import { loadPolicy } from './baseline.js'
 import { dependencies } from './pins.js'
 import { fingerprint, transferCatalog } from './registry.js'
 import { validatePolicy } from './schema.js'
 
-const limit = 32 * MAX_BYTES
+export const transferLimit = 32 * MAX_BYTES
 const name = '[a-z][a-z0-9-]{0,47}/[a-z][a-z0-9-]{0,47}'
 const version = Array(3).fill('(0|[1-9][0-9]{0,8})').join('\\.')
 const exact = z.string().regex(new RegExp('^' + name + '@' + version + '$'))
@@ -138,10 +138,10 @@ function inspectTransfer(catalog, doc, bytes, operation, destination) {
     bytes: bytes.length,
     sha256: sha(bytes),
     policyDigest: digest(catalog.policy),
-    destination: resolve(destination),
+    ...(operation !== 'inspect' && { destination: resolve(destination) }),
     providerGrantsAdded: 0,
   }
-  return { ...summary, review: digest(summary) }
+  return operation === 'inspect' ? summary : { ...summary, review: digest(summary) }
 }
 
 export function packBlueprint(policyFile, root, destination, adapters = [], review) {
@@ -186,7 +186,7 @@ async function pack(policyFile, root, destination, adapters, review, supplied) {
     ? partTransferSchema.parse({ apiVersion: 'orgkit/part-transfer-v1', root, contracts, records })
     : transferSchema.parse({ apiVersion: 'orgkit/transfer-v1', root, adapters: selected, records })
   const bytes = encode(doc)
-  ensure(bytes.length <= limit, 'Transfer exceeds 32 MiB')
+  ensure(bytes.length <= transferLimit, 'Transfer exceeds 32 MiB')
   const summary = inspectTransfer(catalog, doc, bytes, 'pack', destination)
   if (review === undefined) return summary
   ensure(review === summary.review, 'Blueprint export review changed')
@@ -265,9 +265,21 @@ async function unpack(policyFile, file, destination, sha256, review, part) {
 
 // Binding and standalone import verify the same bytes with the same operator policy.
 export async function inspectArchive(policyFile, file, destination, sha256, part) {
-  const bytes = await bounded(createReadStream(file), limit)
+  const bytes = await bounded(createReadStream(file), transferLimit)
+  return verifyArchive(policyFile, bytes, sha256, { destination, part: !!part })
+}
+
+// Inspection only. No path, import approval, network fallback or activation.
+// The CLI unpack path still requires an explicit choice of transfer format.
+export async function inspectEdition(policyFile, { bytes, sha256 }) {
+  return verifyArchive(policyFile, bytes, sha256)
+}
+
+async function verifyArchive(policyFile, bytes, sha256, unpacking) {
+  ensure(Buffer.isBuffer(bytes) && bytes.length <= transferLimit, 'Transfer exceeds 32 MiB')
   ensure(sha(bytes) === sha256, 'Transfer digest mismatch')
   const parsed = parse(bytes, 'Transfer')
+  const part = unpacking ? unpacking.part : parsed?.apiVersion === 'orgkit/part-transfer-v1'
   if (part) ensure(parsed?.apiVersion !== 'orgkit/transfer-v1', 'Omit --part for a complete blueprint')
   else ensure(parsed?.apiVersion !== 'orgkit/part-transfer-v1', 'Use --part for a blueprint part')
   ensure(
@@ -297,12 +309,22 @@ export async function inspectArchive(policyFile, file, destination, sha256, part
     ensure(Buffer.from(item.bytes, 'base64').toString('base64') === item.bytes, 'Invalid transfer bytes')
     records.set(refOf(item), item)
   }
-  const policy = await loadPolicy(policyFile)
+  const policy = await loadPolicy(policyFile, unpacking ? undefined : checkedDocument)
+  if (!unpacking) ensure(!Object.keys(policy.providers).length, 'Use a grant-free transfer policy')
   const catalog = await transferCatalog(
     dirname(resolve(policyFile)),
     policy,
     [...records.keys()],
     records,
   )
-  return { catalog, summary: inspectTransfer(catalog, doc, bytes, 'unpack', destination) }
+  return {
+    catalog,
+    summary: inspectTransfer(
+      catalog,
+      doc,
+      bytes,
+      unpacking ? 'unpack' : 'inspect',
+      unpacking?.destination,
+    ),
+  }
 }

@@ -53,10 +53,30 @@ export async function reviewDraftUpdate(policy, data, activation) {
   return reviewUpdate(catalog, data)
 }
 
-export async function serve({ policy, state, root, port = 0, indexes }) {
-  const initial = validateManifest(await read(root))
-  ensure(initial.kind === 'Blueprint', 'Choose a Blueprint')
-  await openCatalog(policy)
+export async function serve({
+  policy,
+  state,
+  root,
+  port = 0,
+  indexes,
+  transferPolicy,
+  previousTransferPolicy,
+  editionSamples,
+}) {
+  let initial, editionRequest
+  let reviewing = false
+  if (transferPolicy !== undefined) {
+    ensure(!policy && !state && !root && !indexes, 'Open transfer review in a separate Studio session')
+    const editions = await import('./review-editions.js')
+    await editions.reviewPolicy(transferPolicy)
+    if (previousTransferPolicy !== undefined) await editions.reviewPolicy(previousTransferPolicy)
+    editionRequest = editions.editionRequest
+  } else {
+    ensure(previousTransferPolicy === undefined, 'Specify a transfer policy')
+    initial = validateManifest(await read(root))
+    ensure(initial.kind === 'Blueprint', 'Choose a Blueprint')
+    await openCatalog(policy)
+  }
   const server = createServer(async (req, res) => {
     const send = (status, value) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -74,6 +94,32 @@ export async function serve({ policy, state, root, port = 0, indexes }) {
       return send(403, { error: 'Local requests only' })
     try {
       const url = req.url
+      // Dedicated local reviewer. No deployment, draft storage, discovery,
+      // catalog or authoring routes are reachable in this mode.
+      if (editionRequest) {
+        if (req.method === 'GET' && url === '/api/workspace')
+          return send(200, {
+            transferOnly: true,
+            separatePreviousPolicy: previousTransferPolicy !== undefined,
+            ...(editionSamples && { editionSamples }),
+          })
+        if (req.method === 'POST' && url === '/api/editions') {
+          if (
+            req.headers.origin !== 'http://' + host ||
+            req.headers['content-type'] !== 'application/octet-stream'
+          )
+            return send(403, { error: 'Same-origin binary request required' })
+          if (reviewing) return send(429, { error: 'Another review is in progress. Try again shortly.' })
+          reviewing = true
+          try {
+            return send(200, await editionRequest(req, { transferPolicy, previousTransferPolicy }))
+          } finally {
+            reviewing = false
+          }
+        }
+        if (req.method === 'GET' && (await asset(url, res))) return
+        return send(404, { error: 'Unknown route' })
+      }
       if (req.method === 'GET' && url === '/api/workspace') {
         const catalog = await openCatalog(policy)
         const lock = await optional(resolve(state, 'studio-lock.json'), null)

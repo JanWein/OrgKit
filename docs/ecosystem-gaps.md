@@ -376,7 +376,13 @@ Next, independently verify service privileges and account continuity after a hos
 
 An intermittent qualification failure masked the expected rejection before a test provider could record its call. Delaying the parent before closing standard input on a disposable checkout reproduced a zero-length write to a closed pipe after a successful Git exit. The [regression test](../tests/git-qualification.test.js) now distinguishes an empty write from a close for `init` and `rev-parse` while requiring real `fast-import` input, one provider call and its exact sanitized diagnostic. The [qualification driver](../qualification/portable/git-cursor.mjs) still fails on any process or input error. Historical CI output alone cannot identify its underlying system error.
 
-## Next evidence after 1.36.0, Adapter Checks 1.3 and Portfolio Audit 1.3
+## Compare signed editions in Studio 1.37.0
+
+A recipient with a trusted transfer and no registry index could use the CLI to unpack it. Studio needed an installed catalog and a different workflow for draft updates. The [local reviewer](edition-review.md) now compares two signed closures directly. It shows parent contracts even for a detached team, detects provider and approval changes, and exports a pinned parent without opening the deployment workspace.
+
+The generated four-level exercise compares new output aliases over the same Gitea and Matrix components. The earlier Adapter Checks 1.3.0 exports cover a different change. The team, project, division and company archives contain 7, 9, 10 and 11 signed definitions respectively. The nested channel changes provider and signer at every level. Both exercises use controlled keys. A separate issuer and consumer still need to demonstrate usability and provenance outside this project.
+
+## Next evidence after 1.37.0, Adapter Checks 1.3 and Portfolio Audit 1.3
 
 Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.
 
@@ -399,3 +405,5 @@ Collect a handoff between independent operators with separately managed credenti
 3. Exercise larger manifests over higher latency links, simultaneous consumers, longer service workloads, failure recovery and lifecycle migration with independently owned data. Test concurrent writers and mismatched restore points across hosts. Check provider receipts against the retained source and audit trail before allowing a retry. Validate any migration under each operator's policy.
 4. Repeat the interrupted write across separately managed hosts. Establish the recipient's deduplication retention, rehearse a receiver restore from an older checkpoint and measure how quickly a withdrawal takes effect.
 5. Try the portfolio across separately administered repositories with distinct service credentials, branch policies and release schedules. Check target identity when a token or a filesystem object behind a stable reference changes. Compare the design report with an operator's plan when values, available implementations or trust decisions differ. Validate external usability with authors who do not have deployment access.
+
+6. Observe an independent recipient using a previous policy after key rotation, choosing the parent binding and adopting a reviewed edition in a different deployment. Compare the design changes with the actual state and migration plan. Before offering shared upload review in Hub, qualify tenant separation, permissions, quotas and stale approvals.

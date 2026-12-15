@@ -129,7 +129,7 @@ export function blueprintClosure(catalog, rootRef) {
 // Make a locally named parent instead of editing the publisher's manifest.
 // Only root fields actually used by the child (or required by its input
 // schema) need forwarding. An absent optional field must stay optional.
-export function makeDraft(catalog, root, identity) {
+export function makeDraft(catalog, root, identity, parentPorts) {
   const child = catalog.packages.get(root).manifest
   const [name, version] = identity.split('@')
   const fields = new Set(child.inputs?.required || [])
@@ -138,6 +138,13 @@ export function makeDraft(catalog, root, identity) {
       if (value && typeof value === 'object' && Object.hasOwn(value, '$input')) fields.add(value.$input)
   const inputs = Object.fromEntries([...fields].map((field) => [field, { $input: field }]))
   const provides = child.provides || {}
+  // A transferred part keeps its reviewed contracts visible on the wrapper.
+  // The receiving organization still has to supply the actual implementations.
+  const requires =
+    parentPorts &&
+    Object.fromEntries(Object.entries(parentPorts).map(([slot, port]) => [slot, port.ref]))
+  const bindings =
+    requires && Object.fromEntries(Object.keys(requires).map((slot) => [slot, '$parent.' + slot]))
   const parent = validateManifest({
     apiVersion: 'orgkit/v1',
     kind: 'Blueprint',
@@ -145,13 +152,15 @@ export function makeDraft(catalog, root, identity) {
     version,
     title: name,
     ...(child.inputs && { inputs: child.inputs }),
-    nodes: { imported: { use: root, ...(fields.size && { inputs }) } },
+    ...(requires && { requires }),
+    nodes: { imported: { use: root, ...(fields.size && { inputs }), ...(bindings && { bindings }) } },
     provides,
     exports: Object.fromEntries(Object.keys(provides).map((port) => [port, 'imported.' + port])),
   })
-  const graph = updateGraph(catalog, parent)
+  const inspect = parentPorts ? partGraph : updateGraph
+  const graph = inspect(catalog, parent)
   const draft = pinDraft(catalog, parent, graph.selections)
-  return { ...draft, graph: updateGraph(catalog, draft.manifest) }
+  return { ...draft, graph: inspect(catalog, draft.manifest) }
 }
 
 export function designBlueprint(catalog, data) {
@@ -209,13 +218,13 @@ export function portContracts(catalog, ports = {}) {
   )
 }
 
-export function partGraph(catalog, root) {
+export function partGraph(catalog, root, trace) {
   const parentPorts = portContracts(catalog, root.requires)
   ensure(Object.keys(parentPorts).length, 'A blueprint part needs at least one required parent port')
   const bindings = Object.fromEntries(
     Object.entries(parentPorts).map(([port, { ref }]) => [port, { id: '$parent', port, contract: ref }]),
   )
-  const result = graph(catalog, root, true, undefined, undefined, bindings)
+  const result = graph(catalog, root, true, trace, undefined, bindings)
   result.parameters.review()
   // Keep the published order of direct dependencies in existing project
   // parts. The shared traversal above also verifies and pins nested releases.
@@ -257,12 +266,14 @@ export function designBoundPart(catalog, parent, part, ports) {
 
 // Extra comparison fields are internal. In particular, never put digests of
 // literal inputs or workflow filters in the public design or update report.
-export function updateGraph(catalog, root, preferred) {
+export function updateGraph(catalog, root, preferred, part = false) {
   const instances = new Map()
   const requests = new Map()
   const aliases = new Map()
-  const result = graph(catalog, root, true, { instances, requests, aliases, preferred })
-  result.parameters.review()
+  const trace = { instances, requests, aliases, preferred }
+  // Only an explicitly detached comparison may use symbolic parent links.
+  const result = part ? partGraph(catalog, root, trace) : graph(catalog, root, true, trace)
+  if (!part) result.parameters.review()
   return { ...result, instances, requests, aliases }
 }
 

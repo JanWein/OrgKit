@@ -32,10 +32,18 @@ function resolveDesign(catalog, root, label, preferred) {
       label + ' design is invalid. Check releases, pins, inputs, bindings, exports and workflows.',
     )
   }
+  return indexGraph(
+    catalog,
+    graph,
+    [...graph.refs].filter((ref) => ref !== reference(root)),
+  )
+}
+
+// Drafts omit the unpublished root. An archive includes its signed root,
+// any parent contracts and every explicitly selected adapter.
+export function indexGraph(catalog, graph, refs) {
   const packages = new Map()
-  for (const ref of [...graph.refs].sort()) {
-    if (ref !== reference(root)) packages.set(ref, signed(catalog, ref))
-  }
+  for (const ref of [...refs].sort()) packages.set(ref, signed(catalog, ref))
   return {
     instances: graph.instances,
     requests: graph.requests,
@@ -104,9 +112,9 @@ const resourceFields = [
 ]
 const workflowFields = ['on', 'invoke', 'source', 'target', 'approval', 'attempts', 'mapping', 'effect']
 const routeFields = workflowFields.filter((f) => f !== 'mapping')
-const exposedRoute = (r) => Object.fromEntries(routeFields.map((key) => [key, r[key]]))
+export const exposedRoute = (r) => Object.fromEntries(routeFields.map((key) => [key, r[key]]))
 
-function compare(left, right, updates) {
+export function compareDesigns(left, right, updates) {
   const warnings = new Set()
   const { releases, retained } = comparePackages(left.packages, right.packages, warnings)
   const bindings = []
@@ -125,7 +133,8 @@ function compare(left, right, updates) {
     workflowFields.map((key) => [key, (r) => r[key]]),
   )
   const affected = new Set(resources.map((r) => r.id))
-  const indirect = (id) => !Object.hasOwn(updates, id.split('/')[0])
+  // A pair of complete releases has no unselected siblings to preserve.
+  const indirect = (id) => updates !== undefined && !Object.hasOwn(updates, id.split('/')[0])
   for (const id of union(left.instances, right.instances)) {
     const from = left.instances.get(id),
       to = right.instances.get(id)
@@ -176,7 +185,7 @@ function compare(left, right, updates) {
   for (const port of union(left.exports, right.exports)) {
     const before = left.exports.get(port),
       after = right.exports.get(port)
-    if (before !== after) exports.push({ port, before, after })
+    if (before !== after) exports.push({ port, ...(before && { before }), ...(after && { after }) })
   }
   if (exports.length) warnings.add('export-changed')
   return { releases, retained, resources, bindings, workflows, exports, warnings: [...warnings].sort() }
@@ -277,7 +286,7 @@ export function reviewUpdate(catalog, data, prior = catalog) {
     changes,
     before: left.count,
     after: right.count,
-    ...compare(left, right, updates),
+    ...compareDesigns(left, right, updates),
   }
   let reviewed = candidate
   if (pin) {

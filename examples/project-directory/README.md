@@ -6,7 +6,7 @@ Choose a project for an existing Git checkout or Gitea repository. You can reuse
 
 ## Inspect before connecting anything
 
-Use Node.js 24 from the extracted [OrgKit 1.36.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
+Use Node.js 24 from the extracted [OrgKit 1.37.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
 
 ```sh
 node bin/orgkit.js search examples/project-directory/sample/indexes.json engineering-gitea-ci-matrix

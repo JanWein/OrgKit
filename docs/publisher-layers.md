@@ -14,7 +14,7 @@ Work from left to right in each row. Numbers count all signed definitions in eac
 
 ## Set up one publisher
 
-Use Node.js 24 from inside the extracted [OrgKit 1.36.0 runtime](../START.md). Keep a private `../vault` on each publisher's machine outside Git, shared folders and publications. Run `keygen` once for your role. For the other publishers substitute `departments` or `organisations` for `forge` in both paths.
+Use Node.js 24 from inside the extracted [OrgKit 1.37.0 runtime](../START.md). Keep a private `../vault` on each publisher's machine outside Git, shared folders and publications. Run `keygen` once for your role. For the other publishers substitute `departments` or `organisations` for `forge` in both paths.
 
 ```sh
 node bin/orgkit.js keygen ../vault/forge
