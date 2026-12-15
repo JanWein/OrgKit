@@ -1,18 +1,20 @@
-# OrgKit Adapter Checks 1.1.0
+# OrgKit Adapter Checks 1.2.0
 
-[Deutsch](ANLEITUNG.md) · [Statements and suites](#v1) · [Receipt checks](#v2) · [Release](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.1.0)
+[Deutsch](ANLEITUNG.md) · [Statements and suites](#v1) · [Receipt checks](#v2) · [Release](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.2.0)
 
 Check a ticket adapter or a team channel in Node.js or Python. Test retries with synthetic inputs, review each result and have a separate reviewer sign the report. The suites work offline without a Hub or service credentials. The optional [organisation exercise](#try-a-team-channel-in-an-organisation) uses a temporary local Hub and real Git commits.
 
+**Share your own channel.** [From a reviewed Git commit to a signed team](HANDOFF.md) walks through export, separate publication of the component and executable, team composition, receipt and audit. The original [1.1.0 release](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.1.0) remains available. The checker, suite files and bundled runtime are unchanged. The new handoff requires an explicit Git commit and fresh, signed evidence. Choose a short extraction path on Windows.
+
 ## Prepare the kit
 
-Download [orgkit-adapter-checks-1.1.0.zip](https://github.com/JanWein/OrgKit/releases/download/adapter-checks-v1.1.0/orgkit-adapter-checks-1.1.0.zip). To check which workflow built the archive before extraction, use the GitHub CLI with network access.
+Download [orgkit-adapter-checks-1.2.0.zip](https://github.com/JanWein/OrgKit/releases/download/adapter-checks-v1.2.0/orgkit-adapter-checks-1.2.0.zip). To check which workflow built the archive before extraction, use the GitHub CLI with network access.
 
 ```sh
-gh attestation verify orgkit-adapter-checks-1.1.0.zip --repo JanWein/OrgKit --source-ref refs/tags/adapter-checks-v1.1.0 --signer-workflow JanWein/OrgKit/.github/workflows/adapter-checks.yml
+gh attestation verify orgkit-adapter-checks-1.2.0.zip --repo JanWein/OrgKit --source-ref refs/tags/adapter-checks-v1.2.0 --signer-workflow JanWein/OrgKit/.github/workflows/adapter-checks.yml
 ```
 
-Extract into a fresh private directory and work in `orgkit-adapter-checks-1.1.0`. Leave `ORGKIT_RUNTIME` unset to use the bundled `orgkit-runtime-1.36.0`. For older proofs keep [Adapter Checks 1.0.0 with runtime 1.13.0](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0). Each pairing has its own checker and approval digests.
+Extract into a fresh private directory and work in `orgkit-adapter-checks-1.2.0`. Leave `ORGKIT_RUNTIME` unset to use the bundled `orgkit-runtime-1.36.0`. For older proofs keep [Adapter Checks 1.0.0 with runtime 1.13.0](https://github.com/JanWein/OrgKit/releases/tag/adapter-checks-v1.0.0). Each pairing has its own checker and approval digests.
 
 On Windows and other systems, put Node.js 24, Python 3.12 with SQLite as `python` and Git on your PATH for the full walkthrough. Check that `git --no-lazy-fetch version` succeeds before using commit checks. No npm build is needed.
 
@@ -108,7 +110,7 @@ git -C NEW/python-channel rev-parse HEAD
 
 Replace `FULL_OID` with the full commit ID, 40 or 64 lowercase hex characters. The checker reads `component.json`, `contracts.json` and the five files in `adapter/` directly from Git objects. It ignores uncommitted changes. Inspect the chosen commit and keep the checkout identical for the separate `review-adapter` command. Ensure your Git settings preserve line endings across machines. To check a draft without Git, omit `--commit FULL_OID` throughout.
 
-**Test operator.** Inspect the project and create a fresh plan. Before running the last command, replace `CHANNEL_APPROVAL` with `approval` from the reviewed `channel-plan.json`. Changing the commit or execution environment changes the digest.
+**Test operator.** Inspect the project and create a fresh plan. Before running the last command, replace `CHANNEL_APPROVAL` with `approval` from the reviewed `channel-plan.json`. A different commit, switching between native and container execution or changing the pinned image changes the digest. A native plan does not bind OS or interpreter versions.
 
 ```sh
 node orgkit-runtime-1.36.0/bin/orgkit.js review-adapter PROJECT --policy NEW/catalog/policy.json

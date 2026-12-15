@@ -16,7 +16,7 @@ else:
 REPO = Path(__file__).resolve().parents[1]
 RUNTIME = "orgkit-runtime-1.36.0"
 RUNTIME_SHA256 = "345b56eb1d59404a0be8283fc73766e462d7aa69302f29c32c1983c35271fe58"
-ROOT = "orgkit-adapter-checks-1.1.0"
+ROOT = "orgkit-adapter-checks-1.2.0"
 ADDON = {
     "examples/adapter-checks/" + name: name
     for name in (
@@ -28,6 +28,9 @@ ADDON = {
         "tickets.mjs", "queue.json", "demo.mjs", "checks.test.mjs",
         "desk.json", "project.json", "workflow.mjs",
         "README.md", "ANLEITUNG.md", "verify.py", "test_verify.py", "requirements.txt",
+        "HANDOFF.md", "UEBERGABE.md", "handoff.mjs", "handoff.test.mjs", "handoff-args.test.mjs",
+        "source.mjs", "source.test.mjs", "team.mjs", "team.test.mjs", "stage.mjs", "stage.test.mjs",
+        "fixture.mjs", "fixture.test.mjs",
     )
 }
 ADDON["LICENSE"] = "LICENSE"

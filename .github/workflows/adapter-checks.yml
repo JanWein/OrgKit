@@ -44,11 +44,11 @@ jobs:
           curl --proto '=https' -fsSL --retry 3 https://github.com/JanWein/OrgKit/releases/download/v1.36.0/orgkit-runtime-1.36.0.zip -o runtime.zip
           python -B scripts/adapter_checks.py runtime.zip bundle
           python -B scripts/adapter_checks.py runtime.zip "$RUNNER_TEMP/rebuild"
-          cmp bundle/orgkit-adapter-checks-1.1.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.1.0.zip"
+          cmp bundle/orgkit-adapter-checks-1.2.0.zip "$RUNNER_TEMP/rebuild/orgkit-adapter-checks-1.2.0.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adapter-checks-1
-          path: bundle/orgkit-adapter-checks-1.1.0.zip
+          path: bundle/orgkit-adapter-checks-1.2.0.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -76,19 +76,29 @@ jobs:
       - id: native
         name: Approve the Node and Python plans and export only their reports
         run: |
-          unzip -q orgkit-adapter-checks-1.1.0.zip -d "$RUNNER_TEMP/run here"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.1.0"
+          unzip -q orgkit-adapter-checks-1.2.0.zip -d "$RUNNER_TEMP/run here"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.2.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs sample > demo.json
           jq -e '.executed == false and .providerGrantsAdded == 0' demo.json
+          # Each host reconstructs the same synthetic commit from its verified ZIP.
+          commit=$(node fixture.mjs sample/node-channel)
+          test "$commit" = '30b25e9ed14a9acfce8bd0c8a016d07c8cb07795'
           mkdir "$RUNNER_TEMP/reports"
           for lang in node python node-channel python-channel; do
             suite=queue.json
             if [[ "$lang" == *-channel ]]; then suite=channel.json; fi
-            node checks.mjs plan "sample/$lang" "$suite" --policy sample/catalog/policy.json --out "$lang-plan.json"
+            pin=()
+            if [[ "$lang" == node-channel ]]; then pin=(--commit "$commit"); fi
+            node checks.mjs plan "sample/$lang" "$suite" --policy sample/catalog/policy.json "${pin[@]}" --out "$lang-plan.json"
             approval=$(jq -er '.approval | select(test("^[a-f0-9]{64}$"))' "$lang-plan.json")
-            jq -e --arg lang "$lang" --arg digest "$approval" '.[$lang].approval == $digest' demo.json
-            node checks.mjs run "sample/$lang" "$suite" --policy sample/catalog/policy.json \
+            if [[ "$lang" == node-channel ]]; then
+              jq -e --arg rev "$commit" '.statement.predicate.revision.commit == $rev' "$lang-plan.json"
+              jq -e --arg digest "$approval" '.["node-channel"].approval != $digest' demo.json
+            else
+              jq -e --arg lang "$lang" --arg digest "$approval" '.[$lang].approval == $digest' demo.json
+            fi
+            node checks.mjs run "sample/$lang" "$suite" --policy sample/catalog/policy.json "${pin[@]}" \
               --approve "$approval" --state "$lang-state" --out "$RUNNER_TEMP/reports/$lang-report.json"
             jq -e --arg lang "$lang" '.predicate | .language == ($lang | split("-")[0]) and ([.cases[].steps[]] | length) == 32 and ([.cases[].steps[] | select(.outcome == "reject")] | length) == 5 and .environment == "native" and (.completed | type == "string")' "$RUNNER_TEMP/reports/$lang-report.json"
             echo "${lang/-/_}=$approval" >> "$GITHUB_OUTPUT"
@@ -98,7 +108,7 @@ jobs:
           IMAGE: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
         run: |
           docker pull "$IMAGE"
-          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.1.0"
+          cd "$RUNNER_TEMP/run here/orgkit-adapter-checks-1.2.0"
           for lang in node node-channel; do
             suite=queue.json
             if [[ "$lang" == node-channel ]]; then suite=channel.json; fi
@@ -147,12 +157,16 @@ jobs:
           PYTHON_CHANNEL: ${{ needs.exercise.outputs.python_channel }}
         run: |
           umask 077
-          unzip -q orgkit-adapter-checks-1.1.0.zip -d "$RUNNER_TEMP/reviewer kit"
-          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.1.0"
+          unzip -q orgkit-adapter-checks-1.2.0.zip -d "$RUNNER_TEMP/reviewer kit"
+          cd "$RUNNER_TEMP/reviewer kit/orgkit-adapter-checks-1.2.0"
           sha256sum --quiet --check SHA256SUMS.txt
           node demo.mjs local > local.json
+          commit=$(node fixture.mjs local/node-channel)
+          test "$commit" = '30b25e9ed14a9acfce8bd0c8a016d07c8cb07795'
+          node checks.mjs plan local/node-channel channel.json --policy local/catalog/policy.json --commit "$commit" --out commit-plan.json
+          jq -e --arg nc "$NODE_CHANNEL" '.approval == $nc' commit-plan.json
           jq -e --arg n "$NODE_APPROVAL" --arg p "$PYTHON_APPROVAL" --arg nc "$NODE_CHANNEL" --arg pc "$PYTHON_CHANNEL" \
-            '.executed == false and .providerGrantsAdded == 0 and .node.approval == $n and .python.approval == $p and .["node-channel"].approval == $nc and .["python-channel"].approval == $pc' local.json
+            '.executed == false and .providerGrantsAdded == 0 and .node.approval == $n and .python.approval == $p and .["node-channel"].approval != $nc and .["python-channel"].approval == $pc' local.json
           mkdir "$RUNNER_TEMP/proofs"
           cli=orgkit-runtime-1.36.0/bin/orgkit.js
           key="$RUNNER_TEMP/private/reviewer"
@@ -161,7 +175,12 @@ jobs:
             suite=queue.json
             if [[ "$lang" == *-channel ]]; then suite=channel.json; fi
             approval=$(jq -er --arg lang "$lang" '.[$lang].approval | select(test("^[a-f0-9]{64}$"))' local.json)
-            node checks.mjs endorse "local/$lang" "$suite" --policy local/catalog/policy.json \
+            pin=()
+            if [[ "$lang" == node-channel ]]; then
+              pin=(--commit "$commit")
+              approval=$(jq -er '.approval' commit-plan.json)
+            fi
+            node checks.mjs endorse "local/$lang" "$suite" --policy local/catalog/policy.json "${pin[@]}" \
               --approve "$approval" --report "$RUNNER_TEMP/incoming/$lang-report.json" \
               --key "$key.key" --out "$RUNNER_TEMP/proofs/$lang-proof.json"
           done
@@ -208,7 +227,7 @@ jobs:
         env:
           EXPECTED_FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
         run: |
-          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.1.0.zip'
+          $zip = Get-Item -LiteralPath 'orgkit-adapter-checks-1.2.0.zip'
           $base = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'check proofs here')
           [System.IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $base.FullName)
           Set-Location -LiteralPath (Join-Path $base $zip.BaseName)
@@ -222,15 +241,19 @@ jobs:
           }
           $local = node demo.mjs consumer | ConvertFrom-Json
           if ($LASTEXITCODE -or $local.executed -ne $false -or $local.providerGrantsAdded -ne 0) { throw 'Unexpected local demo' }
+          $commit = node fixture.mjs consumer/node-channel
+          if ($LASTEXITCODE -or $commit -cne '30b25e9ed14a9acfce8bd0c8a016d07c8cb07795') { throw 'Unexpected fixture commit' }
           foreach ($lang in 'node', 'python', 'node-channel', 'python-channel') {
             $suite = if ($lang.EndsWith('-channel')) { 'channel.json' } else { 'queue.json' }
             $plan = "$lang-plan.json"
             $proof = Join-Path $proofs "$lang-proof.json"
-            node checks.mjs plan "consumer/$lang" $suite --policy consumer/catalog/policy.json --out $plan
+            $pin = @()
+            if ($lang -eq 'node-channel') { $pin = @('--commit', $commit) }
+            node checks.mjs plan "consumer/$lang" $suite --policy consumer/catalog/policy.json @pin --out $plan
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $approval = (Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).approval
-            if ($approval -cne $local.$lang.approval) { throw 'Local plan changed' }
-            $js = node checks.mjs verify "consumer/$lang" $suite --policy consumer/catalog/policy.json --evidence $proof --public-key $key | ConvertFrom-Json
+            if (($approval -cne $local.$lang.approval) -ne ($lang -eq 'node-channel')) { throw 'Unexpected approval comparison' }
+            $js = node checks.mjs verify "consumer/$lang" $suite --policy consumer/catalog/policy.json @pin --evidence $proof --public-key $key | ConvertFrom-Json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $py = python -B verify.py $plan $proof $key | ConvertFrom-Json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -241,6 +264,20 @@ jobs:
             }
             Write-Output "Verified $lang evidence against the local plan with Node and Python"
           }
+          $exportArgs = @('source','consumer/node-channel','channel.json','--policy','consumer/catalog/policy.json',
+            '--commit',$commit,'--evidence',(Join-Path $proofs 'node-channel-proof.json'),'--public-key',$key,
+            '--fingerprint',$env:EXPECTED_FINGERPRINT,'--source','https://example.org/fixture','--license','MIT','--out','release')
+          $proposal = node handoff.mjs @exportArgs | ConvertFrom-Json
+          if ($LASTEXITCODE -or $proposal.written -ne $false -or (Test-Path release) -or $proposal.approval -cnotmatch '^[a-f0-9]{64}$') {
+            throw 'Expected passive source proposal'
+          }
+          $export = node handoff.mjs @exportArgs --approve $proposal.approval | ConvertFrom-Json
+          if ($LASTEXITCODE -or $export.written -ne $true -or $export.executed -ne $false -or $export.providerGrantsAdded -ne 0 -or
+              $export.approval -cne $proposal.approval -or $export.source.provenance.revision -cne $commit -or
+              (Get-FileHash release/adapter/handlers.mjs).Hash -cne (Get-FileHash channel.mjs).Hash) {
+            throw 'Unexpected export from the verified Git commit'
+          }
+          Write-Output "Reproduced and exported reviewed commit $commit"
           $proof = Join-Path $proofs 'python-channel-proof.json'
           $evidence = @('--evidence', $proof, '--public-key', $key, '--fingerprint', $env:EXPECTED_FINGERPRINT)
           $plan = node channel-demo.mjs @evidence | ConvertFrom-Json
@@ -260,7 +297,7 @@ jobs:
 
   provenance:
     name: Attest the tested adapter checks ZIP
-    if: github.ref == 'refs/tags/adapter-checks-v1.1.0' && github.event_name == 'push'
+    if: github.ref == 'refs/tags/adapter-checks-v1.2.0' && github.event_name == 'push'
     needs: [package, exercise, review, verify]
     runs-on: ubuntu-latest
     permissions:
@@ -273,5 +310,5 @@ jobs:
           name: adapter-checks-1
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: orgkit-adapter-checks-1.1.0.zip
+          subject-path: orgkit-adapter-checks-1.2.0.zip
           create-storage-record: false

@@ -202,6 +202,14 @@ Run `node qualification/portable/design.mjs .` with Node.js 24. [Review the port
 
 Run `node --test tests/update*.test.js tests/mcp-update.test.js` for catalog identity conflicts, redirected bindings, removed approvals with unchanged counts, input forwarding, stale reviews, API permissions and restricted agent responses. The [browser test](../tests/browser-updates.js) previews, cancels, stages and undoes an update and checks a changed publisher identity. These are controlled examples. Release review cannot establish migration safety or independent interoperability.
 
+## Adapter Checks 1.2.0 handoff
+
+In the [standalone package](../examples/adapter-checks/HANDOFF.md), run `node --test handoff.test.mjs` with Git and Node.js 24 in an isolated test account. The test runs a reviewed native example with a new component identity and exercises separate test keys for its reviewer, component, adapter, team and project. Expect a changed working file to stay out of the committed export. Confirm rejection of a different verifier, a changed source URL or destination under an old approval, a changed receipt and a changed file in the stage.
+
+The transfer contains the team's six signed definitions and no adapter. The signed project contains eight definitions. A fresh audit can check the same code against the enclosing project. A strict audit with `--received` must reproduce the earlier receipt. Only the explicit installation step can create a provider policy. That policy has no action grants.
+
+The [workflow](../.github/workflows/adapter-checks.yml) reconstructs the same [synthetic Git commit](../examples/adapter-checks/fixture.mjs) locally for the Node channel at execution, endorsement and both consumer jobs. Compare the approval digests, the exact commit and the exported handler on Windows and Ubuntu. This is a controlled exercise. See [the decision](decisions/0043-channel-handoff.md) for what the report does and does not bind.
+
 ## Adapter Checks 1.1.0 with runtime 1.36.0
 
 Run `node --test *.test.mjs` and `python -B -m unittest test_verify` from the [separate kit](../examples/adapter-checks/README.md) with Node.js 24, Python 3.12 and the listed Python dependency, a local Git supporting `--no-lazy-fetch` and loopback. Native execution requires trusted code. The [Git test](../examples/adapter-checks/channel.test.mjs) changes the uncommitted handler and checks the exact approved commit. It also checks a signed bundle that claims the wrong revision. The [receipt tests](../examples/adapter-checks/receipts.test.mjs) cover wrong values, retries, scope, output schema and ordering.

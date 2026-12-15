@@ -43,6 +43,12 @@ class AdapterChecks(unittest.TestCase):
     def pin_fixture(self):
         return patch.object(kit, "RUNTIME_SHA256", hashlib.sha256(self.runtime.read_bytes()).hexdigest())
 
+    def test_handoff_entry_points_and_guides_bundled(self):
+        for name in ("handoff.mjs", "team.mjs", "stage.mjs", "source.mjs", "fixture.mjs",
+                     "HANDOFF.md", "UEBERGABE.md", "handoff.test.mjs", "handoff-args.test.mjs"):
+            self.assertEqual(kit.ADDON["examples/adapter-checks/" + name], name)
+        self.assertEqual(len(set(kit.ADDON.values())), len(kit.ADDON))
+
     def test_pinned_input_required_before_git_access(self):
         with patch.object(kit.subprocess, "check_output") as git:
             with self.assertRaisesRegex(ValueError, "SHA-256"):
@@ -51,7 +57,7 @@ class AdapterChecks(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     def test_exact_inventory_checksums_and_repeatability(self):
-        self.assertEqual(len(kit.ADDON), 31)
+        self.assertEqual(len(kit.ADDON), 44)
         self.assertTrue({"channel.py", "channel.mjs", "channel.json", "git.mjs", "channel-demo.mjs",
                          "channel-hub.mjs", "channel-layers.mjs"} <= set(kit.ADDON.values()))
         self.assertTrue({"project.json", "desk.json", "workflow.mjs"} <= set(kit.ADDON.values()))
@@ -68,7 +74,7 @@ class AdapterChecks(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 kit.build(self.runtime, self.destination)
             self.assertEqual(first.read_bytes(), second.read_bytes())
-        root = "orgkit-adapter-checks-1.1.0"
+        root = "orgkit-adapter-checks-1.2.0"
         self.assertEqual(first.name, root + ".zip")
         expected = {**self.entries, **{kit.ADDON[p]: entry for p, entry in self.source.items()}}
         checksums = "".join(hashlib.sha256(data).hexdigest() + "  " + name + "\n"
