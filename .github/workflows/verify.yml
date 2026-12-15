@@ -92,9 +92,28 @@ jobs:
         env:
           CALENDAR_SERVER: ${{ matrix.server }}
 
+  forge:
+    uses: $/.github/workflows/edition-publisher.yml
+    with:
+      publisher: forge
+  departments:
+    needs: forge
+    uses: $/.github/workflows/edition-publisher.yml
+    with:
+      publisher: departments
+      upstream: ${{ needs.forge.outputs.artifact }}
+      digest: ${{ needs.forge.outputs.anchor }}
+  organisations:
+    needs: departments
+    uses: $/.github/workflows/edition-publisher.yml
+    with:
+      publisher: organisations
+      upstream: ${{ needs.departments.outputs.artifact }}
+      digest: ${{ needs.departments.outputs.anchor }}
+
   projects:
     name: Git issues and Matrix delivery
-    needs: producer
+    needs: [producer, forge, departments, organisations]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -123,8 +142,18 @@ jobs:
         with:
           name: ${{ needs.producer.outputs.portfolio }}
           path: ${{ runner.temp }}/portfolio
+      - name: Receive the complete organisation from the final publisher
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.organisations.outputs.artifact }}
+          path: ${{ runner.temp }}/editions
       - name: Check delivery and read back both projects with the packaged auditor
         env:
+          ORGKIT_EDITION_INBOX: ${{ runner.temp }}/editions
+          ORGKIT_EDITION_ANCHOR: ${{ needs.organisations.outputs.anchor }}
+          ORGKIT_FORGE_SIGNER: ${{ needs.forge.outputs.signer }}
+          ORGKIT_DEPARTMENTS_SIGNER: ${{ needs.departments.outputs.signer }}
+          ORGKIT_ORGANISATIONS_SIGNER: ${{ needs.organisations.outputs.signer }}
           ORGKIT_STAGE_INBOX: ${{ runner.temp }}/portfolio
           ORGKIT_STAGE_PUBLISHER: ${{ needs.producer.outputs.publisher }}
           ORGKIT_STAGE_INITIAL_SHA256: ${{ needs.producer.outputs.initial }}
@@ -132,6 +161,7 @@ jobs:
         run: |
           export ORGKIT_AUDIT_ENTRY="$RUNNER_TEMP/unpacked/orgkit-portfolio-audit-1.2.0/audit.mjs"
           node qualification/staged-audit.mjs --policy
+          : "${ORGKIT_EDITION_ANCHOR:?}" "${ORGKIT_FORGE_SIGNER:?}" "${ORGKIT_DEPARTMENTS_SIGNER:?}" "${ORGKIT_ORGANISATIONS_SIGNER:?}"
           python3 qualification/projects.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

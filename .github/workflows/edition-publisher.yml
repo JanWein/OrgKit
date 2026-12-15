@@ -1,0 +1,71 @@
+name: Publish one IT layer
+on:
+  workflow_call:
+    inputs:
+      publisher:
+        type: string
+        required: true
+      upstream:
+        type: string
+        default: ""
+      digest:
+        type: string
+        default: ""
+    outputs:
+      artifact:
+        value: ${{ jobs.publish.outputs.artifact }}
+      anchor:
+        value: ${{ jobs.publish.outputs.anchor }}
+      signer:
+        value: ${{ jobs.publish.outputs.signer }}
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Sign ${{ inputs.publisher }} editions
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      artifact: ${{ steps.create.outputs.artifact }}
+      anchor: ${{ steps.create.outputs.anchor }}
+      signer: ${{ steps.create.outputs.signer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --ignore-scripts
+      - name: Receive the preceding publisher's public files
+        if: inputs.upstream != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.upstream }}
+          path: ${{ runner.temp }}/incoming
+      - id: create
+        env:
+          PUBLISHER: ${{ inputs.publisher }}
+          INCOMING_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          args=("$PUBLISHER" "$RUNNER_TEMP/public")
+          if [ "$PUBLISHER" != forge ]; then
+            args+=("$RUNNER_TEMP/incoming" "${INCOMING_DIGEST:?}")
+          fi
+          node qualification/layer-job.mjs "${args[@]}" > "$RUNNER_TEMP/result.json"
+          jq -er '.publisher, .counts' "$RUNNER_TEMP/result.json"
+          for name in anchor signer; do
+            value=$(jq -er --arg name "$name" '.[$name] | select(test("^[0-9a-f]{64}$"))' "$RUNNER_TEMP/result.json")
+            echo "$name=$value" >> "$GITHUB_OUTPUT"
+          done
+          echo "artifact=editions-$PUBLISHER-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Send the verified public files only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.create.outputs.artifact }}
+          path: ${{ runner.temp }}/public
+          if-no-files-found: error
+          retention-days: 1

@@ -1,10 +1,10 @@
 # Git, Tickets und Teamkommunikation als Blueprint übernehmen
 
-[English](README.md) · [Katalog im Konfigurator](../projects/configure.html#reuse) · [Projektverbindungen](../../docs/projektziele.md)
+[English](README.md) · [Katalog im Konfigurator](../projects/configure.html#reuse) · [Projektverbindungen](../../docs/projektziele.md) · [Selbst veröffentlichen](publish.html#de) · [Getrennte Schlüssel](../../docs/getrennte-herausgeber.md)
 
 ## Eine Vorlage auswählen
 
-Entpacke die [geprüfte Laufzeit 1.35.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
+Entpacke die [geprüfte Laufzeit 1.36.0](../../START.md) in ein privates Verzeichnis. Öffne dort mit Node.js 24 ein Terminal. Mit diesem Befehl überprüfst du eine vollständige Übergabe ohne Zugangsdaten und ohne laufende Dienste.
 
 ```sh
 node qualification/project-directory.mjs

@@ -41,7 +41,20 @@ const builtin = {
 const ref = (m) => m.name + '@' + m.version
 const issuers = ['forge', 'departments', 'organisations']
 
-export async function receive({ policy, sha256 }, stages, { strict = false } = {}) {
+export function receive(authority, stages, { strict = false } = {}) {
+  // A deployment always requires the complete three-publisher chain.
+  return verifiedLayers(authority, stages, issuers, strict)
+}
+
+// A publisher can verify a prefix before the parent has been authored.
+// Prefixes always require an exact cumulative snapshot.
+export async function receiveLayer(authority, stage, publisher) {
+  const count = issuers.indexOf(publisher) + 1
+  ensure(count && [0, 1, 2].includes(stage), 'Unknown publisher or edition')
+  return verifiedLayers(authority, [0, 1, 2].slice(0, stage + 1), issuers.slice(0, count), true)
+}
+
+async function verifiedLayers({ policy, sha256 }, stages, required, strict) {
   ensure(
     typeof policy === 'string' && /^[a-f0-9]{64}$/.test(sha256),
     'Supply a local policy file and the independently approved SHA-256',
@@ -51,12 +64,14 @@ export async function receive({ policy, sha256 }, stages, { strict = false } = {
   const doc = validatePolicy(checkedJSON(bytes, 'Project policy'))
   const { sources, providers } = doc
   ensure(
-    isDeepStrictEqual(Object.keys(sources).sort(), [...issuers].sort()) &&
+    isDeepStrictEqual(Object.keys(sources).sort(), [...required].sort()) &&
       !Object.keys(providers).length &&
       Object.keys(doc).length === 2,
-    'Expected three read-only sources',
+    required.length === 3
+      ? 'Expected three read-only sources'
+      : 'Expected read-only sources for ' + required.join(', '),
   )
-  for (const name of issuers) {
+  for (const name of required) {
     const s = sources[name]
     ensure(
       s.fingerprint &&
@@ -70,7 +85,7 @@ export async function receive({ policy, sha256 }, stages, { strict = false } = {
     )
   }
   ensure(
-    new Set(Object.values(sources).map((s) => s.fingerprint)).size === 3,
+    new Set(Object.values(sources).map((s) => s.fingerprint)).size === required.length,
     'Use distinct publisher keys',
   )
   const definitions = await editionLeaves()
@@ -81,12 +96,12 @@ export async function receive({ policy, sha256 }, stages, { strict = false } = {
     const suffix = label + '@' + editions[stage]
     const department = 'departments/' + suffix
     const company = 'organisations/' + suffix
-    const refs = [ref(desk), ref(root), department, company]
+    const refs = [ref(desk), ref(root), department, company].slice(0, required.length + 1)
     requested.push(...refs)
     versions.push({ root, desk, department, company, refs })
   }
   if (strict) {
-    for (const name of issuers)
+    for (const name of required)
       ensure(
         isDeepStrictEqual(
           Object.keys(sources[name].snapshot).sort(),
@@ -115,9 +130,9 @@ export async function receive({ policy, sha256 }, stages, { strict = false } = {
   for (const { root, desk, department, company, refs } of versions) {
     accept(designBlueprint(verified, { root: desk, part: true }).manifest)
     accept(designBlueprint(verified, { root }).manifest)
-    accept(makeDraft(verified, ref(root), department).manifest)
-    accept(makeDraft(verified, department, company).manifest)
-    const closure = blueprintClosure(verified, company)
+    if (required.includes('departments')) accept(makeDraft(verified, ref(root), department).manifest)
+    if (required.includes('organisations')) accept(makeDraft(verified, department, company).manifest)
+    const closure = blueprintClosure(verified, refs.at(-1))
     ensure(
       isDeepStrictEqual(closure, new Set([...definitions.map(ref), ...refs])),
       'Unexpected organisation dependencies',

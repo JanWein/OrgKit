@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { inspectLayers } from '../qualification/layer-inbox.mjs'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -9,7 +11,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { scratch } from './support.js'
 
-async function checkDeliveries(t, nested) {
+async function checkDeliveries(t, nested, published) {
   const root = await scratch(t)
   const commits = { billing: 'a'.repeat(40), stock: 'b'.repeat(40) }
   const state = { billing: 'success', stock: 'pending' }
@@ -66,7 +68,7 @@ async function checkDeliveries(t, nested) {
     ['billing', 'Billing'],
     ['stock', 'Stock'],
   ]) {
-    const creator = (nested ? 'orgkitdept' : 'orgkit') + id
+    const creator = (published ? 'orgkitlayers' : nested ? 'orgkitdept' : 'orgkit') + id
     const repository = creator + '/' + id
     const context = 'orgkit/verify'
     const commit = commits[id]
@@ -190,6 +192,7 @@ async function checkDeliveries(t, nested) {
 
   const args = [resolve('qualification/project-destinations.mjs'), root]
   if (nested) args.push('--organisation')
+  if (published) args.push('--published-layers')
   const child = spawn(process.execPath, args, {
     stdio: ['pipe', 'ignore', 'pipe'],
     windowsHide: true,
@@ -199,6 +202,7 @@ async function checkDeliveries(t, nested) {
       TEMP: root,
       TMP: root,
       TMPDIR: root,
+      ...published,
     },
   })
   const closed = once(child, 'close').catch((error) => {
@@ -254,7 +258,12 @@ async function checkDeliveries(t, nested) {
       const file = await readFile(resolve(root, 'organisation-receipts.json'), 'utf8')
       assert.deepEqual(JSON.parse(file), receipts)
       const updates = JSON.parse(await readFile(resolve(root, 'organisation-updates.json'), 'utf8'))
-      assert.equal(updates.latePublications, 2)
+      assert.equal(updates.latePublications, published ? 0 : 2)
+      if (published) {
+        assert.equal(updates.publisherJobs, 3)
+        assert.equal(updates.receivedEditions, 3)
+        assert.equal(updates.issuerKeysAtRecipient, 0)
+      }
       assert.equal(updates.activeUnchanged, 2)
       assert.equal(updates.nestedUpdates, 2)
       assert.equal(updates.blockedRetarget, true)
@@ -282,3 +291,46 @@ test('the project qualification sends tickets and notices only to the project wh
 
 test('two nested projects isolate CI, tickets and notices across failure and restart', (t) =>
   checkDeliveries(t, true))
+
+test('three separate publishers supply reviewed editions for two working projects', async (t) => {
+  const base = await scratch(t)
+  const { PATH, SystemRoot, TEMP, TMP, TMPDIR } = process.env
+  const roles = ['forge', 'departments', 'organisations']
+  const credentials = {}
+  let upstream
+  for (const [index, role] of roles.entries()) {
+    const output = resolve(base, role)
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        resolve('qualification/layer-job.mjs'),
+        role,
+        output,
+        ...(upstream ? [upstream.dir, upstream.anchor] : []),
+      ],
+      { windowsHide: true, env: { PATH, SystemRoot, TEMP, TMP, TMPDIR }, timeout: 180_000 },
+    )
+    const { publisher, signer, anchor, counts } = JSON.parse(stdout)
+    assert.equal(publisher, role)
+    assert.deepEqual(
+      counts,
+      [0, 1, 2].map((n) => 10 + index + n * (2 + index)),
+    )
+    assert.match(signer, /^[a-f0-9]{64}$/)
+    credentials['ORGKIT_' + role.toUpperCase() + '_SIGNER'] = signer
+    upstream = { dir: output, anchor }
+  }
+  assert.equal(new Set(Object.values(credentials)).size, 3)
+  await assert.rejects(inspectLayers(upstream.dir, '0'.repeat(64)), /anchor changed/)
+  await checkDeliveries(t, true, {
+    ...credentials,
+    ORGKIT_EDITION_INBOX: upstream.dir,
+    ORGKIT_EDITION_ANCHOR: upstream.anchor,
+  })
+  // A file outside the publication profile must not be forwarded to the recipient.
+  await writeFile(resolve(upstream.dir, '1', 'unexpected.txt'), 'additional bytes', { flag: 'wx' })
+  await assert.rejects(
+    inspectLayers(upstream.dir, upstream.anchor),
+    /Unexpected publisher artifact contents/,
+  )
+})

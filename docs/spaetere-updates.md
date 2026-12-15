@@ -2,6 +2,8 @@
 
 [English](late-updates.md) · [Organisationsformular](../examples/project-directory/configure.html#de) · [Vorab geplante Updates](organisationswechsel.md) · [Wiederherstellung](wiederherstellung.md)
 
+Du arbeitest mit getrennten Herausgebern? [Veröffentlicht jede Ebene mit einem eigenen Schlüssel](getrennte-herausgeber.md). Dann entfallen die Schritte zur gemeinsamen Erzeugung des Testkatalogs.
+
 Beginne mit einer signierten Engineering-Version. Später kommen je Team die Zahl der angelegten Tickets und dann die Zahl der bestätigten Nachrichten hinzu. **Die Katalogaktualisierung stellt einen Entwurf zur Auswahl. Die Bereitstellung erfordert einen eigenen Vorschlag und eine gesonderte Freigabe.** Die Zähler beruhen auf den Belegen dieser Installation.
 
 Öffne im Ordner der entpackten [Laufzeit](../START.md) ein Terminal mit Node.js 24. Bewahre private Dateien und Schlüssel außerhalb der Laufzeit, von Git und der Cloud-Synchronisierung auf. Schütze die Installation und die übergeordneten Ordner vor fremden Schreibzugriffen. Die Beispiele verwenden benachbarte Ordner auf einem Testrechner. Ersetze die Platzhalter für Prüfsummen durch bestätigte SHA-256-Werte in Kleinbuchstaben.

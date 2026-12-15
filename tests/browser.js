@@ -25,6 +25,7 @@ import { browserDeliveryImpact } from './browser-delivery-impact.js'
 import { browserActivation } from './browser-activation.js'
 import { portfolioPage } from './browser-portfolio.js'
 import { browserProjects } from './browser-projects.js'
+import { browserPublishLayer } from './browser-publish-layer.js'
 import { profile } from '../core/ecosystem.js'
 import { write, read, sha, pretty } from '../core/io.js'
 
@@ -803,6 +804,7 @@ await fixture(cleanup, async () => {
   await portfolioPage(browser)
   phase('Single-project configurator')
   await browserProjects(resolve(base, 'project-configurations'), browser)
+  await browserPublishLayer(browser)
   assert.deepEqual(errors, [])
   assert.deepEqual(rejected.slice(2), [
     ['/api/plan', 400],

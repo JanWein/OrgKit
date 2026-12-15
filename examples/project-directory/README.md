@@ -1,12 +1,12 @@
 # Reuse a signed IT project
 
-[Deutsch](START-DE.md) · [Configure](../projects/configure.html#reuse) · [Offline registry policy](sample/policy.json) · [Design decision](../../docs/decisions/0036-project-directory.md)
+[Deutsch](START-DE.md) · [Configure](../projects/configure.html#reuse) · [Offline registry policy](sample/policy.json) · [Design decision](../../docs/decisions/0036-project-directory.md) · [Publish your layer](publish.html) · [Separate signing keys](../../docs/publisher-layers.md)
 
 Choose a project for an existing Git checkout or Gitea repository. You can reuse the ticket and channel pair on its own, build a department from a project or bring an entire organisation into a larger design.
 
 ## Inspect before connecting anything
 
-Use Node.js 24 from the extracted [OrgKit 1.35.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
+Use Node.js 24 from the extracted [OrgKit 1.36.0 runtime](../../START.md). The following commands need no credentials or remote services. The first finds the same Gitea, CI and Matrix design at three levels. The second runs a temporary import and checks the four resources, the required project code and both approvals.
 
 ```sh
 node bin/orgkit.js search examples/project-directory/sample/indexes.json engineering-gitea-ci-matrix

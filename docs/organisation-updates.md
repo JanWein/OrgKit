@@ -2,6 +2,8 @@
 
 [Deutsch](organisationswechsel.md) · [Releases published later](late-updates.md) · [Set up the organisation](../examples/project-directory/README.md) · [Decision](decisions/0038-organisation-editions.md) · [Recover a deployment](organisation-recovery.md)
 
+Working with separate publishers? [Sign each layer with its own key](publisher-layers.md) and skip the shared test catalog generator.
+
 An operations team needs ticket counts for each project and later wants to see confirmed messages. Keep the existing Git reader, CI gate, Gitea issue writer and Matrix connection. Update the signed blueprints that expose those results. A proposal and its approval are separate from approval of an issue or a message.
 
 | Release | Desk and engineering project | Department, organisation and private selection | Additional outputs for team `web` |

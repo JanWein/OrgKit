@@ -477,6 +477,11 @@ node examples/project-directory/publish-edition.mjs ../edition0 ../publisher-key
 node examples/project-directory/refresh.mjs ../private/stack 1 ../edition1/policy.json NEXT_SHA256</pre>
           </li>
         </ol>
+        <p>
+          <a id="publishLayer" href="publish.html" data-de="Eine eigene Ebene veröffentlichen"
+            >Publish your own layer</a
+          >
+        </p>
         <a id="guide" href="README.md" data-de="Vorlage prüfen und eigene Quellen verwenden"
           >Review the template and use your own sources</a
         >
@@ -546,6 +551,7 @@ node examples/project-directory/refresh.mjs ../private/stack 1 ../edition1/polic
         document.documentElement.lang = el('language').value
         document.title = t('IT organisation', 'IT-Organisation') + ' · OrgKit'
         el('guide').href = t('README.md', 'START-DE.md')
+        el('publishLayer').href = t('publish.html', 'publish.html#de')
         el('updateGuide').href = '../../docs/' + t('organisation-updates.md', 'organisationswechsel.md')
         el('lateGuide').href = '../../docs/' + t('late-updates.md', 'spaetere-updates.md')
         el('single').href = '../projects/configure.html' + t('', '#de')

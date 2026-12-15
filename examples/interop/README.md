@@ -67,7 +67,7 @@ A verified snapshot establishes signature and digest agreement plus selected man
 
 ## Check a team blueprint with parent inputs
 
-Use the [part transfer profile](https://github.com/JanWein/OrgKit/blob/v1.35.0/docs/part-transfer.md#part-transfer-v1) for a team that needs a Git revision or another parent input. Confirm the whole-file digest independently. Use the key map described below.
+Use the [part transfer profile](https://github.com/JanWein/OrgKit/blob/v1.36.0/docs/part-transfer.md#part-transfer-v1) for a team that needs a Git revision or another parent input. Confirm the whole-file digest independently. Use the key map described below.
 
 ```sh
 python -B transfer.py --part team.orgkit.json SHA256 trust.json

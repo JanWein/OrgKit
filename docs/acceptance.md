@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.36.0
+
+1. Run `node --test tests/publish-layer.test.js`. Require nine keyless previews followed by nine reviewed signing operations across the three publishers. Compare all inherited release proofs, reject a signed project that drops approval, and refuse partial chains for deployment. Confirm that wrong keys, changed policies, altered trust settings and a redirected output cannot complete a prior review.
+2. Run `node --test --test-name-pattern="three separate publishers" tests/project-destinations.test.js` from the extracted runtime with Node.js 24. This runs the actual CLI and Hub against two local service substitutes. Require the existing admission, pause, recovery and delivery checks for the received catalog. The [browser test](../tests/browser-publish-layer.js) checks every publisher and edition in both languages and invalidates confirmations after edits.
+3. In the [verification workflow](../.github/workflows/verify.yml), inspect the three [publisher jobs](../.github/workflows/edition-publisher.yml). Each builds three cumulative directories and exposes one signer fingerprint. Verify `publisherJobs: 3`, `receivedEditions: 3` and `issuerKeysAtRecipient: 0` in the additional Gitea and Matrix trial. Check two issues, two messages and both waiting approvals through recovery. The [recipient](../qualification/layer-inbox.mjs) checks the transferred file set. The zero describes the absence of issuer keys in that handoff. These services still share an administrator. The original separate trial creates both updates after the initial deployment.
+
 ## Runtime 1.35.0
 
 1. Run `node --test tests/history-review.test.js tests/edition-recovery.test.js`. Require refusal before sharing a stale review, redaction for reviewers without history and operator confirmation for the selected project, digest and ticket. Check the [wire contract](spec.md#hub-deployment-recovery).

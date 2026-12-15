@@ -2,6 +2,8 @@
 
 [Deutsch](spaetere-updates.md) · [Organisation form](../examples/project-directory/configure.html) · [Prearranged updates](organisation-updates.md) · [Recover a deployment](organisation-recovery.md)
 
+Working with separate publishers? [Sign each layer with its own key](publisher-layers.md) and skip the shared test catalog generator.
+
 Start with one signed Engineering edition. Later, add ticket counts and then confirmed message counts per team. **Refreshing the catalog makes a candidate available. Deploying it requires a separate proposal and approval.** The counters reflect this installation's receipts.
 
 Use Node.js 24 in the extracted [runtime](../START.md). Keep private files and keys outside the runtime, Git and synced folders. Protect the installation and its parent directories against other writers. The commands below use sibling directories on a test host. Replace digest placeholders with approved lowercase SHA-256 values.

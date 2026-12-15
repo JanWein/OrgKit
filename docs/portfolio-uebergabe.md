@@ -1,10 +1,10 @@
 # Ein signiertes Portfolio für zwei Bereitstellungen übergeben
 
-[English](portfolio-handoff.md) · OrgKit 1.35.0
+[English](portfolio-handoff.md) · OrgKit 1.36.0
 
 Der Herausgeber signiert einen Entwurf für Billing und eine zweite Version, die zusätzlich Stock enthält. Der empfangende Betrieb bestimmt die Repositorys, CI-Regeln und Matrix-Räume. Der Herausgeber braucht nur die Team-IDs und Projektcodes. **Der private Signaturschlüssel bleibt beim Herausgeber.**
 
-Verwende auf beiden Seiten Node.js 24. Führe die Befehle im Verzeichnis `orgkit-runtime-1.35.0` des [geprüften Laufzeitpakets](../START.md#verify-and-open) oder im passenden Quellverzeichnis mit installierten Abhängigkeiten aus (`npm ci --ignore-scripts`, für Studio anschließend `npm run build`). Nach der Installation der Software funktionieren Herausgabe und Übernahme offline. Beide Befehle lassen die Dienste gestoppt und starten keine Bereitstellung. Verwende neue lokale Verzeichnisse außerhalb von Laufzeitpaket, Versionsverwaltung und synchronisierten Ordnern.
+Verwende auf beiden Seiten Node.js 24. Führe die Befehle im Verzeichnis `orgkit-runtime-1.36.0` des [geprüften Laufzeitpakets](../START.md#verify-and-open) oder im passenden Quellverzeichnis mit installierten Abhängigkeiten aus (`npm ci --ignore-scripts`, für Studio anschließend `npm run build`). Nach der Installation der Software funktionieren Herausgabe und Übernahme offline. Beide Befehle lassen die Dienste gestoppt und starten keine Bereitstellung. Verwende neue lokale Verzeichnisse außerhalb von Laufzeitpaket, Versionsverwaltung und synchronisierten Ordnern.
 
 ## 1. Herausgeber · Beide Versionen festlegen
 

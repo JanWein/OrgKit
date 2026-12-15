@@ -11,19 +11,46 @@ import { keygen } from '../core/registry.js'
 import { proposeEdition, inspectEdition } from '../examples/project-directory/adopt.mjs'
 import { publishEdition } from '../examples/project-directory/publish-edition.mjs'
 import { recoverDeployment } from './edition-failure.mjs'
+import { inspectLayers } from './layer-inbox.mjs'
 
 const label = 'engineering-gitea-ci-matrix'
 const files = ['company.json', 'next-company.json', 'final-company.json']
 
-// Each later registry is created only after the previous release has a waiting job.
-export async function beginEditions(dir) {
+// The first trial creates each new edition only once there is a waiting job.
+// The separate publisher trial receives all three in advance and admits them
+// one at a time under exactly the same operator and queue checks.
+export async function beginEditions(dir, published = false) {
+  if (published) {
+    const inbox = process.env.ORGKIT_EDITION_INBOX
+    const { signers, policies } = await inspectLayers(inbox, process.env.ORGKIT_EDITION_ANCHOR)
+    assert.deepEqual(signers, {
+      forge: process.env.ORGKIT_FORGE_SIGNER,
+      departments: process.env.ORGKIT_DEPARTMENTS_SIGNER,
+      organisations: process.env.ORGKIT_ORGANISATIONS_SIGNER,
+    })
+    const editions = policies.map((sha256, stage) => ({
+      policy: resolve(inbox, String(stage), 'policy.json'),
+      sha256,
+    }))
+    const { privateKey } = await keygen(resolve(dir, 'recipient-keys/local'))
+    return {
+      authority: editions[0],
+      recipientKey: privateKey,
+      next: (stage) => editions[stage],
+      received: {
+        publisherJobs: Object.keys(signers).length,
+        receivedEditions: editions.length,
+        issuerKeysAtRecipient: 0,
+      },
+    }
+  }
   const keys = resolve(dir, 'publisher-keys')
   const { privateKey } = await keygen(resolve(dir, 'recipient-keys/local'))
   let authority = await publishEdition(resolve(dir, 'edition-0'), keys, 0)
   return {
     authority,
     recipientKey: privateKey,
-    async publish(stage) {
+    async next(stage) {
       authority = await publishEdition(resolve(dir, 'edition-' + stage), keys, stage, authority)
       return authority
     },
@@ -125,8 +152,8 @@ export async function editionReview(installation, planner, owner, whileStopped, 
   async function refresh(index, before, job) {
     const candidate = resolve(installation, files[index])
     await assert.rejects(readFile(candidate), { code: 'ENOENT' })
-    const { policy, sha256 } = await series.publish(index)
-    latePublications++
+    const { policy, sha256 } = await series.next(index)
+    if (!series.received) latePublications++
     const args = [installation, String(index), policy, sha256]
     const preview = await command('refresh', args)
     assert.equal(preview.installed, false)
@@ -322,6 +349,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
       latePublications,
       activeUnchanged,
       ...recovery,
+      ...series.received,
     }
   }
   return { advance, finish }

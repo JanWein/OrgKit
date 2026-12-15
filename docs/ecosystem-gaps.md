@@ -344,7 +344,15 @@ The [two-project exercise](../qualification/edition-failure.mjs) checks two diff
 
 The drill uses disposable service credentials and intact local journals. It does not show recovery after loss of those journals or reversal of an external write. See [the decision](decisions/0040-history-review.md).
 
-## Next evidence after 1.35.0 and Portfolio Audit 1.2
+## Publish each layer separately in 1.36.0
+
+The earlier demonstration publisher could read three private keys. The [new CLI and offline form](publisher-layers.md) let a team and project author, a department and an organisation sign on their own machines. A recipient can review the combined catalog using one policy digest plus independently checked fingerprints. Existing deployment checks still require all three namespaces, their exact templates, approvals and provider bindings. The [controlled exercise](acceptance.md#runtime-1360) separates publication jobs and admits the resulting editions one at a time. It does not show that unrelated authors or operators took part.
+
+The controlled workflow has two complementary trials. One publishes updates at runtime under shared key custody. The second isolates the signing jobs, prepares all three editions ahead of time and hands the public files to another host. See the [decision and limits](decisions/0041-layer-publishers.md).
+
+## Next evidence after 1.36.0 and Portfolio Audit 1.2
+
+Have independently managed authors publish later layers after the initial deployment with their own registries and identities. Exercise an externally named team channel against an independently maintained behavioral suite, including a retry after restart. Carry the exact verified component through a signed team handoff with explicit local execution grants.
 
 Rehearse independently authorized key rotation with a separately secured recovery identity. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
 

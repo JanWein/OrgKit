@@ -1,0 +1,643 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Publish a layer · OrgKit</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        color: #153637;
+        background: #f6f7f2;
+        font:
+          16px/1.5 'Segoe UI',
+          system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      nav,
+      main {
+        width: min(92%, 1100px);
+        margin: auto;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid #d5ded9;
+      }
+      nav,
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      nav {
+        padding: 16px 0;
+        font-size: 14px;
+      }
+      .brand {
+        font-size: 22px;
+        letter-spacing: -0.7px;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        padding-left: 4px;
+      }
+      .brand::before {
+        content: '';
+        width: 13px;
+        height: 13px;
+        border: 6px solid #006a58;
+        border-radius: 7px;
+        transform: rotate(30deg);
+        box-shadow: 4px 2px #e6b153;
+      }
+      main {
+        padding: 36px 0 52px;
+      }
+      h1,
+      h2,
+      p,
+      ol,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(32px, 4vw, 48px);
+        letter-spacing: -0.045em;
+        line-height: 1.12;
+        margin: 7px 0 14px;
+      }
+      h2 {
+        font-size: 22px;
+        letter-spacing: -0.03em;
+        line-height: 1.25;
+      }
+      .cap {
+        color: #006652;
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      p,
+      small {
+        color: #435f5e;
+        max-width: 79ch;
+      }
+      a,
+      summary,
+      button {
+        color: #006652;
+        font-weight: 650;
+        cursor: pointer;
+        text-underline-offset: 0.2em;
+      }
+      button {
+        font: inherit;
+        font-weight: 650;
+        background: none;
+        border: none;
+        text-decoration: underline;
+        padding: 4px 0;
+      }
+      button,
+      summary {
+        font-size: 14px;
+      }
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: white;
+        border: 1px solid #aebebb;
+        border-radius: 8px;
+        min-width: 0;
+        padding: 10px 12px;
+      }
+      :focus-visible {
+        outline: 3px solid #b96616;
+        outline-offset: 3px;
+      }
+      ol {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        padding: 0;
+        list-style: none;
+        margin: 24px 0 18px;
+      }
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        padding: 15px 18px;
+        border: 1px solid #d5ded9;
+        border-radius: 13px;
+        color: #375753;
+      }
+      li strong {
+        font-size: 16px;
+      }
+      li span {
+        font-size: 14px;
+      }
+      [aria-current='step'] {
+        background: #075e51;
+        color: white;
+        border-color: #075e51;
+      }
+      [aria-current='step'] strong::before {
+        content: '';
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 9px;
+        border-radius: 50%;
+        background: #ffcf74;
+      }
+      .grid,
+      .choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        align-items: start;
+      }
+      section {
+        background: white;
+        padding: 23px;
+        border: 1px solid #d5ded9;
+        border-radius: 17px;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
+      .steps {
+        display: grid;
+        gap: 18px;
+      }
+      section p,
+      label {
+        font-size: 15px;
+      }
+      section select,
+      textarea {
+        display: block;
+        width: 100%;
+        margin-top: 5px;
+        font-weight: 400;
+        font-size: 16px;
+      }
+      label {
+        display: block;
+        font-weight: 650;
+        min-width: 0;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 4.7em;
+        line-height: 1.5;
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      small {
+        display: block;
+        font-size: 14px;
+      }
+      label small {
+        font-weight: 400;
+      }
+      [aria-invalid='true'] {
+        border-color: #ad4523;
+      }
+      label:has([aria-invalid='true']) small {
+        color: #a03919;
+        font-weight: 650;
+      }
+      code,
+      pre {
+        font:
+          14px/1.55 ui-monospace,
+          Consolas,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        padding: 12px 14px;
+        background: #edf3f1;
+        border-radius: 9px;
+        user-select: all;
+      }
+      details {
+        border-block: 1px solid #d5ded9;
+        padding: 12px 0;
+      }
+      details p {
+        margin-block: 10px;
+        font-size: 14px;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      input {
+        flex: 0 0 18px;
+        height: 18px;
+        margin: 2px 0;
+        accent-color: #006652;
+      }
+      #status {
+        padding: 12px;
+        background: #fff5da;
+        border-radius: 10px;
+        color: #774212;
+      }
+      #status.ready {
+        color: #085944;
+        background: #e8f5ed;
+      }
+      #publishCommand {
+        color: white;
+        background: #103e39;
+      }
+      @media (max-width: 850px) {
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        main {
+          padding: 22px 0;
+        }
+        nav a {
+          order: 3;
+          width: 100%;
+        }
+        .brand {
+          font-size: 19px;
+        }
+        section {
+          padding: 16px;
+        }
+        li {
+          padding: 8px 13px;
+        }
+        .choices,
+        ol {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 8px;
+        }
+        textarea {
+          min-height: 6.2em;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong class="brand">OrgKit</strong>
+        <a id="guide" href="../../docs/publisher-layers.md" data-de="Anleitung für Herausgeber"
+          >Publisher guide</a
+        >
+        <select id="language" aria-label="Language / Sprache">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </nav>
+    </header>
+    <main>
+      <div class="cap" data-de="Engineering · Git, CI, Tickets und Matrix">
+        Engineering · Git, CI, issues and Matrix
+      </div>
+      <h1 data-de="Eigene Ebene veröffentlichen">Publish your layer</h1>
+      <p
+        data-de="Diese Offline-Seite bereitet Befehle vor. Führe sie mit Node.js 24 im entpackten OrgKit-Ordner aus. Gib hier ausschließlich öffentliche Prüfwerte ein."
+      >
+        This offline page prepares commands. Run them with Node.js 24 inside the extracted OrgKit
+        directory. Enter only public fingerprints and digests here.
+      </p>
+      <noscript
+        >Enable JavaScript to prepare local commands. Aktiviere JavaScript für die lokalen
+        Befehle.</noscript
+      >
+      <ol>
+        <li><strong>forge</strong><span data-de="Team und Projekt">Team and project</span></li>
+        <li><strong>departments</strong><span data-de="IT-Bereich">IT department</span></li>
+        <li><strong>organisations</strong><span data-de="Organisation">Organisation</span></li>
+      </ol>
+      <div class="grid">
+        <section>
+          <div class="row">
+            <h2 data-de="1 · Veröffentlichung vorbereiten">1 · Prepare a release</h2>
+            <button type="button" id="clear" data-de="Eingaben löschen">Clear fields</button>
+          </div>
+          <div class="choices">
+            <label
+              ><span data-de="Herausgeber">Publisher</span>
+              <select id="publisher">
+                <option>forge</option>
+                <option>departments</option>
+                <option>organisations</option>
+              </select>
+            </label>
+            <label
+              ><span data-de="Version">Edition</span>
+              <select id="stage">
+                <option value="0" data-de="0 · Erstversion">0 · Initial release</option>
+                <option value="1" data-de="1 · Ticketzahlen">1 · Ticket counts</option>
+                <option value="2" data-de="2 · Nachrichten">2 · Notice counts</option>
+              </select>
+            </label>
+          </div>
+          <p id="task"></p>
+          <details id="setup">
+            <summary data-de="Erstes Schlüsselpaar anlegen">Create your first key pair</summary>
+            <p
+              data-de="Erstelle einmalig den geschützten Ordner ../vault außerhalb von Git und Cloud-Synchronisierung. Nur beim ersten Start ohne eigenen Schlüssel ausführen. Bewahre den privaten Schlüssel separat auf."
+            >
+              Create a private ../vault directory outside Git and cloud sync. Run once if you have no
+              existing key. Back up the private key separately.
+            </p>
+            <pre id="keygen"></pre>
+          </details>
+          <p
+            data-de="Prüfe den Fingerabdruck deines öffentlichen Schlüssels. Behalte dasselbe Schlüsselpaar für spätere Versionen."
+          >
+            Check your public key fingerprint. Keep the same key pair for later editions.
+          </p>
+          <pre id="fingerprint"></pre>
+          <div>
+            <label for="signer" data-de="Eigener Fingerabdruck">Your fingerprint</label>
+            <textarea
+              id="signer"
+              aria-describedby="format"
+              rows="2"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="off"
+              required
+            ></textarea>
+          </div>
+          <small
+            id="format"
+            data-de="Jeder SHA-256-Wert muss genau 64 Zeichen aus 0–9 und a–f enthalten."
+            >Use exactly 64 characters from 0–9 and a–f for each SHA-256 value.</small
+          >
+          <div id="incoming">
+            <label for="upstream" data-de="Bestätigte Prüfsumme der Vorleistung"
+              >Approved upstream policy digest</label
+            >
+            <small><code id="upstreamPath"></code></small>
+            <p
+              id="upstreamHint"
+              data-de="Gleiche Prüfsumme und Herausgeber der erhaltenen Version über einen getrennten, vertrauenswürdigen Weg ab."
+            >
+              Confirm the policy digest and publisher identities for the incoming edition through a
+              separate trusted channel.
+            </p>
+            <textarea
+              id="upstream"
+              aria-describedby="upstreamPath upstreamHint format"
+              rows="2"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+          <div id="earlier">
+            <label for="previous" data-de="Prüfsumme deiner letzten Version"
+              >Your previous policy digest</label
+            >
+            <small><code id="previousPath"></code></small>
+            <p
+              id="previousHint"
+              data-de="Nutze den separat gesicherten Wert deiner letzten Veröffentlichung. Prüfe dieselben Herausgeber und Freigaben."
+            >
+              Use your separately retained digest of the last release. Check the same publishers and
+              trust rules.
+            </p>
+            <textarea
+              id="previous"
+              aria-describedby="previousPath previousHint format"
+              rows="2"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="off"
+            ></textarea>
+          </div>
+        </section>
+        <div class="steps">
+          <section>
+            <h2 data-de="2 · Vorschau prüfen">2 · Check the preview</h2>
+            <p id="status" role="status"></p>
+            <pre id="preview" hidden></pre>
+            <p id="expect"></p>
+          </section>
+          <section>
+            <h2 data-de="3 · Lokal signieren">3 · Sign locally</h2>
+            <div>
+              <label for="review" data-de="Prüfwert aus der Vorschau (review)"
+                >Preview digest (review)</label
+              >
+              <textarea
+                id="review"
+                aria-describedby="format"
+                rows="2"
+                autocomplete="off"
+                spellcheck="false"
+                autocapitalize="off"
+                disabled
+              ></textarea>
+            </div>
+            <label class="check">
+              <input id="confirm" type="checkbox" autocomplete="off" disabled />
+              <span
+                data-de="Ich habe die Vorschau ausgeführt und die Herausgeber, Versionen und Prüfsummen geprüft."
+                >I ran the preview and verified the publishers, versions and digests.</span
+              >
+            </label>
+            <pre id="publishCommand" hidden></pre>
+            <p id="share"></p>
+            <small
+              data-de="Teile ausschließlich den neuen öffentlichen Ordner. Bestätige die Prüfsumme von policy.json und die Fingerabdrücke separat. Die Bereitstellung erfordert eine eigene Freigabe."
+              >Share only the new public directory. Confirm the policy.json digest and fingerprints
+              separately. Deployment requires its own approval.</small
+            >
+          </section>
+        </div>
+      </div>
+    </main>
+    <script>
+      const el = (id) => document.getElementById(id)
+      const text = (id, value) => (el(id).textContent = value)
+      const roles = ['forge', 'departments', 'organisations']
+      const t = (en, de) => (el('language').value === 'de' ? de : en)
+      const captions = Array.from(document.querySelectorAll('[data-de]'), (node) => [
+        node,
+        node.textContent.trim(),
+      ])
+      const gates = ['signer', 'upstream', 'previous']
+      function valid(id) {
+        const field = el(id)
+        const matches = /^[a-f0-9]{64}$/.test(field.value)
+        field.setAttribute('aria-invalid', String(!!field.value && !matches))
+        return matches
+      }
+      function command(id, value) {
+        text(id, value)
+        el(id).hidden = !value
+      }
+      function render() {
+        const role = el('publisher').value
+        const index = roles.indexOf(role)
+        const stage = Number(el('stage').value)
+        const target = '../' + role + '-' + stage
+        const key = '../vault/' + role
+        const input = index > 0 ? '../' + roles[index - 1] + '-' + stage + '/policy.json' : ''
+        const prior = stage > 0 ? '../' + role + '-' + (stage - 1) + '/policy.json' : ''
+        const paths = { upstream: input, previous: prior }
+        const count = index === 0 ? (stage === 0 ? 10 : 2) : 1
+        const total = 8 + (stage + 1) * (2 + index)
+        document
+          .querySelectorAll('li')
+          .forEach((item, i) => item.setAttribute('aria-current', i === index ? 'step' : 'false'))
+        text(
+          'task',
+          [
+            t(
+              'Sign the team desk and the Gitea project. Edition 0 also includes four contracts and four components.',
+              'Signiere die Teamvorlage und das Gitea-Projekt. Version 0 enthält zusätzlich vier Verträge und vier Komponenten.',
+            ),
+            t(
+              'Check the signed forge project before wrapping it in an IT department.',
+              'Prüfe das signierte Projekt von forge und übernimm es in den IT-Bereich.',
+            ),
+            t(
+              'Check the IT department and its signed project before publishing the organisation.',
+              'Prüfe den IT-Bereich und das enthaltene signierte Projekt vor der Veröffentlichung der Organisation.',
+            ),
+          ][index],
+        )
+        el('setup').hidden = stage > 0
+        text('keygen', stage === 0 ? 'node bin/orgkit.js keygen ' + key : '')
+        text('fingerprint', 'node bin/orgkit.js fingerprint ' + key + '.pub')
+        el('incoming').hidden = !input
+        el('earlier').hidden = !prior
+        const preview = [
+          'node examples/project-directory/publish-layer.mjs',
+          role,
+          stage,
+          target,
+          el('signer').value,
+        ]
+        let ready = valid('signer')
+        for (const [id, path] of Object.entries(paths)) {
+          el(id).disabled = !path
+          el(id).required = !!path
+          text(id + 'Path', path)
+          if (!path) continue
+          if (!valid(id)) ready = false
+          preview.push('--' + id, path, '--' + id + '-sha256', el(id).value)
+        }
+        text(
+          'status',
+          ready
+            ? t(
+                'Run this preview in your terminal. It needs no private key.',
+                'Führe diese Vorschau im Terminal aus. Sie benötigt keinen privaten Schlüssel.',
+              )
+            : t(
+                'Enter the fingerprint and all required digests to prepare the preview.',
+                'Gib für die Vorschau den Fingerabdruck und alle benötigten Prüfwerte ein.',
+              ),
+        )
+        el('status').classList.toggle('ready', ready)
+        command('preview', ready ? preview.join(' ') : '')
+        text(
+          'expect',
+          t(
+            'Expected new releases for ' +
+              role +
+              ' · ' +
+              count +
+              '. Compare each reference and digest with your approved design.',
+            'Neue Einträge für ' +
+              role +
+              ' · ' +
+              count +
+              '. Gleiche jede Referenz und Prüfsumme mit deinem freigegebenen Entwurf ab.',
+          ),
+        )
+        el('review').disabled = !ready
+        el('confirm').disabled = !valid('review') || !ready
+        const confirmed = !el('confirm').disabled && el('confirm').checked
+        command(
+          'publishCommand',
+          confirmed ? [...preview, '--review', el('review').value, '--key', key + '.key'].join(' ') : '',
+        )
+        const recipient = roles[index + 1] || t('the operator', 'den Betreiber')
+        text(
+          'share',
+          t(
+            'After signing, pass ' + target + ' with ' + total + ' releases to ' + recipient + '.',
+            'Gib nach dem Signieren ' +
+              target +
+              ' mit ' +
+              total +
+              ' Einträgen an ' +
+              recipient +
+              ' weiter.',
+          ),
+        )
+      }
+      function reset() {
+        for (const id of gates) el(id).value = ''
+        el('setup').open = false
+        invalidate()
+      }
+      function invalidate() {
+        el('review').value = ''
+        el('confirm').checked = false
+        render()
+      }
+      function translate() {
+        document.documentElement.lang = el('language').value
+        document.title = t('Publish a layer', 'Eigene Ebene veröffentlichen') + ' · OrgKit'
+        for (const [node, en] of captions) node.textContent = t(en, node.dataset.de)
+        el('guide').href = '../../docs/' + t('publisher-layers', 'getrennte-herausgeber') + '.md'
+        invalidate()
+      }
+      for (const id of gates) el(id).addEventListener('input', invalidate)
+      for (const id of ['stage', 'publisher']) el(id).addEventListener('change', reset)
+      el('clear').addEventListener('click', reset)
+      el('review').addEventListener('input', () => {
+        el('confirm').checked = false
+        render()
+      })
+      el('confirm').addEventListener('change', render)
+      el('language').addEventListener('change', translate)
+      if (location.hash === '#de') el('language').value = 'de'
+      translate()
+    </script>
+  </body>
+</html>

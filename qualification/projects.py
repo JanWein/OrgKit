@@ -343,14 +343,17 @@ def single_project_dispatch(root, gp, basic, mp, bearer):
                       "readbackAfterTeardown": True}))
 
 
-def project_destinations(root, git, gp, matrix, mp, *, nested=False):
+def project_destinations(root, git, gp, matrix, mp, *, nested=False, layers=None):
     """Regress and restore an approved check, then verify both projects after teardown."""
-    prefix = "orgkitdept" if nested else "orgkit"
+    prefix = "orgkitlayers" if layers else "orgkitdept" if nested else "orgkit"
     commits, _, publish, readback = portfolio_fixture(root, git, gp, matrix, mp, prefix)
     command = ["node", "qualification/project-destinations.mjs", str(root)]
     if nested:
         command.append("--organisation")
-    with subprocess.Popen(command, stdin=subprocess.PIPE) as trial:
+    if layers:
+        assert nested
+        command.append("--published-layers")
+    with subprocess.Popen(command, stdin=subprocess.PIPE, env={**os.environ, **(layers or {})}) as trial:
         def checkpoint(name):
             return project_checkpoint(root, trial, name)
 
@@ -393,7 +396,8 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
         updates = json.loads((root / "organisation-updates.json").read_text(encoding="utf-8"))
         preserved = updates["preserved"]
         assert updates["blockedRetarget"] is True and updates["nestedUpdates"] == 2
-        assert updates["latePublications"] == updates["activeUnchanged"] == 2
+        assert updates["activeUnchanged"] == 2
+        assert updates["latePublications"] == (0 if layers else 2)
         assert updates["restoredRevision"] == 1
         assert updates["resumedAfterFailure"] is True and updates["blockedUnsafeRestore"] is True
         assert len(preserved) == len(set(preserved)) == 2 and preserved[0] == billing[1]
@@ -405,6 +409,11 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
                     "restoredRevision": updates["restoredRevision"],
                     "resumedAfterFailure": updates["resumedAfterFailure"],
                     "blockedUnsafeRestore": updates["blockedUnsafeRestore"]}
+        if layers:
+            assert updates["publisherJobs"] == updates["receivedEditions"] == 3
+            assert updates["issuerKeysAtRecipient"] == 0
+            assert not (root / "publisher-keys").exists()
+            evidence.update({k: updates[k] for k in ("publisherJobs", "receivedEditions", "issuerKeysAtRecipient")})
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,
@@ -493,6 +502,13 @@ def project_servers():
 
 
 def run():
+    # Pass the public artifacts and separately pinned job outputs to the
+    # additional recipient trial only. Never fall back on partial configuration.
+    names = ("ORGKIT_EDITION_INBOX", "ORGKIT_EDITION_ANCHOR", "ORGKIT_FORGE_SIGNER",
+             "ORGKIT_DEPARTMENTS_SIGNER", "ORGKIT_ORGANISATIONS_SIGNER")
+    layers = {k: os.environ.pop(k) for k in names if k in os.environ}
+    if layers and (len(layers) != len(names) or not all(layers.values())):
+        raise RuntimeError("Incomplete edition publisher evidence")
     with tempfile.TemporaryDirectory(prefix="orgkit-projects-") as directory, project_servers() as services:
         git, gp, matrix, mp = services
         root = Path(directory)
@@ -530,6 +546,9 @@ def run():
         project_stages(Path(directory) / "stages", *services)
     with tempfile.TemporaryDirectory(prefix="orgkit-nested-") as directory, project_servers() as services:
         project_destinations(Path(directory), *services, nested=True)
+    if layers:
+        with tempfile.TemporaryDirectory(prefix="orgkit-layers-") as directory, project_servers() as services:
+            project_destinations(Path(directory), *services, nested=True, layers=layers)
 
 
 if __name__ == "__main__":

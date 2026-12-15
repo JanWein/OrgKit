@@ -42,8 +42,9 @@ function audit(command, args, refuse = false) {
 
 async function trial() {
   const nested = process.argv[3] === '--organisation'
-  assert.equal(process.argv.length, nested ? 4 : 3)
-  const account = nested ? 'orgkitdept' : 'orgkit'
+  const published = nested && process.argv[4] === '--published-layers'
+  assert.equal(process.argv.length, published ? 5 : nested ? 4 : 3)
+  const account = published ? 'orgkitlayers' : nested ? 'orgkitdept' : 'orgkit'
   const path = ({ id }) => 'projects/' + id + (nested ? '/imported/imported' : '')
   const dir = resolve(process.argv[2])
   const file = resolve(dir, 'portfolio.json')
@@ -71,7 +72,8 @@ async function trial() {
     })
   }
   const installation = resolve(dir, 'recipient')
-  const series = nested && (await beginEditions(dir))
+  if (published) phase = 'verify public publisher artifacts'
+  const series = nested && (await beginEditions(dir, published))
   async function install(base, settings) {
     if (nested) {
       phase = 'activate the signed organisation'
@@ -382,7 +384,7 @@ try {
 } catch (error) {
   // Avoid logging service responses, tokens, private paths or commit IDs.
   const line = error.stack?.match(
-    /(?:project-destinations|edition-review|edition-failure)\.mjs:\d+:/,
+    /(?:project-destinations|edition-review|edition-failure|layer-inbox)\.mjs:\d+:/,
   )?.[0]
   console.error(
     'Project destination trial failed at ' + phase + (line ? ' (' + line.slice(0, -1) + ')' : ''),
