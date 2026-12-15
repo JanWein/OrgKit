@@ -338,9 +338,15 @@ The [optional late publication workflow](late-updates.md) separates publisher si
 
 This exercise does not establish independent ownership, protection against a full disk rollback, arbitrary new releases, zero downtime under load or recovery of an active deployment after data loss. See the [decision](decisions/0039-late-updates.md).
 
-## Next evidence after 1.34.0 and Portfolio Audit 1.2
+## Recover an interrupted organisation in 1.35.0
 
-Restore the prior deployed selection through an operator-approved plan after a failed change. Rehearse independently authorized key rotation with a separately secured recovery identity. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
+The [two-project exercise](../qualification/edition-failure.mjs) checks two different decisions with outstanding reviews in the other team. First restore the prior selection with separate approval. Later a durable resource operation prevents the same choice. Finish the exact recorded operation, including its original delivery identity. The [Hub check](spec.md#hub-deployment-recovery) connects the selected historical source and private preview to submission. Studio and the [portfolio client](organisation-recovery.md) use this check. Existing clients can still submit without it.
+
+The drill uses disposable service credentials and intact local journals. It does not show recovery after loss of those journals or reversal of an external write. See [the decision](decisions/0040-history-review.md).
+
+## Next evidence after 1.35.0 and Portfolio Audit 1.2
+
+Rehearse independently authorized key rotation with a separately secured recovery identity. Check live replacement of a team under the same organisation, recovery of the recipient's private selection and independent verification of deep paths. The current receiver requires a fresh installation and an exact template family.
 
 
 The ordered reader follows a local checkout. Exercise it with an independently operated Matrix room and moderate interruptions over a sustained backlog. Rehearse a project handover while reviews are pending. Keep the approved ticket destination and retained history verifiable through the transition.

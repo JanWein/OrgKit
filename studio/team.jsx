@@ -458,6 +458,24 @@ function Delivery({ job, busy, decide, canStop }) {
   )
 }
 
+async function reviewHistory(source) {
+  const plan = await api('plan', source)
+  // The same design can be selected from a revision or an interrupted attempt.
+  // Match the source explicitly, even when both plans report resuming=true.
+  const matches =
+    source.revision !== undefined
+      ? plan.restoreRevision === source.revision
+      : plan.restoreRevision === undefined &&
+        plan.recovery?.id === source.recovery &&
+        plan.recovery.operation === 'apply' &&
+        plan.resuming === true
+  if (!matches || typeof plan.historyReview !== 'string' || !/^[a-f0-9]{64}$/.test(plan.historyReview))
+    throw Error(
+      'The Hub did not confirm the selected history review. Ask an operator to update the Hub, then review the plan again.',
+    )
+  return plan
+}
+
 export function Operations({ data, busy, setBusy, refresh }) {
   const can = (role) => data.permissions.includes(role)
   const tabs = sections.filter(([id]) =>
@@ -503,20 +521,14 @@ export function Operations({ data, busy, setBusy, refresh }) {
       if (inspect) setDetail(r)
       else setReceipt(r)
     } catch (e) {
+      if (tab === 'history') setDetail(null)
       setError(e.message)
     } finally {
       setBusy(false)
     }
   }
   const needsProposal = data.dualControl || !can('deploy')
-  const recovering =
-    tab === 'history' &&
-    can('history') &&
-    can('plan') &&
-    !!detail?.recovery?.id &&
-    detail.recovery.operation === 'apply' &&
-    detail.restore === undefined &&
-    detail.resuming !== false
+  const recovering = tab === 'history' && !!detail && detail.restoreRevision === undefined
   const removes = detail?.changes?.some((c) => c.operation === 'remove')
   const deliveries = paged ? result?.items : result
   const awaitingConfirmation =
@@ -560,7 +572,11 @@ export function Operations({ data, busy, setBusy, refresh }) {
           </Button>
         </div>
         {(busy || (!result && !error && tab)) && <LoaderCircle className="spin" />}
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
         {!tabs.length && <p>No operation permissions for this workspace.</p>}
         {detail && !receipt && (
           <button
@@ -604,8 +620,11 @@ export function Operations({ data, busy, setBusy, refresh }) {
             ) : (
               <h3 className="valid">Request completed</h3>
             )}
-            {recovering && receipt.submitted && (
-              <p>Recovery submitted. An operator can review it in Proposals until {receipt.expires}.</p>
+            {tab === 'history' && receipt.submitted && (
+              <p>
+                {recovering ? 'Recovery' : 'Restoration of revision #' + detail.restoreRevision}{' '}
+                submitted. An operator can review it in Proposals until {receipt.expires}.
+              </p>
             )}
             {tab === 'deliveries' && (
               <button className="link" disabled={busy} onClick={() => reload((t) => t + 1)}>
@@ -637,17 +656,20 @@ export function Operations({ data, busy, setBusy, refresh }) {
                     Submitted by {detail.actor}. Expires {when(detail.expires)}.
                   </p>
                 )}
-                <BlueprintDigest sha256={detail.blueprintSha256} />
-                {tab === 'proposals' && <ProposalDiff workspace={data} proposal={detail} />}
                 <RecoveryReview plan={detail} />
+                <BlueprintDigest sha256={detail.blueprintSha256} />
+                {(tab === 'proposals' || detail.restoreRevision) && (
+                  <ProposalDiff workspace={data} proposal={detail} />
+                )}
                 <DeliveryImpact plan={detail} proposal={tab === 'proposals'} />
                 <ActivationReview review={detail.activationReview} />
-                {recovering && needsProposal && (
+                {tab === 'history' && needsProposal && (
                   <p>
-                    Submit the recovery for operator approval. This will leave the deployment paused.
+                    Submit the {recovering ? 'recovery' : 'restoration'} for operator approval.
+                    {detail.recovery && ' The deployment will stay paused until approval.'}
                   </p>
                 )}
-                {detail.recovery && data.dualControl && detail.actor === data.actor && (
+                {data.dualControl && detail.actor === data.actor && (
                   <p>A different operator must approve this proposal.</p>
                 )}
                 <ResourceChanges changes={detail.changes} compact />
@@ -670,8 +692,12 @@ export function Operations({ data, busy, setBusy, refresh }) {
                       run(async () => {
                         const request = recovering
                           ? { recovery: detail.recovery.id }
-                          : { revision: detail.restore }
-                        const proposed = await api('plan', { ...request, propose: true })
+                          : { revision: detail.restoreRevision }
+                        const proposed = await api('plan', {
+                          ...request,
+                          propose: true,
+                          expectedHistoryReview: detail.historyReview,
+                        })
                         return { submitted: true, expires: when(proposed.expires) }
                       })
                     }
@@ -736,7 +762,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                         can('history') &&
                         can('plan') &&
                         result.recovery.id &&
-                        (() => run(() => api('plan', { recovery: result.recovery.id }), true))
+                        (() => run(() => reviewHistory({ recovery: result.recovery.id }), true))
                       }
                     />
                   ) : (
@@ -769,15 +795,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                             <button
                               className="link"
                               disabled={busy}
-                              onClick={() =>
-                                run(
-                                  async () => ({
-                                    ...(await api('plan', { revision: r.n })),
-                                    restore: r.n,
-                                  }),
-                                  true,
-                                )
-                              }
+                              onClick={() => run(() => reviewHistory({ revision: r.n }), true)}
                             >
                               Review #{r.n}
                             </button>
@@ -795,7 +813,7 @@ export function Operations({ data, busy, setBusy, refresh }) {
                   result.map((p) => (
                     <button key={p.review} className="choice" onClick={() => setDetail(p)}>
                       <ListChecks />
-                      {p.recovery && recoveryLabel(p) + ' · '}
+                      {(p.recovery || p.restoreRevision) && recoveryLabel(p) + ' · '}
                       {p.actor} · {p.changes.length} {p.changes.length === 1 ? 'resource' : 'resources'}
                       <ArrowRight />
                     </button>

@@ -220,10 +220,23 @@ function projectService(project, options, base, storage, log, principal) {
     const revision = previous?.n || 0
     const interrupted = log.recovery(project)
     const resume = Object.hasOwn(data, 'recovery')
+    const restore = data.revision !== undefined
+    const bound = Object.hasOwn(data, 'expectedHistoryReview')
+    if (bound)
+      ensure(
+        resume !== restore &&
+          data.propose === true &&
+          Object.keys(data).length === 3 &&
+          typeof data.expectedHistoryReview === 'string' &&
+          /^[a-f0-9]{64}$/.test(data.expectedHistoryReview),
+        'Expected a history target, propose and a review digest',
+      )
     if (resume) {
       ensure(allowed(scope, 'history'), 'History permission required for recovery')
       ensure(
-        Object.keys(data).every((key) => key === 'recovery' || key === 'propose') &&
+        Object.keys(data).every(
+          (key) => key === 'recovery' || key === 'propose' || key === 'expectedHistoryReview',
+        ) &&
           (data.propose === undefined || typeof data.propose === 'boolean'),
         'Use the recovery identifier alone, optionally with propose',
       )
@@ -279,6 +292,8 @@ function projectService(project, options, base, storage, log, principal) {
       if (resume) {
         checkDeployment(interrupted.desired)
         ensure(digest(desired) === digest(interrupted.desired), 'Stored recovery design changed')
+      }
+      if (resume || restore) {
         preview.root = root
         preview.inputs = inputs
       }
@@ -296,6 +311,35 @@ function projectService(project, options, base, storage, log, principal) {
           originalTransfers: interrupted.originalTransfers,
         }
       : {}
+    const policy = digest(catalog.policy)
+    // A private historical preview can be checked again before it becomes
+    // actionable. Exclude ticket identity, expiry and the act of sharing.
+    const history = {}
+    if (!destroy && (resume || restore)) {
+      if (restore) history.restoreRevision = data.revision
+      history.historyReview = digest([
+        'orgkit/history-review/v1',
+        project,
+        actor,
+        scope,
+        options.dualControl,
+        options.protectDeliveries,
+        revision,
+        previous?.fingerprint,
+        resume ? ['recovery', data.recovery] : ['revision', data.revision],
+        desired,
+        preview.review,
+        policy,
+        context,
+        deliveries,
+      ])
+      history.historyBound = bound
+    }
+    if (bound)
+      ensure(
+        data.expectedHistoryReview === history.historyReview,
+        'History review changed. Review again.',
+      )
     const token = randomUUID(),
       expires = Date.now() + 5 * 60000
     const ticket = {
@@ -308,7 +352,8 @@ function projectService(project, options, base, storage, log, principal) {
       proposed: data.propose === true,
       changes: preview.changes,
       blueprintSha256: preview.blueprintSha256,
-      policy: digest(catalog.policy),
+      policy,
+      history,
       deliveries,
       context,
     }
@@ -320,6 +365,7 @@ function projectService(project, options, base, storage, log, principal) {
     tickets.set(token, ticket)
     return {
       ...preview,
+      ...history,
       ...visibleActivation(scope, ticket),
       ...visibleDeliveries(scope, deliveries),
       ...visibleContext(scope, context),
@@ -588,6 +634,7 @@ function projectService(project, options, base, storage, log, principal) {
             ...visibleActivation(scope, t),
             ...visibleDeliveries(scope, t.deliveries),
             ...visibleContext(scope, t.context),
+            ...(allowed(scope, 'history') && t.history),
             ...(t.desired && {
               root: t.desired.root,
               inputs: t.desired.inputs,

@@ -47,7 +47,7 @@ export function advance(root, delta) {
   return candidate
 }
 
-function checkLock(lock, root) {
+export function checkLock(lock, root) {
   ensure(
     lock && lock.root === digest({ root, inputs: {} }),
     'Root or inputs differ from the deployment lock',

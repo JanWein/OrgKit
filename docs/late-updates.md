@@ -1,6 +1,6 @@
 # Adopt a release published after deployment
 
-[Deutsch](spaetere-updates.md) · [Organisation form](../examples/project-directory/configure.html) · [Prearranged updates](organisation-updates.md)
+[Deutsch](spaetere-updates.md) · [Organisation form](../examples/project-directory/configure.html) · [Prearranged updates](organisation-updates.md) · [Recover a deployment](organisation-recovery.md)
 
 Start with one signed Engineering edition. Later, add ticket counts and then confirmed message counts per team. **Refreshing the catalog makes a candidate available. Deploying it requires a separate proposal and approval.** The counters reflect this installation's receipts.
 

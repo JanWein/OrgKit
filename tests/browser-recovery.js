@@ -60,6 +60,17 @@ export async function browserRecovery(base, page, click, shots) {
   const current = async () => (await read(resolve(state, 'state.json'))).resources[0]
   const ledger = resolve(base, 'control/control.sqlite')
   let team = await launch(base, options)
+  async function interrupt({ review }) {
+    execute(
+      ledger,
+      "CREATE TRIGGER stop_revision BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT,'interruption'); END",
+    )
+    try {
+      await assert.rejects(team.owner('apply', { review }), /HTTP 400/)
+    } finally {
+      execute(ledger, 'DROP TRIGGER stop_revision')
+    }
+  }
   try {
     const initial = await team.planner('plan', { root: await read(options.root), propose: true })
     await team.owner('apply', { review: initial.review })
@@ -69,12 +80,7 @@ export async function browserRecovery(base, page, click, shots) {
     const original = await readFile(db)
     const plan = await team.planner('plan', { root: desired, propose: true })
     assert.equal(plan.changes[0].operation, 'transfer')
-    execute(
-      ledger,
-      "CREATE TRIGGER stop_revision BEFORE INSERT ON revisions WHEN NEW.n=2 BEGIN SELECT RAISE(ABORT,'interruption'); END",
-    )
-    await assert.rejects(team.owner('apply', { review: plan.review }), /HTTP 400/)
-    execute(ledger, 'DROP TRIGGER stop_revision')
+    await interrupt(plan)
     const { recovery } = await team.planner('history')
     assert.equal(recovery.transfers, 1)
     await team.close()
@@ -113,12 +119,18 @@ export async function browserRecovery(base, page, click, shots) {
       await wait('Current changes')
       assert.equal(await dialog.locator('em.check').textContent(), 'check')
     }
-    async function request(button, expected) {
-      const [sent] = await Promise.all([
-        page.waitForRequest((req) => req.url().endsWith('/plan')),
+    async function request(button, expected, status = 200) {
+      const [response] = await Promise.all([
+        page.waitForResponse((res) => res.url().endsWith('/plan')),
         click(button),
       ])
-      assert.deepEqual(sent.postDataJSON(), expected)
+      assert.deepEqual(response.request().postDataJSON(), expected)
+      assert.equal(response.status(), status)
+      return response.json()
+    }
+    async function fits() {
+      for (const el of [dialog, dialog.locator('.body')])
+        assert.ok(await el.evaluate((node) => node.scrollWidth <= node.clientWidth))
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await signIn('planner')
@@ -126,18 +138,23 @@ export async function browserRecovery(base, page, click, shots) {
     await click('Operations')
     await click('Revisions')
     await dialog.getByText(/Based on revision #1 · 1 transfer/).waitFor()
-    await request('Review interrupted deployment', { recovery: recovery.id })
+    const resume = await request('Review interrupted deployment', { recovery: recovery.id })
+    assert.match(resume.historyReview, /^[0-9a-f]{64}$/)
     await wait('Review recovery')
     await review()
     await page.setViewportSize({ width: 390, height: 844 })
-    for (const el of [dialog, dialog.locator('.body')])
-      assert.ok(await el.evaluate((node) => node.scrollWidth <= node.clientWidth))
+    await fits()
     await shots('recovery-mobile')
-    await request('Submit recovery', { recovery: recovery.id, propose: true })
+    await request('Submit recovery', {
+      recovery: recovery.id,
+      propose: true,
+      expectedHistoryReview: resume.historyReview,
+    })
     await wait('Request completed')
     assert.deepEqual((await team.owner('history')).recovery, recovery)
     const [proposal] = await team.owner('proposals')
     assert.equal(proposal.resuming, true)
+    assert.equal(proposal.historyReview, resume.historyReview)
     assert.deepEqual(proposal.root, desired)
     assert.deepEqual(proposal.originalTransfers, plan.changes)
 
@@ -186,6 +203,109 @@ export async function browserRecovery(base, page, click, shots) {
     await dialog.getByRole('button', { name: 'Review #2' }).waitFor()
     assert.equal(await dialog.getByRole('button', { name: 'Review interrupted deployment' }).count(), 0)
     console.log('Studio resumed a paused transfer after restart without overwriting destination edits')
+
+    // Revision 3 changes the exported port, leaving the provider and its data intact.
+    const changed = {
+      ...desired,
+      provides: { directory: source.provides.contacts },
+      exports: { directory: 'crm.contacts' },
+    }
+    const third = await team.planner('plan', { root: changed, propose: true })
+    assert.equal((await team.owner('apply', { review: third.review })).revision, 3)
+    await signIn('planner')
+    await page.getByText('Blueprint valid').waitFor()
+    await click('Workspace operations')
+    await click('Revisions')
+
+    // An older Hub can preview a revision without binding the proposal to it.
+    await page.route(
+      '**/sales/plan',
+      async (route) => {
+        const preview = await (await route.fetch()).json()
+        delete preview.historyReview
+        await route.fulfill({ json: preview })
+      },
+      { times: 1 },
+    )
+    await request('Review #2', { revision: 2 })
+    await dialog
+      .getByRole('alert')
+      .filter({ hasText: /update the Hub/ })
+      .waitFor()
+    assert.equal(await dialog.getByRole('button', { name: 'Submit restoration' }).count(), 0)
+
+    const active = await request('Review #2', { revision: 2 })
+    assert.match(active.historyReview, /^[0-9a-f]{64}$/)
+    await wait('Review restoration')
+    await wait('Restore revision #2')
+    await wait('Latest revision #3')
+    await dialog.getByText(/2 root output changes/).waitFor()
+    await shots('restoration-active')
+
+    // A failed deployment changes the review even when the last revision stays #3.
+    await interrupt(await team.planner('plan', { root: desired, propose: true }))
+    const stale = await request(
+      'Submit restoration',
+      {
+        revision: 2,
+        propose: true,
+        expectedHistoryReview: active.historyReview,
+      },
+      400,
+    )
+    await wait(stale.error)
+    assert.deepEqual(await team.owner('proposals'), [])
+    await click('Revisions')
+    await request('Review #3', { revision: 3 })
+    await wait('Restore revision #3')
+    await dialog.getByText(/Approval replaces the interrupted deployment/).waitFor()
+    await click('Back')
+
+    // The historic design now matches the interrupted attempt. Keep the chosen
+    // source in the submission and in the second operator's approval view.
+    const restore = await request('Review #2', { revision: 2 })
+    assert.equal(restore.restoreRevision, 2)
+    assert.equal(restore.resuming, true)
+    assert.match(restore.historyReview, /^[0-9a-f]{64}$/)
+    assert.notEqual(restore.historyReview, active.historyReview)
+    async function restoration() {
+      await wait('Restore revision #2')
+      await dialog.getByText(/matches the interrupted deployment/).waitFor()
+      await dialog.getByText(/undo external changes.*output values.*delivery queue/).waitFor()
+      await dialog.getByText(/2 root output changes/).waitFor()
+      await fits()
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await restoration()
+    await shots('restoration-mobile')
+    await request('Submit restoration', {
+      revision: 2,
+      propose: true,
+      expectedHistoryReview: restore.historyReview,
+    })
+    await dialog.getByText(/Restoration of revision #2 submitted/).waitFor()
+    const [submitted] = await team.owner('proposals')
+    assert.equal(submitted.restoreRevision, 2)
+    assert.equal(submitted.historyReview, restore.historyReview)
+    assert.ok((await team.planner('history')).paused)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signIn('owner')
+    await click('Workspace operations')
+    await click('Proposals')
+    await click('Restore revision #2 · planner · 1 resource')
+    await wait('Review proposal')
+    await wait('The Hub checked this proposal against the planner’s preview digest.')
+    await restoration()
+    await shots('restoration-approval')
+    await click('Approve deployment')
+    await wait('Request completed')
+    const restored = JSON.parse(await dialog.locator('pre').textContent())
+    assert.equal(restored.revision, 4)
+    assert.deepEqual(restored.outputs, { contacts: rows })
+    assert.deepEqual(await read(records), rows)
+    assert.deepEqual((await team.planner('workspace')).root, desired)
+    assert.ok(!(await team.planner('history')).paused)
+    console.log('Studio rejected a stale review and restored revision #2 as #4 with separate approval')
   } finally {
     await team.close()
   }

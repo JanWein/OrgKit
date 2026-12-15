@@ -90,6 +90,7 @@ export function Interrupted({ recovery, review, busy }) {
 }
 
 export function recoveryLabel(plan) {
+  if (plan.restoreRevision) return 'Restore revision #' + plan.restoreRevision
   if (!plan.recovery) return ''
   if (plan.resuming === false)
     return plan.recovery.operation === 'destroy'
@@ -99,7 +100,8 @@ export function recoveryLabel(plan) {
 }
 
 export function RecoveryReview({ plan }) {
-  if (!plan.recovery) return null
+  const restoring = !!plan.restoreRevision
+  if (!plan.recovery && !restoring) return null
   const changed = plan.resuming === false
   const previous = (plan.originalTransfers || []).filter(
     (prior) => !plan.changes.some((current) => sameTransfer(prior, current)),
@@ -111,12 +113,33 @@ export function RecoveryReview({ plan }) {
           {changed ? <AlertTriangle /> : <History />}
           {recoveryLabel(plan)}
         </h4>
-        <Attempt recovery={plan.recovery} />
-        <p>
-          {changed
-            ? 'This plan differs from the saved attempt. Approval replaces its recovery record. Check any changes already made before continuing.'
-            : 'This plan uses the saved blueprint and inputs. Some steps may have run already. Verify the remaining changes before approval.'}
-        </p>
+        {plan.recovery ? (
+          <Attempt recovery={plan.recovery} />
+        ) : (
+          <small>Latest revision #{plan.revision}</small>
+        )}
+        {restoring && (
+          <p>
+            The Hub deploys the saved blueprint, inputs and release pins as a new revision. It cannot
+            undo external changes or restore earlier data, output values or the delivery queue.
+          </p>
+        )}
+        {plan.recovery && (
+          <p>
+            {changed
+              ? `Approval replaces the interrupted ${plan.recovery.operation === 'destroy' ? 'teardown' : 'deployment'}. Check any changes already made before continuing.`
+              : restoring
+                ? 'This revision matches the interrupted deployment. Some steps may have run already.'
+                : 'This plan uses the saved blueprint and inputs. Some steps may have run already. Verify the remaining changes before approval.'}
+          </p>
+        )}
+        {plan.actor && plan.historyBound !== undefined && (
+          <small>
+            {plan.historyBound
+              ? 'The Hub checked this proposal against the planner’s preview digest.'
+              : 'The planner supplied no preview digest. Verify the full proposal before approval.'}
+          </small>
+        )}
       </section>
       {!!previous.length && (
         <section className="previous-transfers">

@@ -2,6 +2,8 @@
 
 If a deployment stops midway or the client loses its connection, **check Revisions before sending another write**. The Hub may have committed the revision even if the response never arrived. A worker can also have saved changes while the project remains paused.
 
+For a staged [Git, CI, tickets and Matrix organisation](organisation-recovery.md), use the narrower recovery procedure with a separate planner and operator. [Anleitung auf Deutsch](wiederherstellung.md).
+
 Using the local trial? [Start here for the two Studio roles](#try-a-local-interruption).
 
 ## Find the last safe point
@@ -40,7 +42,9 @@ As **planner**, read `history` and take `recovery.id` from the current attempt. 
 node bin/orgkit.js api history --url http://127.0.0.1:4320 --project sales
 ```
 
-For `apply`, save `{"recovery":"RECOVERY_ID"}` as `inspect.json`, replacing the placeholder. Send it to `POST plan` and inspect the response. Expect `resuming: true`. Compare `root`, `inputs`, `lock`, `workflows`, `originalTransfers` and `changes`. To share the plan for approval, save `{"recovery":"RECOVERY_ID","propose":true}` as `propose.json` and send the second request. No other fields are accepted with `recovery`.
+For `apply`, save `{"recovery":"RECOVERY_ID"}` as `inspect.json`, replacing the placeholder. Send it to `POST plan` and inspect the response. Expect `resuming: true`. Compare `root`, `inputs`, `lock`, `workflows`, `originalTransfers` and `changes`. To share the plan for approval, save `{"recovery":"RECOVERY_ID","propose":true,"expectedHistoryReview":"PREVIEW_DIGEST"}` as `propose.json`. Replace the placeholders with the same ID and the private preview's `historyReview` and send the second request. The Hub checks the digest before it shares the proposal. Require `historyBound: true` when reviewing. Update older Hubs that omit the digest.
+
+To redeploy a saved configuration, choose **Review #N** under **Revisions**, or send `{"revision":2}` for revision 2. Compare the saved release pins, team destinations and outputs with the current deployment. Choose **Submit restoration** or send `{"revision":2,"propose":true,"expectedHistoryReview":"PREVIEW_DIGEST"}` after replacing the digest. A successful application creates a new revision. Earlier delivery decisions, data and external writes remain in effect. An unfinished durable operation may require its original plan first.
 
 ```sh
 node bin/orgkit.js api plan inspect.json --url http://127.0.0.1:4320 --project sales

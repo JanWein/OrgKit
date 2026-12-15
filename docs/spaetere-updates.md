@@ -1,6 +1,6 @@
 # Eine erst nach der Bereitstellung veröffentlichte Version übernehmen
 
-[English](late-updates.md) · [Organisationsformular](../examples/project-directory/configure.html#de) · [Vorab geplante Updates](organisationswechsel.md)
+[English](late-updates.md) · [Organisationsformular](../examples/project-directory/configure.html#de) · [Vorab geplante Updates](organisationswechsel.md) · [Wiederherstellung](wiederherstellung.md)
 
 Beginne mit einer signierten Engineering-Version. Später kommen je Team die Zahl der angelegten Tickets und dann die Zahl der bestätigten Nachrichten hinzu. **Die Katalogaktualisierung stellt einen Entwurf zur Auswahl. Die Bereitstellung erfordert einen eigenen Vorschlag und eine gesonderte Freigabe.** Die Zähler beruhen auf den Belegen dieser Installation.
 

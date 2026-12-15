@@ -394,12 +394,17 @@ def project_destinations(root, git, gp, matrix, mp, *, nested=False):
         preserved = updates["preserved"]
         assert updates["blockedRetarget"] is True and updates["nestedUpdates"] == 2
         assert updates["latePublications"] == updates["activeUnchanged"] == 2
+        assert updates["restoredRevision"] == 1
+        assert updates["resumedAfterFailure"] is True and updates["blockedUnsafeRestore"] is True
         assert len(preserved) == len(set(preserved)) == 2 and preserved[0] == billing[1]
         assert all(re.fullmatch("[a-f0-9]{64}", job) for job in preserved)
         evidence = {"nestedOrganisation": True, "verifiedAfterRestart": True,
                     "matchedObserverReceipts": 2, "nestedUpdates": updates["nestedUpdates"],
                     "latePublications": updates["latePublications"], "activeUnchanged": updates["activeUnchanged"],
-                    "preservedReviews": len(preserved), "blockedRetarget": updates["blockedRetarget"]}
+                    "preservedReviews": len(preserved), "blockedRetarget": updates["blockedRetarget"],
+                    "restoredRevision": updates["restoredRevision"],
+                    "resumedAfterFailure": updates["resumedAfterFailure"],
+                    "blockedUnsafeRestore": updates["blockedUnsafeRestore"]}
     print(json.dumps({"isolatedProjects": 2, "pendingIssues": 0, "pendingNotices": 0,
                       "regressedIssues": 0, "regressedNotices": 0, "retriedSameDelivery": True,
                       "giteaIssues": 2, "matrixNotices": 2, "readbackAfterTeardown": True,

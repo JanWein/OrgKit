@@ -1,5 +1,11 @@
 # Verification and release scope
 
+## Runtime 1.35.0
+
+1. Run `node --test tests/history-review.test.js tests/edition-recovery.test.js`. Require refusal before sharing a stale review, redaction for reviewers without history and operator confirmation for the selected project, digest and ticket. Check the [wire contract](spec.md#hub-deployment-recovery).
+2. Run `node --test --test-name-pattern="two nested projects" tests/project-destinations.test.js`. The [disposable interruption drill](../qualification/edition-failure.mjs) withholds one Stock credential during each of two approved updates. Check the journal and queue across both restarts. Require `restoredRevision: 1`, `blockedUnsafeRestore: true`, `resumedAfterFailure: true`, all eight resources ready, preserved Billing reviews and exactly one issue and notice for each team. Run the existing [service qualification](../qualification/projects.py) with Gitea and Matrix separately.
+3. Build Studio and run `node tests/browser.js`. Require the [browser trial](../tests/browser-recovery.js) to reject a stale preview without sharing it and restore revision 2 as revision 4 with a separate operator. Keep the edits at the destination. Review [the limits](decisions/0040-history-review.md) before applying the procedure to a service.
+
 ## Runtime 1.34.0
 
 1. Run `node --test tests/publish-edition.test.js tests/refresh-edition.test.js`. Require three cumulative public catalogs of 12, 16 and 20 signed releases. Check recipient key separation, rejected tampering, interrupted installation, identical retry, writer exclusion and recovery of a missing private candidate. See the [decision and limits](decisions/0039-late-updates.md).

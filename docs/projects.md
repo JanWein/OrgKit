@@ -35,7 +35,7 @@ The independent **engineering** project shows the same steps with tickets and me
 
 ## Choose one project and keep intermediate revisions
 
-In OrgKit 1.34.0 open [the offline configurator](../examples/projects/configure.html) from the extracted runtime or write the settings by hand. The page shows the signed blueprint names that setup will create. It never opens your checkout or credentials. The downloaded JSON can contain private paths and destinations. Save it outside source control.
+In OrgKit 1.35.0 open [the offline configurator](../examples/projects/configure.html) from the extracted runtime or write the settings by hand. The page shows the signed blueprint names that setup will create. It never opens your checkout or credentials. The downloaded JSON can contain private paths and destinations. Save it outside source control.
 
 Start from a fresh stack. To try the nested project with a checkout you own, save the following as `../connections.json` outside the source tree. Point `checkout` to the root of a complete, trusted working copy with an initial commit. The path is relative to that JSON file. When choosing the project code, use 1–48 ASCII letters, digits, periods, underscores or hyphens, beginning with a letter or digit.
 

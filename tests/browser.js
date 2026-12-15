@@ -423,6 +423,7 @@ await fixture(cleanup, async () => {
   await browserTransfer(resolve(base, 'transfer'), page, click, shots)
   phase('Recovery')
   await browserRecovery(resolve(base, 'recovery'), page, click, shots)
+  assert.deepEqual(rejected.splice(2), [['/v1/projects/sales/plan', 400]])
   phase('History')
   await browserHistory(resolve(base, 'portable'), page, click, shots)
   assert.deepEqual(errors, [])

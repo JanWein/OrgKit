@@ -1,6 +1,6 @@
 # Ein Update mit offenen Tickets übernehmen
 
-[English](organisation-updates.md) · [Spätere Veröffentlichungen](spaetere-updates.md) · [Einrichtung](../examples/project-directory/START-DE.md) · [Freigaben](auftraege.md)
+[English](organisation-updates.md) · [Spätere Veröffentlichungen](spaetere-updates.md) · [Einrichtung](../examples/project-directory/START-DE.md) · [Freigaben](auftraege.md) · [Wiederherstellung](wiederherstellung.md)
 
 Ein IT-Bereich möchte pro Projekt die angelegten Tickets sehen. Später kommen die bestätigten Teamnachrichten dazu. Die Schalter für die beiden Freigaben, der Git-Leser, die CI-Prüfung, die Ziele und die ausführbaren Programme bleiben gleich.
 

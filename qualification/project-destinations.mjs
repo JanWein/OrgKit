@@ -381,7 +381,9 @@ try {
   await trial()
 } catch (error) {
   // Avoid logging service responses, tokens, private paths or commit IDs.
-  const line = error.stack?.match(/(?:project-destinations|edition-review)\.mjs:\d+:/)?.[0]
+  const line = error.stack?.match(
+    /(?:project-destinations|edition-review|edition-failure)\.mjs:\d+:/,
+  )?.[0]
   console.error(
     'Project destination trial failed at ' + phase + (line ? ' (' + line.slice(0, -1) + ')' : ''),
   )

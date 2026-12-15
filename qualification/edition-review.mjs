@@ -5,11 +5,12 @@ import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { pretty, read, sha } from '../core/io.js'
 import { keygen } from '../core/registry.js'
-import { proposeEdition, inspectEdition, applyEdition } from '../examples/project-directory/adopt.mjs'
+import { proposeEdition, inspectEdition } from '../examples/project-directory/adopt.mjs'
 import { publishEdition } from '../examples/project-directory/publish-edition.mjs'
+import { recoverDeployment } from './edition-failure.mjs'
 
 const label = 'engineering-gitea-ci-matrix'
 const files = ['company.json', 'next-company.json', 'final-company.json']
@@ -40,6 +41,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
   let blockedRetarget = false
   let latePublications = 0
   let activeUnchanged = 0
+  const recovery = {}
 
   async function command(name, args, role) {
     const script = fileURLToPath(
@@ -56,6 +58,8 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     return JSON.parse(stdout)
   }
   const cli = (role, action, ...args) => command('adopt', [action, new URL(url).port, ...args], role)
+  const recover = (role, action, ...args) =>
+    command('recover', [action, new URL(url).port, ...args], role)
 
   function releases(index) {
     const parent = '1.' + index + '.0'
@@ -88,8 +92,9 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     assert.deepEqual(lock.connections, initial.lock.connections)
   }
 
-  async function active(index, revision = index + 1) {
+  async function active(index, revision = index === 0 ? 1 : index + 2) {
     const workspace = await planner('workspace')
+    assert(!workspace.paused)
     assert.equal(workspace.revision, revision)
     assert.deepEqual(workspace.root, designs[index])
     assert.deepEqual(workspace.inputs, {})
@@ -191,7 +196,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     blockedRetarget = true
   }
 
-  async function deploy(index, revision, update) {
+  async function reviewDeployment(index, update) {
     const root = designs[index]
     let proposal
     if (update) {
@@ -231,14 +236,17 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     verifyLock(proposal.lock, index)
     const { review } = proposal
     await assert.rejects(planner('apply', { review }))
-    const result =
-      update && index === 1
-        ? await cli('OPERATOR', 'apply', review, proposal.blueprintSha256, proposal.approval)
-        : update
-          ? await applyEdition(owner, review, proposal.blueprintSha256, proposal.approval)
-          : await owner('apply', { review })
+    return proposal
+  }
+
+  async function deploy(index, revision, update) {
+    const proposal = await reviewDeployment(index, update)
+    const { review } = proposal
+    const result = update
+      ? await cli('OPERATOR', 'apply', review, proposal.blueprintSha256, proposal.approval)
+      : await owner('apply', { review })
     assert.equal(result.revision, revision)
-    if (update && index === 1) {
+    if (update) {
       assert.equal(result.applied, true)
       assert.equal(result.resourceCount, 8)
     } else assert.equal(result.resources.length, 8)
@@ -255,7 +263,26 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     const before = await active(index - 1)
     if (index === 1) await blockRetarget(job)
     await refresh(index, before, job)
-    const { outputs, lock } = await deploy(index, index + 1, true)
+    const proposal = await reviewDeployment(index, true)
+    const recovered = await recoverDeployment({
+      dir: dirname(installation),
+      owner,
+      planner,
+      whileStopped,
+      recover,
+      proposal,
+      job,
+      resume: index === 2,
+    })
+    Object.assign(recovery, recovered.evidence)
+    let result = recovered.result
+    if (index === 1) {
+      assert.deepEqual(await active(0, 2), before)
+      // Restoring revision one consumed the interrupted proposal. Start a
+      // fresh review before adopting the ticket exports as revision three.
+      result = await deploy(index, 3, true)
+    } else assert.deepEqual(await active(2, 4), proposal.lock)
+    const { outputs, lock } = result
     assert.notDeepEqual(lock, before)
     assert.equal(outputs['tickets-billing'].opened, index - 1)
     assert.equal(outputs['tickets-stock'].opened, 0)
@@ -281,7 +308,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
     // Reconcile exposes health only. Reapply the same locked design to see
     // the final output counters without another version change.
     const before = await active(2)
-    const { outputs, lock } = await deploy(2, 4, false)
+    const { outputs, lock } = await deploy(2, 5, false)
     assert.deepEqual(lock, before)
     for (const id of ['billing', 'stock']) {
       assert.equal(outputs['tickets-' + id].opened, 1)
@@ -294,6 +321,7 @@ export async function editionReview(installation, planner, owner, whileStopped, 
       blockedRetarget,
       latePublications,
       activeUnchanged,
+      ...recovery,
     }
   }
   return { advance, finish }
